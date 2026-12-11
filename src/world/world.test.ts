@@ -22,6 +22,7 @@ import {
   BEDS_PER_CELL,
   BUNK_LIFT,
   GATE_X,
+  MAX_COMFORT,
   MAX_SHOWERS,
   MAX_TABLES,
   PAIRS_PER_WING,
@@ -176,7 +177,11 @@ describe('Bausteine (Boden, Wände, Möbel)', () => {
     const grids: { name: string; g: PixelGrid }[] = [];
     for (const k of kinds) for (let v = 0; v < FLOOR_VARIANTS; v++) for (const h of [false, true]) grids.push({ name: `boden ${k}`, g: floorTile(k, v, h) });
     grids.push({ name: 'wand x', g: wallAlongX().grid }, { name: 'wand y', g: wallAlongY().grid }, { name: 'pfosten', g: post().grid });
-    for (const p of buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS }).props) grids.push({ name: `möbel ${p.kind}`, g: prop(p.kind, p.rect).grid });
+    for (const comfort of [0, 1, 2, 3, 4]) {
+      for (const p of buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS, comfort }).props) {
+        grids.push({ name: `möbel ${p.kind} v${p.variant ?? 0}`, g: prop(p.kind, p.rect, p.flip, p.variant).grid });
+      }
+    }
     return grids;
   };
 
@@ -266,6 +271,29 @@ describe('Layout', () => {
     const L = buildLayout(4, 1, { blocks: 2 });
     expect(L.wings).toBe(2);
     expect(L.rooms.filter((r) => r.type === 'duschen')).toHaveLength(2);
+  });
+
+  it('Bequemere Zellen: jede Stufe ist in jeder Zelle sichtbar, nichts verschiebt sich', () => {
+    const sig = (c: number) =>
+      buildLayout(6, 1, { comfort: c })
+        .props.filter((p) => p.room === 'zelle-0')
+        .map((p) => `${p.kind}:${p.variant ?? 0}`)
+        .sort()
+        .join(',');
+    const seen = new Set<string>();
+    for (let c = 0; c <= MAX_COMFORT; c++) seen.add(sig(c));
+    expect(seen.size).toBe(MAX_COMFORT + 1);
+    expect(buildLayout(6, 1, { comfort: 4 }).cells).toEqual(buildLayout(6, 1).cells);
+    // das Regal steht in jeder Zelle, nicht auf einem Lauf-/Schlafpunkt
+    const L = buildLayout(6, 1, { comfort: 4 });
+    for (const c of L.cells) {
+      const r = L.props.find((p) => p.kind === 'regal' && p.room === `zelle-${c.index}`)!;
+      expect(r).toBeDefined();
+      for (const pt of [c.hub, c.free, ...c.beds]) {
+        const inside = pt.x > r.rect.x0 && pt.x < r.rect.x1 && pt.y > r.rect.y0 && pt.y < r.rect.y1;
+        expect(inside).toBe(false);
+      }
+    }
   });
 
   it('Duschen: jeder Block hat einen Duschraum am Gangende, die Duschen stehen darin', () => {
@@ -372,7 +400,7 @@ describe('Layout', () => {
 
   it('kein Möbelstück ragt in eine Wand (auch nicht in Türöffnungen)', () => {
     for (const n of [2, 13, 30]) {
-      const L = buildLayout(n, MAX_TABLES, { showers: MAX_SHOWERS });
+      const L = buildLayout(n, MAX_TABLES, { showers: MAX_SHOWERS, comfort: MAX_COMFORT });
       // Wände als Rechtecke in Einheiten (1 Kachel = 16), Pfosten inklusive
       const t = WALL_T / 2;
       const walls = L.wallEdges.map((e) =>
@@ -382,7 +410,7 @@ describe('Layout', () => {
       );
       // Türen: die offenen Kanten blockieren zwar keine Wand, ein Möbelstück davor wäre aber im Weg
       for (const p of L.props) {
-        for (const b of propBoxes(p.kind, p.rect, p.flip)) {
+        for (const b of propBoxes(p.kind, p.rect, p.flip, p.variant)) {
           const r = { x0: p.rect.x0 * 16 + b.x0, x1: p.rect.x0 * 16 + b.x1, y0: p.rect.y0 * 16 + b.y0, y1: p.rect.y0 * 16 + b.y1 };
           for (const w of walls) {
             const overlap = r.x0 < w.x1 && r.x1 > w.x0 && r.y0 < w.y1 && r.y1 > w.y0;

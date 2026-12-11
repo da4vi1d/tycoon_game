@@ -30,6 +30,12 @@ export const MAT = {
   kissen: { top: C.b4, left: C.b3, right: C.b2, edge: C.b5 },
   porzellan: { top: C.b5, left: C.b4, right: C.b3, edge: C.weiss },
   holz: { top: '#ab947a', left: '#966c6c', right: '#694f62', edge: '#c7dcd0' },
+  matratzeDick: { top: C.b4, left: C.b3, right: C.b2, edge: C.b5 },
+  wolldecke: { top: '#cf657f', left: '#a24b6f', right: '#753c54', edge: '#ed8099' },
+  buchRot: { top: '#b33831', left: '#b33831', right: '#6e2727', edge: '#ea4f36' },
+  buchGruen: { top: '#239063', left: '#239063', right: '#165a4c', edge: '#1ebc73' },
+  buchGelb: { top: '#a2a947', left: '#a2a947', right: '#676633', edge: '#d5e04b' },
+  bildschirm: { top: '#0eaf9b', left: '#30e1b9', right: '#0b8a8f', edge: '#8ff8e2' },
   fliese: { top: C.b4, left: C.b3, right: C.b2, edge: C.b5 },
   // Wasser: helles Blau aus dem Styleguide (nicht das Wachen-Blau)
   wasser: { top: '#8fd3ff', left: '#8fd3ff', right: '#8fd3ff', edge: '#8ff8e2' },
@@ -235,7 +241,11 @@ const u = (tiles: number) => Math.round(tiles * UNITS);
 /**
  * @param flip nur Hochbett: Kopfende (und damit die Leiter) am anderen y-Ende
  */
-export function propBoxes(kind: PropKind, rect: Rect, flip = false): Box[] {
+/**
+ * @param variant Ausbaustufe, wo es eine gibt: Hochbett 0 = blankes Metall, 1 = dicke Matratze, 2 = + Wolldecke;
+ *   Regal 0 = mit Büchern, 1 = + Fernseher obendrauf
+ */
+export function propBoxes(kind: PropKind, rect: Rect, flip = false, variant = 0): Box[] {
   const w = u(rect.x1 - rect.x0);
   const d = u(rect.y1 - rect.y0);
   const m = WALL_T / 2 + 1; // Abstand zur Raumkante
@@ -243,6 +253,10 @@ export function propBoxes(kind: PropKind, rect: Rect, flip = false): Box[] {
     case 'hochbett': {
       // Kopfende bei kleinem y, Leiter an der Ostseite am Fußende (großes y). `flip` spiegelt das.
       const L = BUNK_LIFT;
+      // Ausbau: dickere Matratze (Stufe 1), dazu Wolldecke in warmem Rot (Stufe 2)
+      const mt = variant >= 1 ? 2 : 0; // Matratze so viel dicker
+      const decke = variant >= 2 ? MAT.wolldecke : MAT.decke;
+      const matratze = variant >= 1 ? MAT.matratzeDick : MAT.matratze;
       const x1 = w - m;
       const ly = d - m - 7; // Mitte der Leiter
       const boxes: Box[] = [
@@ -255,13 +269,13 @@ export function propBoxes(kind: PropKind, rect: Rect, flip = false): Box[] {
         { x0: m, y0: m, z0: 3, x1, y1: m + 2, z1: L + 6, mat: MAT.metall },
         // untere Liege
         { x0: m, y0: m, z0: 3, x1, y1: d - m, z1: 5, mat: MAT.metall },
-        { x0: m + 1, y0: m + 2, z0: 5, x1: x1 - 1, y1: d - m - 1, z1: 8, mat: MAT.matratze },
-        { x0: m + 1, y0: m + 11, z0: 8, x1: x1 - 1, y1: d - m - 1, z1: 9, mat: MAT.decke },
-        { x0: m + 2, y0: m + 3, z0: 8, x1: x1 - 2, y1: m + 9, z1: 10, mat: MAT.kissen },
+        { x0: m + 1, y0: m + 2, z0: 5, x1: x1 - 1, y1: d - m - 1, z1: 8 + mt, mat: matratze },
+        { x0: m + 1, y0: m + 11, z0: 8 + mt, x1: x1 - 1, y1: d - m - 1, z1: 9 + mt, mat: decke },
+        { x0: m + 2, y0: m + 3, z0: 8 + mt, x1: x1 - 2, y1: m + 9, z1: 10 + mt, mat: MAT.kissen },
         // obere Liege (hier steht der zweite Häftling, Füße auf BUNK_LIFT)
         { x0: m, y0: m, z0: L - 5, x1, y1: d - m, z1: L - 3, mat: MAT.metall },
-        { x0: m + 1, y0: m + 2, z0: L - 3, x1: x1 - 1, y1: d - m - 1, z1: L, mat: MAT.matratze },
-        { x0: m + 1, y0: m + 11, z0: L, x1: x1 - 1, y1: d - m - 1, z1: L + 1, mat: MAT.decke },
+        { x0: m + 1, y0: m + 2, z0: L - 3, x1: x1 - 1, y1: d - m - 1, z1: L, mat: matratze },
+        { x0: m + 1, y0: m + 11, z0: L, x1: x1 - 1, y1: d - m - 1, z1: L + 1, mat: decke },
         { x0: m + 2, y0: m + 3, z0: L, x1: x1 - 2, y1: m + 9, z1: L + 2, mat: MAT.kissen },
         // Leiter an der Ostseite: zwei Holme und Sprossen
         { x0: x1, y0: ly - 5, z0: 0, x1: x1 + 1, y1: ly - 4, z1: L - 1, mat: MAT.holzDunkel },
@@ -299,6 +313,23 @@ export function propBoxes(kind: PropKind, rect: Rect, flip = false): Box[] {
         { x0: cx - 3, y0: m, z0: 34, x1: cx + 3, y1: m + 6, z1: 36, mat: MAT.metall },
       ];
     }
+    case 'regal': {
+      // Wandregal mit Büchern (Wand bei kleinem y, Bücher vorn), Stufe 1: kleiner Fernseher obendrauf.
+      // Es ist höher als die Cutaway-Wand (20 px), damit es auch vor einer vorderen Wand zu sehen ist.
+      const boxes: Box[] = [
+        { x0: 1, y0: m, z0: 0, x1: w - 1, y1: d, z1: 24, mat: MAT.holzDunkel },
+        { x0: 3, y0: d - 1, z0: 14, x1: 7, y1: d, z1: 21, mat: MAT.buchRot },
+        { x0: 8, y0: d - 1, z0: 14, x1: 11, y1: d, z1: 20, mat: MAT.buchGruen },
+        { x0: 12, y0: d - 1, z0: 5, x1: 15, y1: d, z1: 11, mat: MAT.buchGelb },
+      ];
+      if (variant >= 1) {
+        boxes.push(
+          { x0: 3, y0: m, z0: 24, x1: w - 3, y1: d - 1, z1: 34, mat: MAT.rahmen },
+          { x0: 4, y0: d - 1, z0: 25, x1: w - 4, y1: d, z1: 33, mat: MAT.bildschirm },
+        );
+      }
+      return flip ? boxes.map((b) => ({ ...b, y0: d - b.y1, y1: d - b.y0 })) : boxes;
+    }
     case 'tresen':
       return [
         { x0: 0, y0: 0, z0: 0, x1: w, y1: d, z1: 12, mat: MAT.beton },
@@ -308,6 +339,6 @@ export function propBoxes(kind: PropKind, rect: Rect, flip = false): Box[] {
 }
 
 /** Möbelstück passend zu seiner Grundfläche (Kacheln). Bezugspunkt = obere Ecke der Grundfläche. */
-export function prop(kind: PropKind, rect: Rect, flip = false): Art {
-  return renderBoxes(propBoxes(kind, rect, flip));
+export function prop(kind: PropKind, rect: Rect, flip = false, variant = 0): Art {
+  return renderBoxes(propBoxes(kind, rect, flip, variant));
 }

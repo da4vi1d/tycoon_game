@@ -62,6 +62,7 @@ export function maxBeds(s: GameState): number {
 /** Kann dieses Upgrade gerade gar nicht gekauft werden (unabhängig vom Geld)? */
 export function upgradeBlocked(s: GameState, id: UpgradeId): boolean {
   if (id === 'zellen') return capacity(s) + BALANCE.upgrades.zellen.wirkung > maxBeds(s);
+  if (id === 'komfort') return sleepLack(s) <= 0;
   return false;
 }
 
@@ -77,10 +78,15 @@ export function wholePrisoners(s: GameState): number {
   return Math.floor(s.prisoners + 1e-9);
 }
 
+/** Schlafmangel 0–100: wie unbequem die Zellen sind (hängt nur am Ausbau, ändert sich sofort) */
+export function sleepLack(s: GameState): number {
+  return Math.max(0, BALANCE.schlafMangelBasis - s.levels.komfort * BALANCE.upgrades.komfort.wirkung);
+}
+
 /** Stress, 0–100: gewichteter Mix der Bedürfnisse (Gewichte in balance.ts) */
 export function stress(s: GameState): number {
   const g = BALANCE.stressGewichte;
-  return Math.min(100, Math.max(0, g.hunger * s.hunger + g.dreck * s.dirt));
+  return Math.min(100, Math.max(0, g.hunger * s.hunger + g.dreck * s.dirt + g.schlaf * sleepLack(s)));
 }
 
 /** Anteil der Pauschale, den der Staat bei diesem Stress noch zahlt (1 = voll) */

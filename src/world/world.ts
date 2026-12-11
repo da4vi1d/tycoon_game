@@ -31,6 +31,7 @@ import {
 } from './figures';
 import { DIRS, TILE_W, UNITS, gridToWorld, worldToGrid } from './iso';
 import {
+  MAX_COMFORT,
   MAX_SHOWERS,
   MAX_TABLES,
   buildLayout,
@@ -73,6 +74,8 @@ export interface WorldState {
   blocks: number;
   /** Duschplätze je Block */
   showerPlaces: number;
+  /** Stufe „Bequemere Zellen“ */
+  comfort: number;
   /** Duschzeit */
   shower: boolean;
   /** Essenszeit (und die Kantine gibt etwas aus) */
@@ -188,10 +191,11 @@ export class World {
     items.wallY = this.artOffsets.wallY.grid;
     items.post = this.artOffsets.post.grid;
     // Möbel: alle Sorten stehen schon im Layout mit einem Zellenpaar (Nord- und Südzelle sind gespiegelt)
-    for (const p of buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS }).props) {
-      const k = this.propKey(p.kind, p.rect, p.flip);
+    const allProps = [0, 1, 2, 3, 4].flatMap((comfort) => buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS, comfort }).props);
+    for (const p of allProps) {
+      const k = this.propKey(p.kind, p.rect, p.flip, p.variant);
       if (!items[k]) {
-        const art = prop(p.kind, p.rect, p.flip);
+        const art = prop(p.kind, p.rect, p.flip, p.variant);
         this.artOffsets[k] = art;
         items[k] = art.grid;
       }
@@ -204,8 +208,8 @@ export class World {
 
   private artOffsets: Record<string, Art> = {};
 
-  private propKey(kind: string, r: { x0: number; y0: number; x1: number; y1: number }, flip = false): string {
-    return `prop:${kind}${flip ? ':flip' : ''}:${Math.round((r.x1 - r.x0) * UNITS)}x${Math.round((r.y1 - r.y0) * UNITS)}`;
+  private propKey(kind: string, r: { x0: number; y0: number; x1: number; y1: number }, flip = false, variant = 0): string {
+    return `prop:${kind}${flip ? ':flip' : ''}:v${variant}:${Math.round((r.x1 - r.x0) * UNITS)}x${Math.round((r.y1 - r.y0) * UNITS)}`;
   }
 
   /** Alle Frames einer Erscheinung (Zeilen = Richtungen, Spalten = Stehen 0–1, Laufen 0–3) */
@@ -278,7 +282,7 @@ export class World {
     }
     // Möbel
     for (const p of L.props) {
-      const k = this.propKey(p.kind, p.rect, p.flip);
+      const k = this.propKey(p.kind, p.rect, p.flip, p.variant);
       const art = this.artOffsets[k];
       place(art, k, p.rect.x0 * UNITS, p.rect.y0 * UNITS, propDepth(p));
     }
@@ -312,10 +316,11 @@ export class World {
     const cells = cellsForBeds(s.beds);
     const tables = tablesForLevel(s.kantineLevel);
     const showers = Math.min(MAX_SHOWERS, s.showerPlaces);
-    const key = `${cells}|${tables}|${s.blocks}|${showers}`;
+    const comfort = Math.min(MAX_COMFORT, s.comfort);
+    const key = `${cells}|${tables}|${s.blocks}|${showers}|${comfort}`;
     if (key !== this.layoutKey) {
       this.layoutKey = key;
-      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers });
+      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers, comfort });
       this.rebuild();
     }
     this.crowd.setSchedule({ meal: s.meal, night: s.night, shower: s.shower });

@@ -103,9 +103,15 @@ export const BALANCE = {
 
   /**
    * Wie stark jedes Bedürfnis in den Stress eingeht (Summe = 1).
-   * Hunger 100 + Dreck 0 → Stress 60.
+   * Hunger 100, Rest 0 → Stress 50.
    */
-  stressGewichte: { hunger: 0.6, dreck: 0.4 },
+  stressGewichte: { hunger: 0.5, dreck: 0.3, schlaf: 0.2 },
+
+  /**
+   * Schlafmangel 0–100 durch unbequeme Zellen. Ohne Ausbau liegen alle auf blankem Metall-Hochbett.
+   * Jede Stufe „Bequemere Zellen“ zieht `upgrades.komfort.wirkung` ab (nie unter 0).
+   */
+  schlafMangelBasis: 40,
 
   /**
    * Bei 100 % Stress kürzt der Staat die Pauschale um diesen Anteil (0.5 = halbe Pauschale).
@@ -156,6 +162,14 @@ export const BALANCE = {
       kostenFaktor: 1.35,
       /** + Duschplätze pro Block und Level */
       wirkung: 1,
+    },
+    komfort: {
+      name: 'Bequemere Zellen',
+      beschreibung: 'Bessere Betten und etwas Wohnlichkeit – in allen Zellen. Gut geschlafen = weniger Stress.',
+      basisKosten: 300,
+      kostenFaktor: 2.2,
+      /** − Punkte Schlafmangel pro Level */
+      wirkung: 10,
     },
     kantine: {
       name: 'Kantine ausbauen',

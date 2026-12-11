@@ -9,6 +9,7 @@ import {
   dirtTarget,
   maxBeds,
   prisonersInBlock,
+  sleepLack,
   upgradeBlocked,
   clock,
   cookOutput,
@@ -220,12 +221,16 @@ describe('Kantine & Hunger', () => {
   it('Stress kürzt die Pauschale', () => {
     const s = full(10);
     const voll = incomePerSecond(s);
+    s.levels.komfort = 99; // Schlaf außen vor
+    const satt = incomePerSecond(s);
     s.hunger = 100;
     s.dirt = 100;
-    expect(stress(s)).toBe(100);
-    expect(incomePerSecond(s)).toBeCloseTo(voll * (1 - BALANCE.stressPauschaleAbzug));
+    const g = BALANCE.stressGewichte;
+    expect(stress(s)).toBeCloseTo(100 * (g.hunger + g.dreck));
+    expect(incomePerSecond(s)).toBeCloseTo(satt * (1 - BALANCE.stressPauschaleAbzug * (g.hunger + g.dreck)));
     s.dirt = 0;
     expect(stress(s)).toBeCloseTo(100 * BALANCE.stressGewichte.hunger);
+    expect(voll).toBeLessThan(satt); // ohne Komfort: etwas Grundstress durch Schlafmangel
   });
 
   it('Streik: die Köche kochen nicht, der Hunger steigt', () => {
@@ -311,5 +316,29 @@ describe('Zellenblöcke & Duschen', () => {
     s.levels.duschen = 0;
     simulate(s, 60);
     expect(s.dirt).toBeCloseTo(Math.min(dirtTarget(s), BALANCE.dreckTempoProMinute));
+  });
+});
+
+describe('Schlaf (Bequemere Zellen)', () => {
+  it('die Stress-Gewichte ergeben zusammen 1', () => {
+    const g = BALANCE.stressGewichte;
+    expect(g.hunger + g.dreck + g.schlaf).toBeCloseTo(1);
+  });
+
+  it('ohne Ausbau gibt es Grund-Stress durch Schlafmangel, jede Stufe senkt ihn', () => {
+    const s = newGame(0);
+    expect(sleepLack(s)).toBe(BALANCE.schlafMangelBasis);
+    expect(stress(s)).toBeCloseTo(BALANCE.stressGewichte.schlaf * BALANCE.schlafMangelBasis);
+    s.levels.komfort = 1;
+    expect(sleepLack(s)).toBe(BALANCE.schlafMangelBasis - BALANCE.upgrades.komfort.wirkung);
+  });
+
+  it('ist der Schlafmangel weg, lässt sich nicht weiter ausbauen', () => {
+    const s = newGame(0);
+    s.money = 1e12;
+    while (buyUpgrade(s, 'komfort'));
+    expect(sleepLack(s)).toBe(0);
+    expect(upgradeBlocked(s, 'komfort')).toBe(true);
+    expect(s.levels.komfort).toBe(Math.ceil(BALANCE.schlafMangelBasis / BALANCE.upgrades.komfort.wirkung));
   });
 });

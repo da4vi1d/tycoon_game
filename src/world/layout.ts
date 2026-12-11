@@ -117,7 +117,13 @@ export interface CellGeom {
   toilet: Rect;
 }
 
-export type PropKind = 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen' | 'ausgabe' | 'dusche';
+export type PropKind = 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen' | 'ausgabe' | 'dusche' | 'regal';
+
+/**
+ * Zellen-Ausbau („Bequemere Zellen“), sichtbar in jeder Zelle:
+ * 1 = dicke Matratzen, 2 = Wolldecken, 3 = Regal mit Büchern an der Rückwand, 4 = Fernseher auf dem Regal.
+ */
+export const MAX_COMFORT = 4;
 
 export interface Prop {
   kind: PropKind;
@@ -126,6 +132,8 @@ export interface Prop {
   room: string;
   /** Hochbett: Kopfende am hinteren y-Ende statt am vorderen (Südzellen) */
   flip?: boolean;
+  /** Ausbaustufe der Grafik (siehe propBoxes) */
+  variant?: number;
 }
 
 export interface Layout {
@@ -183,6 +191,8 @@ export interface LayoutOptions {
   blocks?: number;
   /** Duschplätze je Block (sichtbar höchstens MAX_SHOWERS) */
   showers?: number;
+  /** Stufe „Bequemere Zellen“ (sichtbar bis MAX_COMFORT) */
+  comfort?: number;
 }
 
 export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOptions = {}): Layout {
@@ -191,6 +201,7 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   const pairs = Math.ceil(cells / 2);
   const wings = Math.max(Math.ceil(pairs / PAIRS_PER_WING), Math.floor(opts.blocks ?? 1));
   const showerCount = Math.max(1, Math.min(MAX_SHOWERS, Math.floor(opts.showers ?? 2)));
+  const comfort = Math.max(0, Math.min(MAX_COMFORT, Math.floor(opts.comfort ?? 0)));
 
   const rooms: Room[] = [];
   const props: Prop[] = [];
@@ -315,8 +326,14 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
       beds,
       toilet,
     });
-    props.push({ kind: 'hochbett', rect: bunk, room: id, flip: !north });
+    props.push({ kind: 'hochbett', rect: bunk, room: id, flip: !north, variant: Math.min(2, comfort) });
     props.push({ kind: 'klo', rect: toilet, room: id });
+    // Ab Stufe 3: Regal an der Rückwand, mittlere Spalte (dort läuft niemand). Bei Südzellen ist die
+    // Rückwand eine vordere Wand – das Regal ist deshalb höher als die Wand und schaut drüber.
+    if (comfort >= 3) {
+      const ry0 = north ? wy - CELL_D : wy + 2 + CELL_D - 0.5;
+      props.push({ kind: 'regal', rect: { x0: col + 1, y0: ry0, x1: col + 2, y1: ry0 + 0.5 }, room: id, flip: !north, variant: comfort >= 4 ? 1 : 0 });
+    }
   }
 
   // --- Duschräume: einer je Block, am Ende des Gangs ---
