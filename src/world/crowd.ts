@@ -9,7 +9,16 @@
  */
 import type { Dir } from './iso';
 import { dirFromGrid } from './iso';
-import { BEDS_PER_CELL, SPAWN, WING_PITCH, type CellGeom, type Layout } from './layout';
+import {
+  BEDS_PER_CELL,
+  KANTINE_AISLE_X,
+  KANTINE_DOOR_Y,
+  SPAWN,
+  SPINE_X,
+  WING_PITCH,
+  type CellGeom,
+  type Layout,
+} from './layout';
 import { mulberry32 } from './rng';
 
 export interface Pt {
@@ -25,7 +34,17 @@ type Loc =
   /** node: 1 = freie Kachel, 2 = unten am Hochbett (Boden), 3 = oben im Hochbett */
   | { kind: 'zelle'; node: 1 | 2 | 3 }
   /** irgendwo auf der Gang-Linie vor der Zelle */
-  | { kind: 'gang'; x: number };
+  | { kind: 'gang'; x: number }
+  /** sitzt in der Kantine auf Platz `seat` */
+  | { kind: 'kantine'; seat: number };
+
+/** Was die Uhr gerade für die Männchen bedeutet (kommt aus der Simulation, nur Darstellung) */
+export interface Schedule {
+  /** Essenszeit und die Kantine gibt etwas aus (Köche da, kein Streik) */
+  meal: boolean;
+  /** Nachtruhe: alle in ihren Betten */
+  night: boolean;
+}
 
 export interface Person {
   id: number;
@@ -47,6 +66,10 @@ export interface Person {
   dest: Loc | null;
   wait: number;
   rnd: () => number;
+  /** reservierter Platz in der Kantine (auch schon auf dem Weg dorthin) */
+  seat: number | null;
+  /** hat in dieser Essenszeit schon gegessen */
+  ate: boolean;
 }
 
 /** Gehgeschwindigkeit in Kacheln pro Sekunde (≈ Schritttempo bei 1 Kachel ≈ 1 m) */
@@ -59,6 +82,9 @@ const ARRIVAL_GAP = 1.4;
 export class Crowd {
   persons: Person[] = [];
   private layout: Layout;
+  private schedule: Schedule = { meal: false, night: false };
+  /** Platz → Person (wer sitzt dort / ist auf dem Weg) */
+  private seatOwner = new Map<number, number>();
 
   constructor(layout: Layout) {
     this.layout = layout;
@@ -66,6 +92,68 @@ export class Crowd {
 
   setLayout(layout: Layout): void {
     this.layout = layout;
+    // Weniger Tische als vorher (Neues Spiel): Plätze, die es nicht mehr gibt, freigeben
+    for (const [seat, id] of this.seatOwner) {
+      if (seat >= layout.seats.length) {
+        this.seatOwner.delete(seat);
+        const p = this.persons[id];
+        if (p) p.seat = null;
+      }
+    }
+  }
+
+  /** Tageszeit aus der Simulation: Essenszeit beginnt → alle bekommen Hunger und machen sich bald auf den Weg */
+  setSchedule(next: Schedule): void {
+    const mealStarts = next.meal && !this.schedule.meal;
+    const nightStarts = next.night && !this.schedule.night;
+    this.schedule = next;
+    if (mealStarts || nightStarts) {
+      for (const p of this.persons) {
+        if (mealStarts) p.ate = false;
+        if (p.path.length === 0) p.wait = Math.min(p.wait, p.rnd() * 3);
+      }
+    }
+  }
+
+  private freeSeat(): number | null {
+    for (let i = 0; i < this.layout.seats.length; i++) if (!this.seatOwner.has(i)) return i;
+    return null;
+  }
+
+  private releaseSeat(p: Person): void {
+    if (p.seat !== null && this.seatOwner.get(p.seat) === p.id) this.seatOwner.delete(p.seat);
+    p.seat = null;
+  }
+
+  /** Weg von der Zelle (oder dem Gang davor) zum Platz in der Kantine */
+  private toCanteen(p: Person, seat: number): Pt[] {
+    const c = this.cellOf(p.cell);
+    const s = this.layout.seats[seat];
+    const loc = p.loc;
+    const start: Pt[] = loc.kind === 'zelle' ? this.chain(c, loc.node, 0) : [];
+    return [
+      ...start,
+      { x: SPINE_X, y: c.laneY, z: 0 },
+      { x: SPINE_X, y: KANTINE_DOOR_Y },
+      { x: KANTINE_AISLE_X, y: KANTINE_DOOR_Y },
+      { x: KANTINE_AISLE_X, y: s.y },
+      { x: s.x, y: s.y },
+    ];
+  }
+
+  /** Weg vom Kantinenplatz zurück ins eigene Bett */
+  private fromCanteen(p: Person, seat: number): Pt[] {
+    const c = this.cellOf(p.cell);
+    const s = this.layout.seats[seat];
+    const bed = (2 + p.slot) as 2 | 3;
+    return [
+      { x: KANTINE_AISLE_X, y: s.y },
+      { x: KANTINE_AISLE_X, y: KANTINE_DOOR_Y },
+      { x: SPINE_X, y: KANTINE_DOOR_Y },
+      { x: SPINE_X, y: c.laneY },
+      this.nodePos(c, 0),
+      ...this.chain(c, 0, bed),
+    ];
   }
 
   private cellOf(index: number): CellGeom {
@@ -87,6 +175,7 @@ export class Crowd {
   sync(count: number, initial = false): void {
     const have = this.persons.length;
     if (count < have) {
+      for (const p of this.persons.slice(count)) this.releaseSeat(p);
       this.persons.length = count;
       return;
     }
@@ -121,6 +210,8 @@ export class Crowd {
       dest: null,
       wait: 1 + (id % 7),
       rnd: mulberry32(id * 977 + 5),
+      seat: null,
+      ate: false,
     };
   }
 
@@ -222,6 +313,43 @@ export class Crowd {
     const len = this.layout.wingLength(c.wing);
     const lane = (x: number) => Math.min(len - 0.5, Math.max(0.5, x));
     const loc = p.loc;
+    const { meal, night } = this.schedule;
+    const bed = (2 + p.slot) as 2 | 3;
+
+    // In der Kantine: sitzen bleiben und essen, dann zurück ins Bett
+    if (loc.kind === 'kantine') {
+      if (meal && !p.ate) {
+        p.ate = true;
+        p.wait = 6 + p.rnd() * 8; // so lange wird gegessen
+        return;
+      }
+      p.path = this.fromCanteen(p, loc.seat);
+      p.dest = { kind: 'zelle', node: bed };
+      this.releaseSeat(p);
+      return;
+    }
+    // Essenszeit: wer noch nichts hatte und einen Platz kriegt, geht in die Kantine
+    if (meal && !p.ate) {
+      const seat = this.freeSeat();
+      if (seat !== null) {
+        this.seatOwner.set(seat, p.id);
+        p.seat = seat;
+        p.path = this.toCanteen(p, seat);
+        p.dest = { kind: 'kantine', seat };
+        return;
+      }
+    }
+    // Nachtruhe: ab ins eigene Bett und dort bleiben
+    if (night) {
+      if (loc.kind === 'zelle' && loc.node === bed) {
+        p.wait = 5 + p.rnd() * 10;
+        return;
+      }
+      p.path = loc.kind === 'zelle' ? this.chain(c, loc.node, bed) : [this.nodePos(c, 0), ...this.chain(c, 0, bed)];
+      p.dest = { kind: 'zelle', node: bed };
+      return;
+    }
+
     if (loc.kind === 'zelle') {
       if (r < 0.25) {
         p.wait = 3 + p.rnd() * 6; // einfach stehen

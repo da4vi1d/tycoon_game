@@ -149,6 +149,8 @@ const FLOORS: Record<FloorKind, FloorStyle> = {
   zelle: { base: C.b2, light: C.b3, dark: C.b1, speck: C.b1, hover: C.b3 },
   aufnahme: { base: '#694f62', light: '#966c6c', dark: '#45293f', speck: '#45293f', hover: '#966c6c' },
   verwaltung: { base: '#694f62', light: '#966c6c', dark: '#45293f', speck: '#45293f', hover: '#966c6c' },
+  // Kantine: Beton wie die Zellen, aber mit hellen Krümeln (Fliesen-Eindruck) – Farbe ist noch offen (F9)
+  kantine: { base: C.b2, light: C.b3, dark: C.b1, speck: C.b3, hover: C.b3 },
 };
 
 export const FLOOR_VARIANTS = 4;
@@ -275,6 +277,13 @@ export function propBoxes(kind: PropKind, rect: Rect, flip = false): Box[] {
       ];
     case 'schrank':
       return [{ x0: 0, y0: 0, z0: 0, x1: w, y1: d, z1: 26, mat: MAT.holz }];
+    case 'ausgabe':
+      // Essensausgabe (ein Stück): Beton-Tresen mit Metallplatte und einem Wärmebehälter
+      return [
+        { x0: 0, y0: 0, z0: 0, x1: w, y1: d, z1: 12, mat: MAT.beton },
+        { x0: 0, y0: 0, z0: 12, x1: w, y1: d, z1: 14, mat: MAT.metall },
+        { x0: w / 2 - 6, y0: 2, z0: 14, x1: w / 2 + 6, y1: d - 2, z1: 17, mat: MAT.metall },
+      ];
     case 'tresen':
       return [
         { x0: 0, y0: 0, z0: 0, x1: w, y1: d, z1: 12, mat: MAT.beton },

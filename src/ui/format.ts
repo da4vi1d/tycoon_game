@@ -6,6 +6,13 @@ export function money(n: number): string {
   return (Math.abs(n) < 1_000_000 ? full.format(Math.floor(n)) : compact.format(n)) + ' €';
 }
 
+const oneDecimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
+
+/** 7,5 – höchstens eine Nachkommastelle */
+export function decimal(n: number): string {
+  return Math.abs(n) < 1_000_000 ? oneDecimal.format(n) : compact.format(n);
+}
+
 export function number(n: number): string {
   return Math.abs(n) < 1_000_000 ? full.format(n) : compact.format(n);
 }

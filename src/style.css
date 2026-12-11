@@ -166,7 +166,7 @@ button svg { display: block; width: calc(var(--px) * var(--w, 10)); height: calc
 .stat { display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
 .stat .label { color: var(--c-muted); text-transform: uppercase; letter-spacing: var(--px); line-height: calc(var(--px) * 12); }
 .stat .value { color: var(--c-text); font-variant-numeric: tabular-nums; line-height: calc(var(--px) * 12); }
-.stat .value.negative { color: var(--red); }
+.stat .value.negative, .stat .label.negative, .upgrade .level.negative { color: var(--red); }
 .stat-money .value { color: var(--gold); font-size: var(--fs2); line-height: calc(var(--px) * 22); }
 .actions { display: flex; gap: calc(var(--px) * 4); align-items: center; }
 
@@ -198,7 +198,7 @@ button svg { display: block; width: calc(var(--px) * var(--w, 10)); height: calc
 .popover[hidden] { display: none; }
 .popover h2 { margin: 0 0 calc(var(--px) * 6); font-size: var(--fs1); font-weight: normal; color: var(--white); text-transform: uppercase; letter-spacing: var(--px); }
 .popover-right { right: var(--gap); width: calc(var(--px) * 130); display: flex; flex-direction: column; gap: calc(var(--px) * 3); }
-.popover-left { right: auto; left: var(--gap); width: min(calc(var(--px) * 190), calc(100vw - var(--gap) * 2)); }
+.popover-left { right: auto; left: var(--gap); width: min(calc(var(--px) * 240), calc(100vw - var(--gap) * 2)); }
 .room-info { margin: 0 0 calc(var(--px) * 6); color: var(--c-muted); }
 .popover-right button { text-align: left; }
 .menu-stat { margin-top: calc(var(--px) * 4); color: var(--c-muted); }
@@ -230,6 +230,8 @@ button svg { display: block; width: calc(var(--px) * var(--w, 10)); height: calc
 }
 .upgrade .buy:hover:not(:disabled) { background: var(--gold-hi); color: var(--b0); }
 .upgrade .buy:disabled { background: var(--b1); color: var(--b3); box-shadow: none; }
+.upgrade .buttons { grid-area: buy; align-self: center; display: flex; flex-direction: column; gap: calc(var(--px) * 3); }
+.upgrade .buttons button { align-self: stretch; white-space: nowrap; }
 
 /* ---------- Dialoge ---------- */
 dialog {

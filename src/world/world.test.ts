@@ -8,13 +8,30 @@ import {
   FIG_W,
   FRAME_COUNT,
   SKIN_COUNT,
+  BUBBLE,
   drawFigure,
+  drawHungerBubble,
   drawShadow,
   randomAppearance,
   type Appearance,
   type Role,
 } from './figures';
-import { BEDS_PER_CELL, BUNK_LIFT, GATE_X, PAIRS_PER_WING, SPAWN, buildLayout, cellsForBeds, edgeKey, propDepth, wallDepth, type Layout } from './layout';
+import {
+  BEDS_PER_CELL,
+  BUNK_LIFT,
+  GATE_X,
+  MAX_TABLES,
+  PAIRS_PER_WING,
+  SEATS_PER_TABLE,
+  SPAWN,
+  buildLayout,
+  cellsForBeds,
+  edgeKey,
+  propDepth,
+  tablesForLevel,
+  wallDepth,
+  type Layout,
+} from './layout';
 import { C, PALETTE, ROLE_COLORS, paletteIndex } from './palette';
 import { PixelGrid } from './pixels';
 
@@ -149,14 +166,14 @@ describe('Männchen-Generator', () => {
 });
 
 describe('Bausteine (Boden, Wände, Möbel)', () => {
-  const kinds: FloorKind[] = ['draussen', 'flur', 'zelle', 'aufnahme', 'verwaltung'];
+  const kinds: FloorKind[] = ['draussen', 'flur', 'zelle', 'aufnahme', 'verwaltung', 'kantine'];
   const luminance = (hex: string) => 0.299 * parseInt(hex.slice(1, 3), 16) + 0.587 * parseInt(hex.slice(3, 5), 16) + 0.114 * parseInt(hex.slice(5, 7), 16);
 
   const everything = () => {
     const grids: { name: string; g: PixelGrid }[] = [];
     for (const k of kinds) for (let v = 0; v < FLOOR_VARIANTS; v++) for (const h of [false, true]) grids.push({ name: `boden ${k}`, g: floorTile(k, v, h) });
     grids.push({ name: 'wand x', g: wallAlongX().grid }, { name: 'wand y', g: wallAlongY().grid }, { name: 'pfosten', g: post().grid });
-    for (const p of buildLayout(2).props) grids.push({ name: `möbel ${p.kind}`, g: prop(p.kind, p.rect).grid });
+    for (const p of buildLayout(2, MAX_TABLES).props) grids.push({ name: `möbel ${p.kind}`, g: prop(p.kind, p.rect).grid });
     return grids;
   };
 
@@ -278,7 +295,30 @@ describe('Layout', () => {
         for (const b of c.beds) expect(seen.has(`${Math.floor(b.x)},${Math.floor(b.y)}`)).toBe(true);
       }
       expect(seen.has('-5,-3')).toBe(true); // Verwaltung
+      expect(seen.has('-10,-11')).toBe(true); // Kantine, hinterste Ecke
     }
+  });
+
+  it('Kantine: jeder Ausbau bringt einen sichtbaren Tisch (bis der Raum voll ist), Plätze liegen in der Kantine', () => {
+    expect(tablesForLevel(0)).toBe(1);
+    expect(tablesForLevel(1)).toBe(2);
+    expect(tablesForLevel(99)).toBe(MAX_TABLES);
+    for (let t = 1; t <= MAX_TABLES; t++) {
+      const L = buildLayout(4, t);
+      expect(L.props.filter((p) => p.kind === 'tisch' && p.room === 'kantine')).toHaveLength(t);
+      expect(L.seats).toHaveLength(t * SEATS_PER_TABLE);
+      for (const s of L.seats) expect(L.roomAt(s.x, s.y)?.type).toBe('kantine');
+      for (const s of L.cookSpots) expect(L.roomAt(s.x, s.y)?.type).toBe('kantine');
+      // Sitzplätze liegen nicht auf einem Tisch
+      for (const s of L.seats) {
+        for (const p of L.props.filter((p) => p.kind === 'tisch')) {
+          const on = s.x > p.rect.x0 && s.x < p.rect.x1 && s.y > p.rect.y0 && s.y < p.rect.y1;
+          expect(on).toBe(false);
+        }
+      }
+    }
+    // Neue Tische verschieben nichts: die Zellen bleiben, wo sie sind
+    expect(buildLayout(10, 5).cells).toEqual(buildLayout(10, 1).cells);
   });
 
   it('das Tor ist offen, die übrige Westwand der Aufnahme nicht', () => {
@@ -312,7 +352,7 @@ describe('Layout', () => {
 
   it('kein Möbelstück ragt in eine Wand (auch nicht in Türöffnungen)', () => {
     for (const n of [2, 13, 30]) {
-      const L = buildLayout(n);
+      const L = buildLayout(n, MAX_TABLES);
       // Wände als Rechtecke in Einheiten (1 Kachel = 16), Pfosten inklusive
       const t = WALL_T / 2;
       const walls = L.wallEdges.map((e) =>
@@ -349,7 +389,7 @@ describe('Layout', () => {
   });
 
   it('Möbel liegen auf dem 1/16-Raster (pixelgenau)', () => {
-    for (const p of buildLayout(6).props) {
+    for (const p of buildLayout(6, MAX_TABLES).props) {
       for (const v of [p.rect.x0, p.rect.y0, p.rect.x1, p.rect.y1]) expect(Math.abs((v * 16) % 1)).toBe(0);
     }
   });
@@ -549,6 +589,88 @@ describe('Crowd (Gewusel)', () => {
     c.update(0.5);
     expect(p.moving).toBe(true);
     expect(p.dir).toBe('SE'); // vom Tor nach Osten = +gx = rechts-unten
+  });
+});
+
+describe('Tagesablauf (Kantine, Nachtruhe)', () => {
+  const wallSets = new WeakMap<Layout, Set<string>>();
+  function crossesWall(L: Layout, x0: number, y0: number, x1: number, y1: number): boolean {
+    // Bewegungen sind achsenparallel; jede überschrittene Kachelkante darf keine Wand sein
+    let walls = wallSets.get(L);
+    if (!walls) wallSets.set(L, (walls = new Set(L.wallEdges.map((e) => edgeKey(e.gx, e.gy, e.axis)))));
+    if (Math.floor(x0) !== Math.floor(x1)) {
+      const gx = Math.max(Math.floor(x0), Math.floor(x1));
+      if (walls.has(edgeKey(gx, Math.floor(y0), 'x'))) return true;
+    }
+    if (Math.floor(y0) !== Math.floor(y1)) {
+      const gy = Math.max(Math.floor(y0), Math.floor(y1));
+      if (walls.has(edgeKey(Math.floor(x0), gy, 'y'))) return true;
+    }
+    return false;
+  }
+
+  function run(c: Crowd, L: Layout, seconds: number, onStep?: () => void) {
+    for (let t = 0; t < seconds; t += 0.05) {
+      const before = c.persons.map((p) => [p.x, p.y]);
+      c.update(0.05);
+      c.persons.forEach((p, k) => {
+        expect(crossesWall(L, before[k][0], before[k][1], p.x, p.y), `${before[k]} → ${p.x},${p.y}`).toBe(false);
+        expect(['zelle', 'flur', 'kantine']).toContain(L.roomAt(p.x, p.y)?.type);
+      });
+      onStep?.();
+    }
+  }
+
+  it('Essenszeit: Häftlinge gehen in die Kantine, jeder Platz höchstens einmal, danach zurück', { timeout: 30_000 }, () => {
+    const L = buildLayout(26, 2); // zwei Zellengänge, 12 Plätze
+    const c = new Crowd(L);
+    c.sync(50, true);
+    c.setSchedule({ meal: true, night: false });
+    let maxSeated = 0;
+    run(c, L, 45, () => {
+      const seated = c.persons.filter((p) => p.loc.kind === 'kantine');
+      maxSeated = Math.max(maxSeated, seated.length);
+      const seats = seated.map((p) => (p.loc.kind === 'kantine' ? p.loc.seat : -1));
+      expect(new Set(seats).size).toBe(seats.length);
+      expect(seated.length).toBeLessThanOrEqual(L.seats.length);
+    });
+    expect(maxSeated).toBeGreaterThan(4);
+    c.setSchedule({ meal: false, night: false });
+    run(c, L, 90);
+    expect(c.persons.filter((p) => p.loc.kind === 'kantine')).toHaveLength(0);
+  });
+
+  it('ohne Essenszeit geht niemand in die Kantine', () => {
+    const L = buildLayout(12, 6);
+    const c = new Crowd(L);
+    c.sync(24, true);
+    run(c, L, 30);
+    expect(c.persons.some((p) => L.roomAt(p.x, p.y)?.type === 'kantine')).toBe(false);
+  });
+
+  it('Nachtruhe: alle liegen nach kurzer Zeit in ihrem Bett und bleiben dort', () => {
+    const L = buildLayout(12);
+    const c = new Crowd(L);
+    c.sync(24, true);
+    run(c, L, 20); // erst etwas wuseln
+    c.setSchedule({ meal: false, night: true });
+    run(c, L, 40);
+    for (const p of c.persons) {
+      const bed = L.cells[p.cell].beds[p.slot];
+      expect(p.x).toBeCloseTo(bed.x);
+      expect(p.y).toBeCloseTo(bed.y);
+    }
+  });
+});
+
+describe('Stimmungssymbol Hunger', () => {
+  it('ist eine 12 × 14 Blase nur aus Palettenfarben, ohne Rollenfarben', () => {
+    const g = drawHungerBubble();
+    expect([g.w, g.h]).toEqual([BUBBLE.w, BUBBLE.h]);
+    for (const col of g.usedColors()) {
+      expect(PALETTE).toContain(col);
+      expect(ROLE_COLORS as readonly string[]).not.toContain(col);
+    }
   });
 });
 

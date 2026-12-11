@@ -1,11 +1,21 @@
 import './style.css';
-import { BALANCE, UPGRADE_IDS, type UpgradeId } from './game/balance';
+import { BALANCE, UPGRADE_IDS, type StaffId, type UpgradeId } from './game/balance';
 import {
   advanceTo,
   buyUpgrade,
   canAfford,
+  canHire,
+  canteenCapacity,
   capacity,
   clock,
+  cookOutput,
+  dayPhase,
+  fire,
+  hire,
+  mealsNeeded,
+  mealsServed,
+  stress,
+  stressFactor,
   incomePerPrisoner,
   intakePerSecond,
   netPerSecond,
@@ -43,7 +53,52 @@ function effectText(id: UpgradeId): string {
       return `Aufnahme: ${fmt.number(intakePerSecond(state) * 60)} » ${fmt.number(intakePerSecond(next) * 60)} /Min.`;
     case 'vertrag':
       return `Pauschale: ${incomePerPrisoner(state).toFixed(2)} » ${incomePerPrisoner(next).toFixed(2)} €/s je Häftling`;
+    case 'kantine':
+      return `Kantine: ${fmt.number(canteenCapacity(state))} » ${fmt.number(canteenCapacity(next))} Portionen/Min.`;
   }
+}
+
+/** Personal-Karte: wie viele angestellt, Gehalt, Einstellen / Entlassen */
+function makeStaffCard(id: StaffId): { el: HTMLElement; update: () => void } {
+  const def = BALANCE.personal[id];
+  const el = document.createElement('article');
+  el.className = 'upgrade staff';
+  el.innerHTML = `
+    <header><h3>${def.mehrzahl}</h3><span class="level"></span></header>
+    <p class="desc">${def.beschreibung}</p>
+    <p class="effect"></p>
+    <div class="buttons">
+      <button class="buy"></button>
+      <button class="fire">Entlassen</button>
+    </div>`;
+  const level = el.querySelector<HTMLElement>('.level')!;
+  const effect = el.querySelector<HTMLElement>('.effect')!;
+  const buy = el.querySelector<HTMLButtonElement>('.buy')!;
+  const fireBtn = el.querySelector<HTMLButtonElement>('.fire')!;
+  buy.addEventListener('click', () => {
+    if (hire(state, id)) {
+      saves.save(state);
+      render();
+    }
+  });
+  fireBtn.addEventListener('click', () => {
+    if (fire(state, id)) {
+      saves.save(state);
+      render();
+    }
+  });
+  return {
+    el,
+    update() {
+      const n = state.staff[id];
+      level.textContent = state.strike && n > 0 ? `${n} angestellt · STREIK` : `${n} angestellt`;
+      level.classList.toggle('negative', state.strike && n > 0);
+      effect.textContent = `Gehalt ${fmt.money(def.gehaltProMinute)}/Min. je Kopf, zusammen ${fmt.money(n * def.gehaltProMinute)}/Min.`;
+      buy.textContent = `Einstellen ${fmt.money(def.einstellKosten)}`;
+      buy.disabled = !canHire(state, id);
+      fireBtn.disabled = n <= 0;
+    },
+  };
 }
 
 /** Eine Upgrade-Karte (kommt im Bauen-Menü und im Raum-Panel vor, immer eine eigene Instanz). */
@@ -88,7 +143,14 @@ for (const id of UPGRADE_IDS) {
 let world: World | null = null;
 
 function syncWorld() {
-  world?.setState({ beds: capacity(state), prisoners: wholePrisoners(state) });
+  world?.setState({
+    beds: capacity(state),
+    prisoners: wholePrisoners(state),
+    kantineLevel: state.levels.kantine,
+    cooks: state.staff.koch,
+    hunger: state.hunger,
+    ...dayPhase(state),
+  });
 }
 
 function render() {
@@ -103,6 +165,12 @@ function render() {
   $('clock').textContent = fmt.time(c.hour, Math.floor(c.minute / step) * step);
   $('prisoners').textContent = `${wholePrisoners(state)} / ${capacity(state)}`;
   $('intake').textContent = `${fmt.number(intakePerSecond(state) * 60)}/Min.`;
+  const st = stress(state);
+  const stressEl = $('stress');
+  stressEl.textContent = `${Math.round(st)} %`;
+  stressEl.classList.toggle('negative', st >= 50);
+  $('income-label').textContent = state.strike ? 'Streik!' : 'Einnahmen';
+  $('income-label').classList.toggle('negative', state.strike);
   $('stat-total').textContent = fmt.money(state.totalEarned);
 
   let affordable = 0;
@@ -185,17 +253,17 @@ addEventListener('keydown', (e) => {
 // ---------- Welt: Klick auf Raum → Upgrade-Panel ----------
 
 let openRoom: Room | null = null;
-let roomCard: { update: () => void } | null = null;
+let roomCards: { el: HTMLElement; update: () => void }[] = [];
 
 function onRoomClick(room: Room | null) {
   closePanels();
   tip.hidden = true;
   if (!room?.upgrade) return;
   openRoom = room;
-  const card = makeCard(room.upgrade);
-  roomCard = card;
+  roomCards = [makeCard(room.upgrade)];
+  if (room.staff) roomCards.push(makeStaffCard(room.staff));
   $('room-title').textContent = room.type === 'zelle' ? 'Zellenblock' : room.name;
-  $('room-upgrade').replaceChildren(card.el);
+  $('room-upgrade').replaceChildren(...roomCards.map((c) => c.el));
   roomPanel.hidden = false;
   updateRoomPanel();
 }
@@ -218,8 +286,19 @@ function roomInfoText(room: Room): string {
       return `${world?.info.cells ?? 0} Zellen · ${capacity(state)} Betten · ${wholePrisoners(state)} belegt`;
     case 'aufnahme':
       return `Hier kommen die Neuen an: ${fmt.number(intakePerSecond(state) * 60)} pro Minute.`;
-    case 'verwaltung':
-      return `Hier werden die Verträge verhandelt: ${incomePerPrisoner(state).toFixed(2)} € pro Häftling und Sekunde.`;
+    case 'verwaltung': {
+      const cut = 1 - stressFactor(state);
+      return `Hier werden die Verträge verhandelt: ${incomePerPrisoner(state).toFixed(2)} € pro Häftling und Sekunde.` +
+        (cut > 0.005 ? ` Wegen Stress kürzt der Staat gerade um ${Math.round(cut * 100)} %.` : '');
+    }
+    case 'kantine': {
+      const need = mealsNeeded(state);
+      const cap = canteenCapacity(state);
+      const cooks = cookOutput(state);
+      const limit = need <= mealsServed(state) ? 'Alle werden satt.' : cooks < cap ? 'Engpass: zu wenig Köche.' : 'Engpass: Kantine zu klein.';
+      return `Bedarf ${fmt.decimal(need)} Portionen/Min. · Köche schaffen ${fmt.decimal(cooks)} · Platz für ${fmt.decimal(cap)}. ` +
+        `Hunger ${Math.round(state.hunger)} %. ${limit}`;
+    }
     default:
       return '';
   }
@@ -227,7 +306,7 @@ function roomInfoText(room: Room): string {
 
 function updateRoomPanel() {
   if (roomPanel.hidden || !openRoom) return;
-  roomCard?.update();
+  for (const c of roomCards) c.update();
   $('room-info').textContent = roomInfoText(openRoom);
 }
 
