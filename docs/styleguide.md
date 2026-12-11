@@ -15,9 +15,9 @@ Status-Legende: ✅ entschieden · 🟡 Vorschlag, noch zu bestätigen · ⬜ of
 | Projektion | Isometrisch, Pixel-Linien im Verhältnis **2:1** (2 px seitlich, 1 px hoch) | ✅ |
 | Kachelgröße (Boden) | **64×32 px** (Raute). Grund: 4K-Monitor – genug Detail ohne absurden Zoom. Bedeutet ~4× so viele Pixel pro Fläche wie 32×16, also auch ~4× Nacharbeit bei KI-Grafik | ✅ |
 | Maßstab | 1 Bodenkachel ≈ 1 × 1 m; 2 Figuren passen nebeneinander auf eine Kachel | ✅ |
-| Wandhöhe | **Cutaway-Wände: ca. 20 px ≈ halbe Figurhöhe** (Hüfthöhe). Grund: Als Direktor will ich in die Räume schauen – volle Wände würden Figuren und Einrichtung verdecken. Wanddicke: ca. 8 px | 🟡 |
-| Figurengröße | **ca. 20 × 40 px** (B × H inkl. Kopf), Standfläche ≈ halbe Kachel | 🟡 |
-| Zellen-Mindestgröße | 2 × 3 Kacheln (Bett 1 × 2, Toilette 1 × 1, 1 Kachel frei zum Laufen) | 🟡 |
+| Wandhöhe | **Cutaway-Wände: ca. 20 px ≈ halbe Figurhöhe** (Hüfthöhe). Grund: Als Direktor will ich in die Räume schauen – volle Wände würden Figuren und Einrichtung verdecken. Wanddicke: ca. 8 px | ✅ |
+| Figurengröße | **ca. 20 × 40 px** (B × H inkl. Kopf), Standfläche ≈ halbe Kachel | ✅ |
+| Zellen-Mindestgröße | 2 × 3 Kacheln (Bett 1 × 2, Toilette 1 × 1, 1 Kachel frei zum Laufen) | ✅ |
 | Skalierung im Spiel | Nur ganzzahlig (2×, 3×, 4×), ohne Glättung – gerechnet in **echten Bildschirmpixeln** (`devicePixelRatio` beachten: bei Windows-Skalierung 150 % ist „1 CSS-Pixel“ = 1,5 Bildschirmpixel und damit unscharf) | ✅ |
 | Zielmonitor | 4K (3840×2160), **Windows-Skalierung 125 %** (`devicePixelRatio` = 1,25 → Browser rechnet mit 3072×1728). Richtwert: 64×32 bei 2× = 30 Kacheln Bildbreite, bei 3× = 20 | ✅ |
 
@@ -25,10 +25,10 @@ Status-Legende: ✅ entschieden · 🟡 Vorschlag, noch zu bestätigen · ⬜ of
 
 | | Regel | Status |
 |---|---|---|
-| Palette | | ⬜ |
-| Anzahl Farben | | ⬜ |
+| Palette | **Resurrect 64** von Kerrie Lake (lospec.com/palette-list/resurrect-64). Es werden **nur** Farben aus dieser Palette verwendet – KI-Grafiken werden darauf heruntergerechnet (indizierte Farbe). Palettendatei liegt unter `assets/palette/resurrect-64.hex` *(noch hinzufügen)* | ✅ |
+| Anzahl Farben | 64 (nicht jedes Asset muss alle nutzen) | ✅ |
 | Rollenfarben (Häftling, Wache, Koch …) | | ⬜ |
-| Reservierte Farben | Jede Rollenfarbe ist **exklusiv**: kein Gebäude, Möbel oder Boden nutzt sie. Sonst verschwindet z. B. ein Häftling vor einer gleichfarbigen Wand | 🟡 |
+| Reservierte Farben | Jede Rollenfarbe ist **exklusiv**: kein Gebäude, Möbel oder Boden nutzt sie. Sonst verschwindet z. B. ein Häftling vor einer gleichfarbigen Wand | ✅ |
 
 ## 3. Licht & Schatten
 
@@ -48,8 +48,8 @@ Status-Legende: ✅ entschieden · 🟡 Vorschlag, noch zu bestätigen · ⬜ of
 
 | | Regel | Status |
 |---|---|---|
-| Proportionen | Leicht verniedlicht: ca. 2,5 Kopfhöhen (Kopf ~16 px, Körper ~24 px). Großer Kopf = Platz für Mimik (Augenbrauen, Mund), sichtbar beim Reinzoomen | 🟡 |
-| Lesbarkeit (Kneif-Test) | Aus der Entfernung zählen nur **Farbe und Silhouette**. Rolle → Kleidungsfarbe + typisches Silhouetten-Merkmal (Mütze der Wache, Kochmütze). Stimmung → nicht nur über das Gesicht, sondern zusätzlich über ein grobes Signal (Symbol über dem Kopf, Einfärbung oder Animation) | 🟡 |
+| Proportionen | Leicht verniedlicht: ca. 2,5 Kopfhöhen (Kopf ~16 px, Körper ~24 px). Großer Kopf = Platz für Mimik (Augenbrauen, Mund), sichtbar beim Reinzoomen | ✅ |
+| Lesbarkeit (Kneif-Test) | Aus der Entfernung zählen nur **Farbe und Silhouette**. Rolle → Kleidungsfarbe + typisches Silhouetten-Merkmal (Mütze der Wache, Kochmütze). Stimmung → nicht nur über das Gesicht, sondern zusätzlich über ein grobes Signal (Symbol über dem Kopf, Einfärbung oder Animation) | ✅ |
 | Austauschbare Teile | | ⬜ |
 | Richtungen | | ⬜ |
 | Animationen (Frames) | | ⬜ |
