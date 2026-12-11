@@ -7,12 +7,13 @@
  *
  * Koordinaten in Kacheln (gx rechts-unten, gy links-unten, siehe iso.ts).
  *
- *            Verwaltung
+ *            Kantine ── Flur (Nordarm)
+ *            Verwaltung   │
  *   Tor →  Aufnahme ── Flur ═══ Zellengang (Zellen links & rechts, je 3×3)
  *                        │
  *                        ╞═══ weiterer Zellengang (ab 13. Zellenpaar) …
  */
-import type { UpgradeId } from '../game/balance';
+import type { StaffId, UpgradeId } from '../game/balance';
 import { UNITS } from './iso';
 
 export interface Rect {
@@ -23,7 +24,7 @@ export interface Rect {
   y1: number;
 }
 
-export type RoomType = 'zelle' | 'flur' | 'aufnahme' | 'verwaltung';
+export type RoomType = 'zelle' | 'flur' | 'aufnahme' | 'verwaltung' | 'kantine';
 
 export interface Room {
   id: string;
@@ -31,6 +32,8 @@ export interface Room {
   name: string;
   /** Welches Upgrade ein Klick auf den Raum öffnet (Flure: keins) */
   upgrade?: UpgradeId;
+  /** Personal, das im Raum-Panel eingestellt werden kann */
+  staff?: StaffId;
   rects: Rect[];
   /** Räume mit gleicher Gruppe haben keine Wand zwischeneinander */
   group: string;
@@ -62,6 +65,21 @@ export const SPAWN = { x: -15.5, y: 1 };
 /** Höhe der oberen Matratze in Bildschirmpixeln: so weit steht eine Figur oben über dem Boden */
 export const BUNK_LIFT = 22;
 
+/** Kantine: Tische kommen mit dem Ausbau dazu (Stufe 0 = 1 Tisch), mehr passen nicht in den Raum */
+export const MAX_TABLES = 6;
+export const SEATS_PER_TABLE = 6;
+export const KANTINE: Rect = { x0: -12, y0: -13, x1: -2, y1: -5 };
+/** Türkachse der Kantine: hier kommt man aus dem Nordarm des Flurs herein */
+export const KANTINE_DOOR_Y = -6.5;
+/** Gang in der Kantine zwischen Tischen und Ostwand */
+export const KANTINE_AISLE_X = -3.25;
+/** Querflur-Linie, auf der alle zwischen Zellen, Tor und Kantine laufen */
+export const SPINE_X = -1;
+
+export function tablesForLevel(level: number): number {
+  return Math.min(MAX_TABLES, 1 + Math.max(0, Math.floor(level)));
+}
+
 export interface BedSpot {
   /** Stehpunkt: unten neben dem Hochbett auf dem Boden, oben auf der oberen Matratze */
   x: number;
@@ -91,7 +109,7 @@ export interface CellGeom {
   toilet: Rect;
 }
 
-export type PropKind = 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen';
+export type PropKind = 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen' | 'ausgabe';
 
 export interface Prop {
   kind: PropKind;
@@ -112,6 +130,11 @@ export interface Layout {
   wallEdges: { gx: number; gy: number; axis: Axis }[];
   posts: { gx: number; gy: number }[];
   bounds: Rect;
+  /** Sitzplätze in der Kantine (Stehpunkt der Figur), je Tisch 6 */
+  seats: { x: number; y: number }[];
+  /** Wo die Köche hinter der Essensausgabe stehen */
+  cookSpots: { x: number; y: number }[];
+  kantineTables: number;
   roomAt(gx: number, gy: number): Room | undefined;
   /** Länge des Gangs von Zellengang `wing` in Kacheln */
   wingLength(wing: number): number;
@@ -145,7 +168,8 @@ export function cellsForBeds(beds: number): number {
   return Math.max(1, Math.ceil(beds / BEDS_PER_CELL));
 }
 
-export function buildLayout(cellCount: number): Layout {
+export function buildLayout(cellCount: number, kantineTables = 1): Layout {
+  const tables = Math.max(1, Math.min(MAX_TABLES, Math.floor(kantineTables)));
   const cells = Math.max(1, Math.floor(cellCount));
   const pairs = Math.ceil(cells / 2);
   const wings = Math.ceil(pairs / PAIRS_PER_WING);
@@ -160,8 +184,9 @@ export function buildLayout(cellCount: number): Layout {
   for (let w = 0; w < wings; w++) {
     flurRects.push({ x0: 0, y0: w * WING_PITCH, x1: pairsInWing(w) * CELL_W, y1: w * WING_PITCH + 2 });
   }
-  // Querflur zwischen Aufnahme und den Zellengängen
+  // Querflur zwischen Aufnahme und den Zellengängen, mit Nordarm zur Kantine
   flurRects.push({ x0: -2, y0: 0, x1: 0, y1: (wings - 1) * WING_PITCH + 2 });
+  flurRects.push({ x0: -2, y0: -8, x1: 0, y1: 0 });
   rooms.push({ id: 'flur', type: 'flur', name: 'Flur', rects: flurRects, group: 'flur' });
 
   // --- Aufnahme & Verwaltung ---
@@ -181,7 +206,19 @@ export function buildLayout(cellCount: number): Layout {
     rects: [{ x0: -8, y0: -5, x1: -2, y1: -1 }],
     group: 'verwaltung',
   };
-  rooms.push(aufnahme, verwaltung);
+  const kantine: Room = {
+    id: 'kantine',
+    type: 'kantine',
+    name: 'Kantine',
+    upgrade: 'kantine',
+    staff: 'koch',
+    rects: [KANTINE],
+    group: 'kantine',
+  };
+  rooms.push(aufnahme, verwaltung, kantine);
+  // Kantine ↔ Nordarm des Flurs (Ostwand der Kantine)
+  openings.add(edgeKey(-2, -7, 'x'));
+  openings.add(edgeKey(-2, -6, 'x'));
   // Tor (Westseite der Aufnahme), Aufnahme → Flur, Verwaltung → Aufnahme
   openings.add(edgeKey(GATE_X, 0, 'x'));
   openings.add(edgeKey(GATE_X, 1, 'x'));
@@ -195,6 +232,26 @@ export function buildLayout(cellCount: number): Layout {
   props.push({ kind: 'tresen', rect: { x0: -7, y0: -0.8125, x1: -5.25, y1: -0.1875 }, room: 'aufnahme' });
   props.push({ kind: 'tisch', rect: { x0: -6.5, y0: -3.75, x1: -4.5, y1: -2.625 }, room: 'verwaltung' });
   props.push({ kind: 'schrank', rect: { x0: -3.625, y0: -4.875, x1: -2.375, y1: -3.625 }, room: 'verwaltung' });
+
+  // Kantine: Essensausgabe an der Nordwand (die Köche stehen dahinter), Tische davor
+  // Die Ausgabe besteht aus 5 Stücken à 1,5 Kacheln – ein langes Möbel ließe sich nicht richtig
+  // tiefensortieren (die Köche dahinter würden mal davor, mal dahinter gezeichnet)
+  for (let i = 0; i < 5; i++) {
+    const x0 = -11.5 + i * 1.5;
+    props.push({ kind: 'ausgabe', rect: { x0, y0: -12, x1: x0 + 1.5, y1: -11.375 }, room: 'kantine' });
+  }
+  // je Ausgabe-Stück ein Koch, mittig dahinter (Reihenfolge: erst die Mitte, dann nach außen)
+  const cookSpots = [2, 1, 3, 0, 4].map((i) => ({ x: -11.5 + i * 1.5 + 0.75, y: -12.5 }));
+  const seats: { x: number; y: number }[] = [];
+  // Tische in zwei Spalten × drei Reihen; neue Tische kommen erst nah an der Ausgabe dazu
+  const rowY = [-10, -8.25, -6.5];
+  const colX = [-7.5, -11.5];
+  for (let t = 0; t < tables; t++) {
+    const yc = rowY[Math.floor(t / 2)];
+    const x0 = colX[t % 2];
+    props.push({ kind: 'tisch', rect: { x0, y0: yc - 0.25, x1: x0 + 3, y1: yc + 0.25 }, room: 'kantine' });
+    for (const dy of [-0.625, 0.625]) for (const dx of [0.5, 1.5, 2.5]) seats.push({ x: x0 + dx, y: yc + dy });
+  }
 
   // --- Zellen ---
   const cellGeoms: CellGeom[] = [];
@@ -306,6 +363,9 @@ export function buildLayout(cellCount: number): Layout {
     wallEdges,
     posts,
     bounds,
+    seats,
+    cookSpots,
+    kantineTables: tables,
     roomAt: (gx, gy) => tiles.get(key(Math.floor(gx), Math.floor(gy))),
     wingLength: (w) => pairsInWing(Math.max(0, Math.min(w, wings - 1))) * CELL_W,
   };

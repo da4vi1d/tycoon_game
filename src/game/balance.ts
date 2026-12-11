@@ -7,6 +7,19 @@
  * Kostenformel für alle Upgrades:  Kosten = basisKosten × kostenFaktor ^ Level
  */
 
+export type StaffId = 'koch';
+
+export interface StaffDef {
+  name: string;
+  /** Mehrzahl für Überschriften („Köche“) */
+  mehrzahl: string;
+  beschreibung: string;
+  /** € pro Minute und Kopf */
+  gehaltProMinute: number;
+  /** € einmalig beim Einstellen */
+  einstellKosten: number;
+}
+
 export const BALANCE = {
   /** Startkapital in € */
   startGeld: 50,
@@ -26,6 +39,64 @@ export const BALANCE = {
   /** Ab wie vielen Sekunden Abwesenheit die Rückkehr-Meldung kommt */
   rueckkehrMeldungAbSekunden: 60,
 
+  /** Spieluhr: So viele echte Minuten dauert ein Spieltag (24 Spielstunden). 12 → 1 Spielstunde = 30 Sek. */
+  tagInMinuten: 12,
+
+  /** Uhrzeit (Spielstunde 0–24), mit der ein neues Spiel beginnt */
+  startUhrzeit: 8,
+
+  /** Die Uhr in der Leiste springt in Schritten von so vielen Spielminuten (ruhiger als jede Minute) */
+  uhrSchrittMinuten: 10,
+
+  /**
+   * Personal mit laufendem Gehalt. Einstellen kostet einmalig, danach läuft das Gehalt.
+   * Ist die Kasse leer, STREIKT das Personal: es arbeitet nicht, kriegt aber auch
+   * kein Gehalt. Keine Schulden, kein Nachzahlen.
+   */
+  personal: {
+    koch: {
+      name: 'Koch',
+      mehrzahl: 'Köche',
+      beschreibung: 'Kocht in der Kantine. Ohne Köche gibt es nichts zu essen.',
+      gehaltProMinute: 60,
+      einstellKosten: 100,
+    },
+  } as Record<StaffId, StaffDef>,
+
+  /** Personal, mit dem ein neues Spiel startet (auch alte Spielstände bekommen es) */
+  startPersonal: { koch: 1 } as Record<StaffId, number>,
+
+  // ---------- Bedürfnisse & Stress ----------
+
+  /** Wie viele Mahlzeiten ein Häftling pro Spieltag braucht */
+  mahlzeitenProTag: 3,
+
+  /** So viele Portionen pro Minute schafft ein Koch */
+  kochPortionenProMinute: 4,
+
+  /** So viele Portionen pro Minute schafft die Kantine ohne Ausbau (Platz an Tischen und Ausgabe) */
+  kantineBasisPortionenProMinute: 3,
+
+  /**
+   * Wie schnell der Hunger seinem Zielwert folgt (Punkte pro Minute).
+   * Zielwert = fehlender Anteil an Essen: 30 % zu wenig Portionen → Hunger läuft auf 30.
+   */
+  hungerTempoProMinute: 25,
+
+  /**
+   * Bei 100 % Stress kürzt der Staat die Pauschale um diesen Anteil (0.5 = halbe Pauschale).
+   * 0 = Stress kostet (noch) nichts. Riots kommen später dazu.
+   */
+  stressPauschaleAbzug: 0.5,
+
+  /**
+   * NUR DARSTELLUNG: Wann die Männchen in die Kantine gehen und wann Nachtruhe ist (Spielstunden).
+   * Die Rechnung oben verteilt das Essen gleichmäßig über den Tag.
+   */
+  essenszeiten: [7, 12, 18],
+  essensDauerStunden: 1.5,
+  nachtruhe: { von: 22, bis: 6 },
+
   upgrades: {
     zellen: {
       name: 'Zelle bauen',
@@ -43,6 +114,14 @@ export const BALANCE = {
       /** +X × Grundtempo pro Level (0.5 = +50 %) */
       wirkung: 0.5,
     },
+    kantine: {
+      name: 'Kantine ausbauen',
+      beschreibung: 'Mehr Tische, mehr Ausgabe: mehr Portionen pro Minute (Köche braucht es trotzdem).',
+      basisKosten: 120,
+      kostenFaktor: 1.3,
+      /** + Portionen pro Minute pro Level */
+      wirkung: 2,
+    },
     vertrag: {
       name: 'Staatsvertrag',
       beschreibung: 'Bessere Konditionen: höhere Pauschale pro Häftling.',
@@ -56,3 +135,4 @@ export const BALANCE = {
 
 export type UpgradeId = keyof typeof BALANCE.upgrades;
 export const UPGRADE_IDS = Object.keys(BALANCE.upgrades) as UpgradeId[];
+export const STAFF_IDS = Object.keys(BALANCE.personal) as StaffId[];

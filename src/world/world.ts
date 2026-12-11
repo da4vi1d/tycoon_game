@@ -14,6 +14,7 @@ import { FLOOR_VARIANTS, floorTile, post, prop, wallAlongX, wallAlongY, type Art
 import { Camera, defaultZoom } from './camera';
 import { Crowd, type Person } from './crowd';
 import {
+  BUBBLE,
   FIG_ANCHOR,
   FIG_H,
   FIG_W,
@@ -21,13 +22,24 @@ import {
   SHADOW,
   SHEET_COLS,
   appearanceKey,
+  drawHungerBubble,
   drawShadow,
   drawSheet,
   randomAppearance,
   type Appearance,
 } from './figures';
 import { DIRS, TILE_W, UNITS, gridToWorld, worldToGrid } from './iso';
-import { buildLayout, bunkDepth, cellsForBeds, propDepth, wallDepth, type Layout, type Room } from './layout';
+import {
+  MAX_TABLES,
+  buildLayout,
+  bunkDepth,
+  cellsForBeds,
+  propDepth,
+  tablesForLevel,
+  wallDepth,
+  type Layout,
+  type Room,
+} from './layout';
 import { C, toNumber } from './palette';
 
 /** Mehr Figuren zeichnet die Welt nicht (die Zahl in der Leiste stimmt trotzdem) */
@@ -47,17 +59,33 @@ export interface WorldState {
   beds: number;
   /** Häftlinge (ganze Zahl) */
   prisoners: number;
+  /** Ausbaustufe der Kantine (bestimmt die Zahl der Tische) */
+  kantineLevel: number;
+  /** Angestellte Köche */
+  cooks: number;
+  /** Hunger im Block 0–100 (so viel Prozent der Figuren zeigen die Hunger-Blase) */
+  hunger: number;
+  /** Essenszeit (und die Kantine gibt etwas aus) */
+  meal: boolean;
+  /** Nachtruhe */
+  night: boolean;
 }
+
+/** Ab so viel Hunger erscheinen die ersten Blasen (darunter bleibt das Bild ruhig) */
+const HUNGER_BUBBLE_MIN = 10;
+/** So viele Köche stehen höchstens sichtbar hinter der Ausgabe */
+const MAX_COOK_FIGURES = 5;
 
 interface PersonView {
   root: Container;
   body: Sprite;
   shadow: Sprite;
+  bubble?: Sprite;
   /** Alle Frames dieser Figur (Zeilen = Richtungen, Spalten = Frames) */
   frames: Texture[][];
 }
 
-const FLOOR_KINDS: FloorKind[] = ['draussen', 'flur', 'zelle', 'aufnahme', 'verwaltung'];
+const FLOOR_KINDS: FloorKind[] = ['draussen', 'flur', 'zelle', 'aufnahme', 'verwaltung', 'kantine'];
 
 export class World {
   readonly cam = new Camera();
@@ -72,6 +100,8 @@ export class World {
   private floorSprites = new Map<string, { sprite: Sprite; kind: FloorKind; variant: number }[]>();
   private staticSprites: Sprite[] = [];
   private views = new Map<number, PersonView>();
+  private cookViews: PersonView[] = [];
+  private bubbleTex!: Texture;
   private sheets = new Map<string, Texture[][]>();
   private shadowTex!: Texture;
   private hovered: Room | null = null;
@@ -146,7 +176,7 @@ export class World {
     items.wallY = this.artOffsets.wallY.grid;
     items.post = this.artOffsets.post.grid;
     // Möbel: alle Sorten stehen schon im Layout mit einem Zellenpaar (Nord- und Südzelle sind gespiegelt)
-    for (const p of buildLayout(2).props) {
+    for (const p of buildLayout(2, MAX_TABLES).props) {
       const k = this.propKey(p.kind, p.rect, p.flip);
       if (!items[k]) {
         const art = prop(p.kind, p.rect, p.flip);
@@ -156,6 +186,7 @@ export class World {
     }
     this.statics = packAtlas(items);
     this.shadowTex = framesFromGrid(drawShadow(), { s: new Rectangle(0, 0, SHADOW.w, SHADOW.h) }).s;
+    this.bubbleTex = framesFromGrid(drawHungerBubble(), { b: new Rectangle(0, 0, BUBBLE.w, BUBBLE.h) }).b;
   }
 
   private artOffsets: Record<string, Art> = {};
@@ -266,12 +297,30 @@ export class World {
   setState(s: WorldState): void {
     this.lastState = s;
     const cells = cellsForBeds(s.beds);
-    if (cells !== this.layout.cellCount) {
-      this.layout = buildLayout(cells);
+    const tables = tablesForLevel(s.kantineLevel);
+    if (cells !== this.layout.cellCount || tables !== this.layout.kantineTables) {
+      this.layout = buildLayout(cells, tables);
       this.rebuild();
     }
+    this.crowd.setSchedule({ meal: s.meal, night: s.night });
     this.crowd.sync(Math.min(s.prisoners, MAX_FIGURES), this.firstState);
     this.firstState = false;
+    this.syncCooks(Math.min(s.cooks, MAX_COOK_FIGURES));
+  }
+
+  /** Köche stehen hinter der Essensausgabe und schauen zu den Tischen */
+  private syncCooks(n: number): void {
+    while (this.cookViews.length > n) this.cookViews.pop()!.root.destroy({ children: true });
+    while (this.cookViews.length < n) {
+      const i = this.cookViews.length;
+      const v = this.makeView(randomAppearance(1000 + i * 7, 'koch'));
+      const spot = this.layout.cookSpots[i];
+      const w = gridToWorld(spot.x, spot.y);
+      v.body.position.set(Math.round(w.x) - FIG_ANCHOR.x, Math.round(w.y) - FIG_ANCHOR.y);
+      v.shadow.position.set(Math.round(w.x) - SHADOW.w / 2, Math.round(w.y) - SHADOW.h / 2 - 1);
+      v.root.zIndex = (spot.x + spot.y) * UNITS + 0.5;
+      this.cookViews.push(v);
+    }
   }
 
   /** Lesbare Zahlen fürs Panel */
@@ -281,7 +330,10 @@ export class World {
 
   // ---------- Frame ----------
 
+  private clockS = 0;
+
   tick(dt: number): void {
+    this.clockS += dt;
     this.keyboardPan(dt);
     this.crowd.update(dt);
     this.updateViews();
@@ -318,6 +370,22 @@ export class World {
       const col = p.moving ? FRAME_COUNT.stand + (Math.floor(p.anim * 8) % FRAME_COUNT.walk) : Math.floor(p.anim / 0.9) % FRAME_COUNT.stand;
       v.body.texture = rows[row][col];
       v.root.zIndex = this.depthOf(p);
+      // Hunger-Blase: ein fester Teil der Figuren (je nach Hunger), nicht beim Essen
+      const s = this.lastState;
+      const hungry = !!s && s.hunger >= HUNGER_BUBBLE_MIN && (p.id * 37) % 100 < s.hunger && p.loc.kind !== 'kantine' && p.dest?.kind !== 'kantine';
+      if (hungry && !v.bubble) {
+        v.bubble = new Sprite(this.bubbleTex);
+        v.root.addChild(v.bubble);
+      }
+      if (v.bubble) {
+        v.bubble.visible = hungry;
+        v.bubble.position.set(px - 2, py - 42 - BUBBLE.h);
+      }
+    }
+    // Köche: nur atmen (blicken Richtung Tische)
+    for (let i = 0; i < this.cookViews.length; i++) {
+      const v = this.cookViews[i];
+      v.body.texture = v.frames[DIRS.indexOf('SW')][Math.floor((this.clockS + i * 0.4) / 0.9) % FRAME_COUNT.stand];
     }
   }
 
@@ -326,10 +394,14 @@ export class World {
   }
 
   private createView(p: Person): PersonView {
+    return this.makeView(this.appearanceOf(p));
+  }
+
+  private makeView(a: Appearance): PersonView {
     const root = new Container();
     const shadow = new Sprite(this.shadowTex);
     shadow.alpha = SHADOW.alpha;
-    const frames = this.sheetFor(this.appearanceOf(p));
+    const frames = this.sheetFor(a);
     const body = new Sprite(frames[0][0]);
     root.addChild(shadow, body);
     this.objectLayer.addChild(root);

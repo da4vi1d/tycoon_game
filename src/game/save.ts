@@ -1,4 +1,4 @@
-import { UPGRADE_IDS } from './balance';
+import { STAFF_IDS, UPGRADE_IDS } from './balance';
 import { newGame, type GameState } from './sim';
 
 const KEY = 'tycoon_game_save';
@@ -46,5 +46,13 @@ function parse(json: string, now: number): GameState {
   base.prisoners = Math.max(0, num(data.prisoners, 0));
   base.totalEarned = num(data.totalEarned, 0);
   base.lastTick = num(data.lastTick, now);
+  // seit Phase 3a – ältere Spielstände haben diese Felder nicht und starten mit Tag 1
+  base.time = Math.max(0, num(data.time, 0));
+  base.strike = data.strike === true;
+  // Personal: fehlt es (älterer Spielstand), bleibt das Startpersonal
+  for (const id of STAFF_IDS) {
+    if (data.staff && id in data.staff) base.staff[id] = Math.max(0, Math.floor(num(data.staff[id], 0)));
+  }
+  base.hunger = Math.min(100, Math.max(0, num(data.hunger, 0)));
   return base;
 }

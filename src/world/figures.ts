@@ -382,3 +382,29 @@ export function drawShadow(): PixelGrid {
   g.ellipse(SHADOW.w / 2, SHADOW.h / 2, SHADOW.w / 2, SHADOW.h / 2, C.b0);
   return g;
 }
+
+/**
+ * Stimmungssymbol „Hunger“ (Styleguide 5: kleine Sprechblase über dem Kopf, nur bei Problemen).
+ * 12 × 14 px: helle Blase mit dunklerer Kante, darin eine dampfende Schüssel.
+ */
+export const BUBBLE = { w: 12, h: 14 };
+export function drawHungerBubble(): PixelGrid {
+  const g = new PixelGrid(BUBBLE.w, BUBBLE.h);
+  // Blase: abgerundetes Rechteck 12 × 11 mit Kante, Spitze nach unten
+  g.rect(1, 0, 10, 11, C.b2);
+  g.rect(0, 1, 12, 9, C.b2);
+  g.rect(1, 1, 10, 9, C.b5);
+  g.rect(5, 11, 3, 1, C.b2);
+  g.set(6, 11, C.b5);
+  g.rect(6, 12, 1, 1, C.b2);
+  // Dampf
+  g.set(5, 2, C.b3);
+  g.set(6, 3, C.b3);
+  g.set(7, 2, C.b3);
+  // Schüssel: Rand hell, Bauch dunkler
+  g.hline(2, 9, 5, '#cd683d');
+  g.hline(3, 8, 6, '#9e4539');
+  g.hline(4, 7, 7, '#9e4539');
+  g.hline(5, 6, 8, '#6e2727');
+  return g;
+}

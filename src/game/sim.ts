@@ -3,7 +3,7 @@
  * Alles ist zeitbasiert (Sekunden seit dem letzten Schritt), damit
  * gedrosselte Hintergrund-Tabs und Offline-Fortschritt identisch funktionieren.
  */
-import { BALANCE, UPGRADE_IDS, type UpgradeId } from './balance';
+import { BALANCE, STAFF_IDS, UPGRADE_IDS, type StaffId, type UpgradeId } from './balance';
 
 export interface GameState {
   version: 1;
@@ -12,6 +12,14 @@ export interface GameState {
   prisoners: number;
   levels: Record<UpgradeId, number>;
   totalEarned: number;
+  /** Simulierte Sekunden seit Spielbeginn – daraus rechnet sich die Spieluhr */
+  time: number;
+  /** Angestelltes Personal je Sorte */
+  staff: Record<StaffId, number>;
+  /** Hunger im Block, 0 (satt) bis 100 (niemand kriegt was) */
+  hunger: number;
+  /** Streikt das Personal gerade, weil die Kasse die Gehälter nicht deckt? */
+  strike: boolean;
   /** Zeitstempel (ms) bis zu dem simuliert wurde */
   lastTick: number;
 }
@@ -24,6 +32,10 @@ export function newGame(now: number): GameState {
     prisoners: 0,
     levels,
     totalEarned: 0,
+    time: 0,
+    staff: { ...BALANCE.startPersonal },
+    hunger: 0,
+    strike: false,
     lastTick: now,
   };
 }
@@ -46,8 +58,134 @@ export function wholePrisoners(s: GameState): number {
   return Math.floor(s.prisoners + 1e-9);
 }
 
+/** Stress im Block, 0–100. Vorerst nur aus Hunger; Hygiene & Co. kommen dazu. */
+export function stress(s: GameState): number {
+  return Math.min(100, Math.max(0, s.hunger));
+}
+
+/** Anteil der Pauschale, den der Staat bei diesem Stress noch zahlt (1 = voll) */
+export function stressFactor(s: GameState): number {
+  return 1 - BALANCE.stressPauschaleAbzug * (stress(s) / 100);
+}
+
 export function incomePerSecond(s: GameState): number {
-  return wholePrisoners(s) * incomePerPrisoner(s);
+  return wholePrisoners(s) * incomePerPrisoner(s) * stressFactor(s);
+}
+
+// ---------- Kantine ----------
+
+/** Köche, die gerade wirklich arbeiten (beim Streik: keiner) */
+export function workingStaff(s: GameState, id: StaffId): number {
+  return s.strike ? 0 : s.staff[id];
+}
+
+/** Was die Kantine an Plätzen/Ausgabe schafft, Portionen pro Minute */
+export function canteenCapacity(s: GameState): number {
+  return BALANCE.kantineBasisPortionenProMinute + s.levels.kantine * BALANCE.upgrades.kantine.wirkung;
+}
+
+/** Was die Köche schaffen, Portionen pro Minute */
+export function cookOutput(s: GameState): number {
+  return workingStaff(s, 'koch') * BALANCE.kochPortionenProMinute;
+}
+
+/** Tatsächlich ausgegebene Portionen pro Minute: das Kleinere von Kantine und Köchen */
+export function mealsServed(s: GameState): number {
+  return Math.min(canteenCapacity(s), cookOutput(s));
+}
+
+/** Bedarf aller Häftlinge, Portionen pro Minute */
+export function mealsNeeded(s: GameState): number {
+  return (wholePrisoners(s) * BALANCE.mahlzeitenProTag) / BALANCE.tagInMinuten;
+}
+
+/** Wohin der Hunger gerade läuft: fehlender Anteil am Essen, 0–100 */
+export function hungerTarget(s: GameState): number {
+  const need = mealsNeeded(s);
+  if (need <= 0) return 0;
+  return 100 * (1 - Math.min(1, mealsServed(s) / need));
+}
+
+// ---------- Personal ----------
+
+export function canHire(s: GameState, id: StaffId): boolean {
+  return s.money >= BALANCE.personal[id].einstellKosten;
+}
+
+export function hire(s: GameState, id: StaffId): boolean {
+  const cost = BALANCE.personal[id].einstellKosten;
+  if (s.money < cost) return false;
+  s.money -= cost;
+  s.staff[id] += 1;
+  return true;
+}
+
+/** Entlassen: kostet nichts, bringt nichts zurück */
+export function fire(s: GameState, id: StaffId): boolean {
+  if (s.staff[id] <= 0) return false;
+  s.staff[id] -= 1;
+  return true;
+}
+
+/** Gehälter aller Angestellten in € pro Sekunde (auch während eines Streiks – so viel *wäre* fällig) */
+export function wagesPerSecond(s: GameState): number {
+  let sum = 0;
+  for (const id of STAFF_IDS) sum += (s.staff[id] * BALANCE.personal[id].gehaltProMinute) / 60;
+  return sum;
+}
+
+/** Einnahmen minus Gehälter, € pro Sekunde. Kann negativ sein – die Kasse selbst aber nie. */
+export function netPerSecond(s: GameState): number {
+  return incomePerSecond(s) - wagesPerSecond(s);
+}
+
+// ---------- Spieluhr ----------
+
+export interface Clock {
+  /** Spieltag, ab 1 */
+  day: number;
+  /** Spielstunde 0–23 */
+  hour: number;
+  /** Spielminute 0–59 */
+  minute: number;
+}
+
+const DAY_SECONDS = BALANCE.tagInMinuten * 60;
+
+/** Spieluhr aus der simulierten Zeit: 24 Spielstunden = BALANCE.tagInMinuten echte Minuten */
+export function clock(s: GameState): Clock {
+  const t = s.time + (BALANCE.startUhrzeit / 24) * DAY_SECONDS;
+  const day = Math.floor(t / DAY_SECONDS) + 1;
+  const minutesOfDay = Math.floor((((t % DAY_SECONDS) / DAY_SECONDS) * 24 * 60) + 1e-6);
+  return { day, hour: Math.floor(minutesOfDay / 60) % 24, minute: minutesOfDay % 60 };
+}
+
+/** NUR DARSTELLUNG: Was die Uhr gerade für die Männchen bedeutet */
+export function dayPhase(s: GameState): { meal: boolean; night: boolean } {
+  const c = clock(s);
+  const h = c.hour + c.minute / 60;
+  const meal = BALANCE.essenszeiten.some((t) => h >= t && h < t + BALANCE.essensDauerStunden) && mealsServed(s) > 0;
+  const { von, bis } = BALANCE.nachtruhe;
+  const night = von > bis ? h >= von || h < bis : h >= von && h < bis;
+  return { meal, night };
+}
+
+/**
+ * Gehälter für `dt` Sekunden zahlen. Alles oder nichts: Reicht die Kasse nicht,
+ * streikt das Personal (kein Gehalt, keine Arbeit) – die Kasse geht nie ins Minus.
+ */
+export function payWages(s: GameState, dt: number): void {
+  const due = wagesPerSecond(s) * dt;
+  if (due <= 0) {
+    s.strike = false;
+    return;
+  }
+  if (s.money >= due) {
+    s.money -= due;
+    s.strike = false;
+  } else {
+    s.strike = true;
+  }
 }
 
 export function upgradeCost(s: GameState, id: UpgradeId): number {
@@ -86,11 +224,17 @@ export function simulate(s: GameState, seconds: number): StepResult {
   let left = Math.max(0, seconds);
   while (left > 0) {
     const dt = Math.min(MAX_STEP, left);
-    // erst kassieren (mit dem Stand zu Beginn des Schritts), dann Neuzugänge
+    // erst kassieren (mit dem Stand zu Beginn des Schritts), dann Gehälter, dann Neuzugänge
     const earned = incomePerSecond(s) * dt;
     s.money += earned;
     s.totalEarned += earned;
+    payWages(s, dt);
+    // Hunger läuft gleichmäßig auf seinen Zielwert zu (nie darüber hinaus)
+    const target = hungerTarget(s);
+    const step = (BALANCE.hungerTempoProMinute / 60) * dt;
+    s.hunger = s.hunger < target ? Math.min(target, s.hunger + step) : Math.max(target, s.hunger - step);
     s.prisoners = Math.min(capacity(s), s.prisoners + intakePerSecond(s) * dt);
+    s.time += dt;
     left -= dt;
   }
   return {

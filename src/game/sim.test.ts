@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from './balance';
-import { advanceTo, buyUpgrade, capacity, newGame, simulate, upgradeCost } from './sim';
+import {
+  advanceTo,
+  buyUpgrade,
+  capacity,
+  clock,
+  cookOutput,
+  fire,
+  hire,
+  hungerTarget,
+  incomePerSecond,
+  mealsServed,
+  netPerSecond,
+  newGame,
+  simulate,
+  stress,
+  upgradeCost,
+  wagesPerSecond,
+} from './sim';
 import { exportString, importString } from './save';
 
 describe('Simulation', () => {
@@ -46,5 +63,179 @@ describe('Simulation', () => {
     buyUpgrade(s, 'zellen');
     const back = importString(exportString(s), 0);
     expect(back).toEqual(s);
+  });
+
+  it('alter Spielstand ohne Uhr und Personal lädt weiter (Tag 1, Startpersonal)', () => {
+    const alt = { version: 1, money: 1234, prisoners: 7.5, levels: { zellen: 3, aufnahme: 1, vertrag: 2 }, totalEarned: 9999, lastTick: 5 };
+    const s = importString(btoa(JSON.stringify(alt)), 0);
+    expect(s.money).toBe(1234);
+    expect(s.levels.zellen).toBe(3);
+    expect(s.time).toBe(0);
+    expect(s.staff).toEqual(BALANCE.startPersonal);
+    expect(s.hunger).toBe(0);
+    expect(s.strike).toBe(false);
+    expect(clock(s).day).toBe(1);
+  });
+});
+
+describe('Spieluhr', () => {
+  const tag = BALANCE.tagInMinuten * 60;
+
+  it('ein neues Spiel beginnt an Tag 1 zur Startuhrzeit', () => {
+    expect(clock(newGame(0))).toEqual({ day: 1, hour: BALANCE.startUhrzeit, minute: 0 });
+  });
+
+  it('nach einem Spieltag echter Zeit ist es Tag 2, gleiche Uhrzeit', () => {
+    const s = newGame(0);
+    simulate(s, tag);
+    expect(clock(s)).toEqual({ day: 2, hour: BALANCE.startUhrzeit, minute: 0 });
+  });
+
+  it('eine Spielstunde dauert 1/24 Spieltag', () => {
+    const s = newGame(0);
+    simulate(s, tag / 24);
+    expect(clock(s).hour).toBe(BALANCE.startUhrzeit + 1);
+  });
+
+  it('die Uhr läuft auch offline weiter', () => {
+    const s = newGame(0);
+    advanceTo(s, tag * 3 * 1000);
+    expect(clock(s).day).toBe(4);
+  });
+});
+
+describe('Gehälter & Streik', () => {
+  // Ein Koch kostet BALANCE.personal.koch.gehaltProMinute
+  const kochProSek = BALANCE.personal.koch.gehaltProMinute / 60;
+
+  it('Gehälter werden von der Kasse abgezogen', () => {
+    const s = newGame(0);
+    s.staff.koch = 2;
+    s.money = 100;
+    simulate(s, 10); // in den ersten Sekunden ist noch kein Häftling da → keine Einnahmen
+    expect(wagesPerSecond(s)).toBeCloseTo(2 * kochProSek);
+    expect(s.strike).toBe(false);
+    expect(s.money).toBeCloseTo(100 - 20 * kochProSek);
+  });
+
+  it('leere Kasse: Personal streikt, Kasse geht nie ins Minus', () => {
+    const s = newGame(0);
+    s.staff.koch = 50;
+    s.money = 10;
+    simulate(s, 600);
+    expect(s.money).toBeGreaterThanOrEqual(0);
+    expect(s.strike).toBe(true);
+    expect(netPerSecond(s)).toBeLessThan(0);
+  });
+
+  it('kommt wieder Geld rein, endet der Streik', () => {
+    const s = newGame(0);
+    s.staff.koch = 50;
+    s.money = 0;
+    simulate(s, 5);
+    expect(s.strike).toBe(true);
+    s.money = 1e6;
+    simulate(s, 1);
+    expect(s.strike).toBe(false);
+  });
+
+  it('Personal überlebt Export/Import', () => {
+    const s = newGame(0);
+    s.staff.koch = 3;
+    simulate(s, 30);
+    expect(importString(exportString(s), 0)).toEqual(s);
+  });
+
+  it('Einstellen kostet einmalig, Entlassen geht bis 0', () => {
+    const s = newGame(0);
+    s.money = BALANCE.personal.koch.einstellKosten;
+    expect(hire(s, 'koch')).toBe(true);
+    expect(s.money).toBe(0);
+    expect(s.staff.koch).toBe(BALANCE.startPersonal.koch + 1);
+    expect(hire(s, 'koch')).toBe(false);
+    while (s.staff.koch > 0) fire(s, 'koch');
+    expect(fire(s, 'koch')).toBe(false);
+  });
+});
+
+describe('Kantine & Hunger', () => {
+  /** Volles Gefängnis mit n Häftlingen */
+  function full(n: number) {
+    const s = newGame(0);
+    s.levels.zellen = Math.ceil((n - BALANCE.startBetten) / BALANCE.upgrades.zellen.wirkung);
+    s.prisoners = n;
+    s.money = 1e9;
+    return s;
+  }
+
+  it('ohne Köche gibt es nichts: Hunger läuft auf 100', () => {
+    const s = full(10);
+    s.staff.koch = 0;
+    simulate(s, 600);
+    expect(s.hunger).toBeCloseTo(100);
+  });
+
+  it('genug Köche und Platz: niemand hat Hunger', () => {
+    const s = full(10); // braucht 10 × 3 / 12 = 2,5 Portionen/Min.
+    s.hunger = 80;
+    simulate(s, 600);
+    expect(s.hunger).toBe(0);
+  });
+
+  it('Engpass Kantine: viele Köche helfen nicht, wenn der Platz fehlt', () => {
+    const s = full(24); // braucht 6 Portionen/Min., Kantine schafft 3
+    s.staff.koch = 10;
+    simulate(s, 1200);
+    expect(mealsServed(s)).toBe(BALANCE.kantineBasisPortionenProMinute);
+    expect(s.hunger).toBeCloseTo(50);
+    s.levels.kantine = 2; // +4 → 7 Portionen/Min.
+    simulate(s, 1200);
+    expect(s.hunger).toBe(0);
+  });
+
+  it('Engpass Köche: große Kantine hilft nicht ohne Köche', () => {
+    const s = full(24);
+    s.levels.kantine = 10;
+    s.staff.koch = 1; // 4 von 6 Portionen
+    simulate(s, 1200);
+    expect(s.hunger).toBeCloseTo(100 / 3);
+  });
+
+  it('Hunger steigt nicht sprunghaft, sondern mit festem Tempo', () => {
+    const s = full(10);
+    s.staff.koch = 0;
+    simulate(s, 60);
+    expect(s.hunger).toBeCloseTo(BALANCE.hungerTempoProMinute);
+  });
+
+  it('Stress kürzt die Pauschale', () => {
+    const s = full(10);
+    const voll = incomePerSecond(s);
+    s.hunger = 100;
+    expect(stress(s)).toBe(100);
+    expect(incomePerSecond(s)).toBeCloseTo(voll * (1 - BALANCE.stressPauschaleAbzug));
+  });
+
+  it('Streik: die Köche kochen nicht, der Hunger steigt', () => {
+    const s = full(10);
+    s.money = 0;
+    s.staff.koch = 1000; // Gehälter weit über den Einnahmen → die Kasse reicht nie
+    simulate(s, 5);
+    expect(s.strike).toBe(true);
+    expect(cookOutput(s)).toBe(0);
+    expect(hungerTarget(s)).toBe(100);
+  });
+
+  it('großer Zeitsprung = viele kleine (auch mit Hunger und Gehältern)', () => {
+    const a = full(30);
+    const b = full(30);
+    for (const s of [a, b]) {
+      s.money = 500;
+      s.staff.koch = 2;
+    }
+    simulate(a, 900);
+    for (let i = 0; i < 9000; i++) simulate(b, 0.1);
+    expect(a.hunger).toBeCloseTo(b.hunger, 3);
+    expect(a.money).toBeCloseTo(b.money, -1);
   });
 });
