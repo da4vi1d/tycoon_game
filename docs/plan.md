@@ -81,12 +81,12 @@ Ziel: Der Prison-Twist – Profit gegen Sicherheit gegen Bedürfnisse.
 
 ### Phase 3 – Die Pixelwelt
 Ziel: Es sieht aus wie ein Spiel.
-- PixiJS-Welt mit Raster, Räume sichtbar
+- PixiJS-Welt mit isometrischem Raster, Räume sichtbar, Tiefensortierung (Figuren laufen hinter Wänden/Objekten)
 - Platzhalter-Männchen (farbige Klötzchen mit Augen), die den Simulationszustand nachspielen: Essenszeit → Kantine, Nacht → Zellen, Riot → Chaos
 - Klick auf Raum öffnet dessen Upgrade-Panel
 
 ### Phase 4 – Grafik & Spielgefühl *(Grafik: ich)*
-- Echte Pixel Art: Figuren, Räume, Objekte
+- Echte isometrische Pixel Art: Figuren, Räume, Objekte
 - Lauf-Animationen, Geld-Popups, kleine Effekte
 - Feste Farbpalette und Pixelraster für einen einheitlichen Look
 
@@ -111,6 +111,7 @@ Ziel: Es sieht aus wie ein Spiel.
 
 - **Layout:** Welt in der Mitte, eine **Leiste unten** mit Infos und Menü – wie bei Citybuildern/Life-Sims. Aufbau-Referenz: Prison Empire Tycoon (Mobile), angepasst aufs Querformat. Nur das Prinzip wird übernommen, nicht der Look.
 - **Burger-Menü nur für System-Funktionen**, die mit dem Spiel selbst nichts zu tun haben (Speichern/Export/Import, Neues Spiel, Einstellungen). **Jede Spielfunktion bekommt ein eigenes Menü** mit eigenem Knopf in der Leiste (Bauen, Personal, Räume, Statistik …) – der breite Bildschirm hat Platz dafür.
+- **Grafik: isometrische Pixel Art.** Gilt schon für die Platzhalter-Welt in Phase 3 (isometrisches Raster, Tiefensortierung), damit später nur die Grafiken getauscht werden.
 - **Riot-Alarm über Browser-Benachrichtigung** (Notification API) – erreicht mich auch, wenn der Tab im Hintergrund ist.
   - Braucht einmalig die Erlaubnis im Browser; ein- und ausschaltbar in den Einstellungen (Burger-Menü).
   - Funktioniert nur bei offenem Browser. Bei geschlossenem Tab gilt Frage 2 (Riots offline).
@@ -125,8 +126,7 @@ Ziel: Es sieht aus wie ein Spiel.
 | 1c | **Alarm Plan B:** Wie merke ich einen Riot, wenn Benachrichtigungen blockiert sind – und wie sieht der Alarm im Spiel aus? | vor Phase 2 |
 | 2 | **Riots:** Was passiert, wenn ein Riot ausbricht, während ich weg bin? Fair, aber spürbar. (Zerstören oder blockieren?) | vor Phase 2 |
 | 3 | **Das eine eigene Feature:** Was macht es zu *meinem* Spiel statt zu einer Kopie? | vor Phase 2 |
-| 4 | **Perspektive:** Top-down oder isometrisch? *(Tendenz isometrisch – aber: iso-Pixel-Art ist deutlich aufwendiger zu zeichnen)* | vor Phase 4 |
-| 5 | **Look:** Pixelraster (16×16?), Farbpalette, eigene Grafik oder Asset-Pack als Start | vor Phase 4 |
+| 5 | **Look:** Kachelgröße (z. B. 32×16), Figurengröße, Farbpalette, eigene Grafik oder Asset-Pack als Start | vor Phase 3 (Kachelgröße), Rest vor Phase 4 |
 | 6 | **Name** des Spiels (eigener Name, nicht an das Vorbild angelehnt) | irgendwann |
 
 ## Balancing-Notizen
