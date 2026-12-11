@@ -127,6 +127,7 @@ Ziel: Es sieht aus wie ein Spiel.
 | 2 | **Riots:** Was passiert, wenn ein Riot ausbricht, während ich weg bin? Fair, aber spürbar. (Zerstören oder blockieren?) | vor Phase 2 |
 | 3 | **Das eine eigene Feature:** Was macht es zu *meinem* Spiel statt zu einer Kopie? | vor Phase 2 |
 | 5 | **Look:** Kachelgröße (z. B. 32×16), Figurengröße, Farbpalette, eigene Grafik oder Asset-Pack als Start | vor Phase 3 (Kachelgröße), Rest vor Phase 4 |
+| 5b | **Grafik-Herkunft:** Lieber generieren als selbst zeichnen. Optionen: (a) alles per KI (spezialisierte Pixel-Tools wie PixelLab/Retro Diffusion testen – allgemeine Generatoren liefern kein echtes Raster/keinen sauberen 2:1-Winkel), (b) Männchen per Code generiert (modular, Farbvarianten, Animation) + Gebäude per KI mit Nacharbeit, (c) Asset-Pack + Ergänzungen. Nacharbeit (Palette, Winkel, Kanten) fällt bei KI immer an. | vor Phase 3 |
 | 6 | **Name** des Spiels (eigener Name, nicht an das Vorbild angelehnt) | irgendwann |
 
 ## Balancing-Notizen
