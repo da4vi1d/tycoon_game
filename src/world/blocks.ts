@@ -1,0 +1,226 @@
+/**
+ * Platzhalter-Grafik für die Welt: Bodenkacheln, Wände, Möbel als einfache Iso-Blöcke
+ * in Palettenfarben (bis die KI-Grafiken fertig sind, Phase 4).
+ *
+ * Alles pixelgenau mit 2:1-Kanten, Licht von links oben:
+ *   Oberseite = hell · linke Seite = mittel · rechte Seite = dunkel (Styleguide Abschnitt 3).
+ * Große Flächen nur aus #2e222f–#7f708a, keine Rollenfarben, keine weißen Wände.
+ * Reine Pixeldaten – der Test prüft diese Regeln.
+ */
+import { UNITS, TILE_H, TILE_W } from './iso';
+import { C } from './palette';
+import { PixelGrid } from './pixels';
+import type { PropKind, Rect, RoomType } from './layout';
+import { mulberry32 } from './rng';
+
+export interface Material {
+  top: string;
+  left: string;
+  right: string;
+  /** Glanzkante vorn an der Oberseite */
+  edge: string;
+}
+
+export const MAT = {
+  beton: { top: C.b4, left: C.b3, right: C.b2, edge: C.b5 },
+  rahmen: { top: C.b2, left: C.b1, right: C.b0, edge: C.b3 },
+  matratze: { top: C.b3, left: C.b2, right: C.b1, edge: C.b4 },
+  decke: { top: '#966c6c', left: '#694f62', right: '#45293f', edge: '#ab947a' },
+  kissen: { top: C.b4, left: C.b3, right: C.b2, edge: C.b5 },
+  porzellan: { top: C.b5, left: C.b4, right: C.b3, edge: C.weiss },
+  holz: { top: '#ab947a', left: '#966c6c', right: '#694f62', edge: '#c7dcd0' },
+  holzDunkel: { top: '#966c6c', left: '#694f62', right: '#45293f', edge: '#ab947a' },
+} satisfies Record<string, Material>;
+
+export interface Box {
+  /** Ecken in Teileinheiten (1 Kachel = 16), z in Pixeln Höhe */
+  x0: number;
+  y0: number;
+  z0: number;
+  x1: number;
+  y1: number;
+  z1: number;
+  mat: Material;
+}
+
+export interface Art {
+  grid: PixelGrid;
+  /** Lage des Bezugspunkts (x0=0, y0=0, z=0 der ersten Ecke) im Raster */
+  ox: number;
+  oy: number;
+}
+
+const sx = (x: number, y: number) => (x - y) * 2;
+const sy = (x: number, y: number, z: number) => x + y - z;
+
+/** Zeichnet beliebig viele Quader zu einem Sprite (Tiefenreihenfolge: hinten zuerst). Mit Outline. */
+export function renderBoxes(boxes: Box[]): Art {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const b of boxes) {
+    for (const x of [b.x0, b.x1]) {
+      for (const y of [b.y0, b.y1]) {
+        for (const z of [b.z0, b.z1]) {
+          minX = Math.min(minX, sx(x, y));
+          maxX = Math.max(maxX, sx(x, y));
+          minY = Math.min(minY, sy(x, y, z));
+          maxY = Math.max(maxY, sy(x, y, z));
+        }
+      }
+    }
+  }
+  const margin = 1;
+  const ox = -minX + margin;
+  const oy = -minY + margin;
+  const g = new PixelGrid(maxX - minX + 2 * margin, maxY - minY + 2 * margin);
+  const P = (x: number, y: number, z: number): [number, number] => [ox + sx(x, y), oy + sy(x, y, z)];
+
+  const order = [...boxes].sort(
+    (a, b) => a.x0 + a.x1 + a.y0 + a.y1 - (b.x0 + b.x1 + b.y0 + b.y1) || a.z0 - b.z0,
+  );
+  for (const b of order) {
+    // rechte Seite (Fläche bei x1), linke Seite (Fläche bei y1), Oberseite
+    g.poly([P(b.x1, b.y0, b.z1), P(b.x1, b.y1, b.z1), P(b.x1, b.y1, b.z0), P(b.x1, b.y0, b.z0)], b.mat.right);
+    g.poly([P(b.x0, b.y1, b.z1), P(b.x1, b.y1, b.z1), P(b.x1, b.y1, b.z0), P(b.x0, b.y1, b.z0)], b.mat.left);
+    // Oberseite: erst ganz in Kantenfarbe, dann 1 px höher in Flächenfarbe (zugeschnitten auf die
+    // echte Oberseite) → vorn bleibt ein heller Streifen als Glanzkante
+    const top = [P(b.x0, b.y0, b.z1), P(b.x1, b.y0, b.z1), P(b.x1, b.y1, b.z1), P(b.x0, b.y1, b.z1)];
+    const mask = new PixelGrid(g.w, g.h);
+    mask.poly(top, b.mat.edge);
+    g.poly(top, b.mat.edge);
+    g.poly(
+      top.map(([x, y]) => [x, y - 1] as [number, number]),
+      b.mat.top,
+      mask,
+    );
+  }
+  g.outline();
+  return { grid: g, ox, oy };
+}
+
+// ---------- Boden ----------
+
+export type FloorKind = 'draussen' | RoomType;
+
+interface FloorStyle {
+  base: string;
+  /** Kante oben (Lichtseite) */
+  light: string;
+  /** Kante unten (Schattenseite) */
+  dark: string;
+  speck: string;
+  /** Aufhellung beim Überfahren mit der Maus */
+  hover: string;
+}
+
+const FLOORS: Record<FloorKind, FloorStyle> = {
+  draussen: { base: C.b0, light: C.b1, dark: C.b0, speck: C.b1, hover: C.b0 },
+  flur: { base: C.b1, light: C.b2, dark: C.b0, speck: C.b2, hover: C.b1 },
+  zelle: { base: C.b2, light: C.b3, dark: C.b1, speck: C.b1, hover: C.b3 },
+  aufnahme: { base: '#694f62', light: '#966c6c', dark: '#45293f', speck: '#45293f', hover: '#966c6c' },
+  verwaltung: { base: '#694f62', light: '#966c6c', dark: '#45293f', speck: '#45293f', hover: '#966c6c' },
+};
+
+export const FLOOR_VARIANTS = 4;
+
+/** Eine Bodenkachel 64×32: Raute mit Lichtkante oben, Schattenkante unten und ein paar Krümeln. */
+export function floorTile(kind: FloorKind, variant: number, hover = false): PixelGrid {
+  const st = FLOORS[kind];
+  const w = TILE_W;
+  const h = TILE_H;
+  const g = new PixelGrid(w, h);
+  const hw = w / 2;
+  const hh = h / 2;
+  g.poly(
+    [
+      [hw, 0],
+      [w, hh],
+      [hw, h],
+      [0, hh],
+    ],
+    hover ? st.hover : st.base,
+  );
+  // Kanten (nur oben/unten sichtbar, jeweils 1 px)
+  const inside = (x: number, y: number) => g.get(x, y) !== 0;
+  const edges: [number, number, string][] = [];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!inside(x, y)) continue;
+      if (!inside(x, y - 1)) edges.push([x, y, x < hw ? st.light : st.light]);
+      else if (!inside(x, y + 1)) edges.push([x, y, st.dark]);
+    }
+  }
+  if (!hover || st.hover !== st.base) for (const [x, y, c] of edges) g.set(x, y, c);
+  // Krümel (Variante bestimmt die Lage)
+  const rnd = mulberry32(variant * 31 + kind.length * 7 + 3);
+  for (let i = 0; i < 3; i++) {
+    const x = 14 + Math.floor(rnd() * 36);
+    const y = 8 + Math.floor(rnd() * 16);
+    // nur im Inneren, nicht auf Kanten
+    if (inside(x, y) && inside(x - 2, y) && inside(x + 2, y) && inside(x, y - 2) && inside(x, y + 2)) {
+      g.set(x, y, st.speck);
+    }
+  }
+  return g;
+}
+
+// ---------- Wände ----------
+
+/** Wandhöhe in Pixeln: Cutaway, ≈ halbe Figurhöhe (Styleguide Abschnitt 1) */
+export const WALL_H = 20;
+/** Wanddicke in Teileinheiten: 4 Einheiten = 8 px Breite im Bild */
+export const WALL_T = 4;
+
+/** Wandstück entlang der gx-Achse (liegt auf einer y-Linie): 12 lang, zwischen zwei Pfosten */
+export function wallAlongX(): Art {
+  return renderBoxes([{ x0: 0, y0: 0, z0: 0, x1: UNITS - WALL_T, y1: WALL_T, z1: WALL_H, mat: MAT.beton }]);
+}
+
+/** Wandstück entlang der gy-Achse */
+export function wallAlongY(): Art {
+  return renderBoxes([{ x0: 0, y0: 0, z0: 0, x1: WALL_T, y1: UNITS - WALL_T, z1: WALL_H, mat: MAT.beton }]);
+}
+
+/** Pfosten an jeder Wandecke bzw. neben jeder Tür */
+export function post(): Art {
+  return renderBoxes([{ x0: 0, y0: 0, z0: 0, x1: WALL_T, y1: WALL_T, z1: WALL_H, mat: MAT.beton }]);
+}
+
+// ---------- Möbel ----------
+
+const u = (tiles: number) => Math.round(tiles * UNITS);
+
+/** Möbelstück passend zu seiner Grundfläche (Kacheln). Bezugspunkt = obere Ecke der Grundfläche. */
+export function prop(kind: PropKind, rect: Rect): Art {
+  const w = u(rect.x1 - rect.x0);
+  const d = u(rect.y1 - rect.y0);
+  switch (kind) {
+    case 'bett':
+      return renderBoxes([
+        { x0: 1, y0: 1, z0: 0, x1: w - 1, y1: d - 1, z1: 4, mat: MAT.rahmen },
+        { x0: 2, y0: 3, z0: 4, x1: w - 2, y1: d - 2, z1: 6, mat: MAT.matratze },
+        { x0: 2, y0: 12, z0: 6, x1: w - 2, y1: d - 2, z1: 7, mat: MAT.decke },
+        { x0: 3, y0: 4, z0: 6, x1: w - 3, y1: 10, z1: 8, mat: MAT.kissen },
+        { x0: 1, y0: 1, z0: 4, x1: w - 1, y1: 3, z1: 10, mat: MAT.rahmen },
+      ]);
+    case 'klo':
+      return renderBoxes([
+        { x0: 4, y0: 2, z0: 0, x1: w - 4, y1: 6, z1: 12, mat: MAT.porzellan },
+        { x0: 4, y0: 6, z0: 0, x1: w - 4, y1: 13, z1: 7, mat: MAT.porzellan },
+      ]);
+    case 'tisch':
+      return renderBoxes([
+        { x0: 1, y0: 1, z0: 0, x1: w - 1, y1: d - 1, z1: 8, mat: MAT.holzDunkel },
+        { x0: 0, y0: 0, z0: 8, x1: w, y1: d, z1: 10, mat: MAT.holz },
+      ]);
+    case 'schrank':
+      return renderBoxes([{ x0: 0, y0: 0, z0: 0, x1: w, y1: d, z1: 26, mat: MAT.holz }]);
+    case 'tresen':
+      return renderBoxes([
+        { x0: 0, y0: 0, z0: 0, x1: w, y1: d, z1: 12, mat: MAT.beton },
+        { x0: 0, y0: 0, z0: 12, x1: w, y1: d, z1: 14, mat: MAT.rahmen },
+      ]);
+  }
+}

@@ -25,6 +25,13 @@ Entscheidungen mit ✅ in Plan und Styleguide sind gesetzt – nicht eigenmächt
 | `src/game/sim.test.ts` | Vitest-Tests der Simulation |
 | `src/main.ts` | UI und Spielschleife |
 | `src/ui/format.ts` | Zahlen-/Zeitformatierung (de-DE) |
+| `src/world/world.ts` | Pixelwelt (PixiJS): Szene, Kamera-Eingabe, Klick auf Räume. Liest nur `beds` + `prisoners` aus der Simulation |
+| `src/world/layout.ts` | Grundriss der Welt (reine Geometrie): Räume, Wände, Türen, Möbel, Wege |
+| `src/world/crowd.ts` | Wo die Männchen laufen (reine Logik, rein darstellend) |
+| `src/world/figures.ts` | Männchen-Generator (Pixeldaten, kein DOM) |
+| `src/world/blocks.ts` | Platzhalter-Grafik: Boden, Wände, Möbel als Iso-Blöcke |
+| `src/world/camera.ts`, `iso.ts`, `palette.ts`, `pixels.ts` | Kamera-Mathe, Isometrie-Mathe, Palette, Pixel-Painter (nimmt nur Palettenfarben) |
+| `figuren.html` | Figuren-Musterblatt (Entwicklungswerkzeug) |
 | `src/style.css` | Design-Tokens oben, dann Layout |
 | `assets/palette/resurrect-64.hex` | Die einzige erlaubte Farbpalette |
 | `assets/fonts/` | Jersey 10 (selbst gehostet, OFL) |

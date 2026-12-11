@@ -9,9 +9,21 @@
   <body>
     <div id="app">
       <main id="world" aria-label="Gefängnis">
-        <div class="world-note">Pixelwelt folgt in Phase 3 – bis dahin: ein Bett = ein Kästchen</div>
-        <div id="beds" class="beds"></div>
+        <div id="world-hud" class="world-hud" aria-label="Kamera">
+          <button id="zoom-out" title="Rauszoomen (−)" aria-label="Rauszoomen">−</button>
+          <span id="zoom-level" title="Zoom (ganze Pixel)">2×</span>
+          <button id="zoom-in" title="Reinzoomen (+)" aria-label="Reinzoomen">+</button>
+          <button id="zoom-home" title="Zum Gebäude (Pos1)" aria-label="Zum Gebäude">⌂</button>
+        </div>
+        <div id="world-tip" class="world-tip" hidden></div>
+        <p id="world-error" class="world-error" hidden></p>
       </main>
+
+      <section id="room-panel" class="popover popover-left" hidden aria-label="Raum">
+        <h2 id="room-title"></h2>
+        <p id="room-info" class="room-info"></p>
+        <div id="room-upgrade" class="upgrades"></div>
+      </section>
 
       <section id="build-panel" class="popover" hidden aria-label="Bauen">
         <h2>Bauen &amp; Verbessern</h2>

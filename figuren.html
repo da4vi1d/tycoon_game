@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Prison Tycoon – Figuren-Musterblatt</title>
+    <style>
+      body { margin: 0; padding: 24px; background: #3e3546; color: #c7dcd0; font-family: system-ui, sans-serif; }
+      h1 { font-size: 18px; margin: 0 0 4px; }
+      p { margin: 0 0 16px; color: #9babb2; font-size: 13px; }
+      h2 { font-size: 14px; margin: 24px 0 8px; color: #fff; }
+      .row { display: flex; gap: 24px; flex-wrap: wrap; }
+      figure { margin: 0; }
+      figcaption { font-size: 11px; color: #9babb2; margin-top: 4px; }
+      canvas { image-rendering: pixelated; background: #625565; display: block; }
+    </style>
+  </head>
+  <body>
+    <h1>Figuren-Musterblatt</h1>
+    <p>Entwicklungswerkzeug. Zeilen = Richtungen (rechts-unten, links-unten, rechts-oben, links-oben), Spalten = Stehen 1–2, Laufen 1–4. Jede Richtung wird einzeln gezeichnet, nicht gespiegelt.</p>
+    <div id="out"></div>
+    <script type="module" src="/src/world/figuren-sheet.ts"></script>
+  </body>
+</html>
