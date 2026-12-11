@@ -8,7 +8,7 @@
  * Koordinaten in Kacheln (gx rechts-unten, gy links-unten, siehe iso.ts).
  *
  *            Verwaltung
- *   Tor →  Aufnahme ── Flur ═══ Zellengang (Zellen links & rechts, je 2×3)
+ *   Tor →  Aufnahme ── Flur ═══ Zellengang (Zellen links & rechts, je 3×3)
  *                        │
  *                        ╞═══ weiterer Zellengang (ab 13. Zellenpaar) …
  */
@@ -41,11 +41,15 @@ export type Axis = 'x' | 'y';
 export const PAIRS_PER_WING = 6;
 /** Abstand zwischen zwei Zellengängen in Kacheln (Zellen 3 + Gang 2 + Zellen 3) */
 export const WING_PITCH = 8;
-export const CELL_W = 2;
+/**
+ * Zelle: 3 × 3 Kacheln (Styleguide-Mindestgröße ist 2×3). Betten an den Seitenwänden, Mittelgang
+ * dazwischen, Tür in der Mitte der Vorderseite, Klo rechts neben der Tür.
+ */
+export const CELL_W = 3;
 export const CELL_D = 3;
 /**
- * Betten pro gezeichneter Zelle. Folgt aus dem Raumdesign (Styleguide: Zelle 2×3 mit zwei
- * 1×2-Betten), ist also kein Balancing-Wert. Die Welt zeichnet Betten ÷ 2 Zellen.
+ * Betten pro gezeichneter Zelle. Folgt aus dem Raumdesign (zwei 1×2-Betten pro Zelle),
+ * ist also kein Balancing-Wert. Die Welt zeichnet Betten ÷ 2 Zellen.
  */
 export const BEDS_PER_CELL = 2;
 
@@ -66,12 +70,16 @@ export interface CellGeom {
   wing: number;
   side: 'n' | 's';
   rect: Rect;
-  /** Spalte der Tür (Kachel-x) */
+  /** Linke Kante der Zelle (Kachel-x) */
   col: number;
+  /** Mitte der Tür (x) – die Tür ist eine Kachel breit, in der Zellenmitte */
+  doorX: number;
   /** y-Linie des Gangs vor der Tür */
   laneY: number;
   /** Mittelpunkt der freien Kachel hinter der Tür */
   free: { x: number; y: number };
+  /** Mittelgang zwischen den Betten (Knotenpunkt für Wege) */
+  hub: { x: number; y: number };
   beds: [BedSpot, BedSpot];
   toilet: Rect;
 }
@@ -174,27 +182,31 @@ export function buildLayout(cellCount: number): Layout {
     const id = `zelle-${i}`;
     rooms.push({ id, type: 'zelle', name: `Zelle ${i + 1}`, upgrade: 'zellen', rects: [rect], group: id });
 
-    // Tür zum Gang
-    openings.add(edgeKey(col, north ? wy : wy + 2, 'y'));
+    // Tür zum Gang: mittlere Kachel der Vorderseite
+    openings.add(edgeKey(col + 1, north ? wy : wy + 2, 'y'));
 
-    // Betten (1×2) liegen an der Rückwand, davor: freie Kachel + Klo
+    // Betten (1×2) liegen an der Rückwand ganz links und ganz rechts, dazwischen der Mittelgang.
+    // Davor die Türreihe: links frei, Mitte = Tür, rechts das Klo.
     const bedY0 = north ? wy - CELL_D : wy + 2 + 1;
     const bedRect = (c: number): Rect => ({ x0: c, y0: bedY0, x1: c + 1, y1: bedY0 + 2 });
     const standY = north ? bedY0 + 1.5 : bedY0 + 0.5;
+    // Man steht auf der Innenhälfte des Betts, damit die Schultern nicht in der Wand verschwinden
     const beds: [BedSpot, BedSpot] = [
-      { x: col + 0.5, y: standY, rect: bedRect(col) },
-      { x: col + 1.5, y: standY, rect: bedRect(col + 1) },
+      { x: col + 0.75, y: standY, rect: bedRect(col) },
+      { x: col + 2.25, y: standY, rect: bedRect(col + 2) },
     ];
     const freeRow = north ? wy - 1 : wy + 2;
-    const toilet: Rect = { x0: col + 1, y0: freeRow, x1: col + 2, y1: freeRow + 1 };
+    const toilet: Rect = { x0: col + 2, y0: freeRow, x1: col + 3, y1: freeRow + 1 };
     cellGeoms.push({
       index: i,
       wing,
       side,
       rect,
       col,
+      doorX: col + 1.5,
       laneY: wy + 1,
-      free: { x: col + 0.5, y: freeRow + 0.5 },
+      free: { x: col + 1.5, y: freeRow + 0.5 },
+      hub: { x: col + 1.5, y: standY },
       beds,
       toilet,
     });

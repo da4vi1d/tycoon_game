@@ -373,11 +373,22 @@ describe('Crowd (Gewusel)', () => {
     return false;
   }
 
+  it('Betten-Standpunkte und Mittelgang halten Abstand zu den Zellenwänden', () => {
+    const L = buildLayout(24);
+    for (const c of L.cells) {
+      for (const pt of [c.beds[0], c.beds[1], c.hub, c.free]) {
+        expect(pt.x - c.rect.x0, `Zelle ${c.index} links`).toBeGreaterThanOrEqual(0.7);
+        expect(c.rect.x1 - pt.x, `Zelle ${c.index} rechts`).toBeGreaterThanOrEqual(0.7);
+      }
+    }
+  });
+
   it('Prüfhelfer: erkennt Wanddurchgang, lässt die Tür durch', () => {
     const L = buildLayout(2);
-    // Nordzelle 0: Tür in Spalte 0 (Kachel x 0), Wand in Spalte 1
-    expect(crosses(L, 1.5, -0.5, 1.5, 0.5)).toBe(true);
-    expect(crosses(L, 0.5, -0.5, 0.5, 0.5)).toBe(false);
+    // Nordzelle 0 (3 breit): Tür in der mittleren Spalte (Kachel x 1), Wand in Spalte 0 und 2
+    expect(crosses(L, 0.5, -0.5, 0.5, 0.5)).toBe(true);
+    expect(crosses(L, 2.5, -0.5, 2.5, 0.5)).toBe(true);
+    expect(crosses(L, 1.5, -0.5, 1.5, 0.5)).toBe(false);
     // Zellenwand zwischen Zelle und Draußen
     expect(crosses(L, 0.5, -1.5, -0.5, -1.5)).toBe(true);
   });

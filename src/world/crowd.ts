@@ -69,7 +69,7 @@ export class Crowd {
   }
 
   private nodePos(c: CellGeom, node: 0 | 1 | 2 | 3): Pt {
-    if (node === 0) return { x: c.col + 0.5, y: c.laneY };
+    if (node === 0) return { x: c.doorX, y: c.laneY };
     if (node === 1) return c.free;
     return c.beds[node - 2];
   }
@@ -138,13 +138,20 @@ export class Crowd {
 
   /**
    * Knoten der Zelle von `from` (ausgeschlossen) bis `to` (eingeschlossen).
-   * Die Zelle ist eine Kette: 0 Tür/Gang – 1 freie Kachel – 2 Bett A – 3 Bett B.
+   * Die Zelle hat eine Mittelachse (Tür 0 – freie Kachel 1 – Mittelgang `hub`),
+   * von der aus links und rechts die Betten (2 = A, 3 = B) erreicht werden.
+   * Alle Wege laufen achsenparallel und nie quer über ein Bett.
    */
   private chain(c: CellGeom, from: 0 | 1 | 2 | 3, to: 0 | 1 | 2 | 3): Pt[] {
-    const out: Pt[] = [];
-    const step = to >= from ? 1 : -1;
-    for (let n = from + step; n !== to + step && from !== to; n += step) out.push(this.nodePos(c, n as 0 | 1 | 2 | 3));
-    return out;
+    if (from === to) return [];
+    const door = this.nodePos(c, 0);
+    if (from === 0 && to === 1) return [c.free];
+    if (from === 1 && to === 0) return [door];
+    // zum Mittelgang hin …
+    const toHub: Pt[] = from === 0 ? [c.free, c.hub] : [c.hub];
+    // … und von dort zum Ziel
+    const fromHub: Pt[] = to === 0 ? [c.free, door] : to === 1 ? [c.free] : [this.nodePos(c, to)];
+    return [...toHub, ...fromHub];
   }
 
   /** Läuft ein Schritt der Simulation voran (dt in Sekunden, wird begrenzt). */
@@ -213,14 +220,14 @@ export class Crowd {
         p.path = this.chain(c, loc.node, to);
         p.dest = { kind: 'zelle', node: to };
       } else {
-        const x = lane(c.col + 0.5 + (p.rnd() * 6 - 3));
+        const x = lane(c.doorX + (p.rnd() * 6 - 3));
         p.path = [...this.chain(c, loc.node, 0), { x, y: c.laneY }];
         p.dest = { kind: 'gang', x };
       }
     } else if (loc.kind === 'gang') {
       if (r < 0.65) {
         const to = (1 + Math.floor(p.rnd() * 3)) as 1 | 2 | 3;
-        p.path = [{ x: c.col + 0.5, y: c.laneY }, ...this.chain(c, 0, to)];
+        p.path = [this.nodePos(c, 0), ...this.chain(c, 0, to)];
         p.dest = { kind: 'zelle', node: to };
       } else {
         const x = lane(loc.x + (p.rnd() * 8 - 4));
