@@ -24,7 +24,7 @@ export interface Rect {
   y1: number;
 }
 
-export type RoomType = 'zelle' | 'flur' | 'aufnahme' | 'verwaltung' | 'kantine';
+export type RoomType = 'zelle' | 'flur' | 'aufnahme' | 'verwaltung' | 'kantine' | 'duschen';
 
 export interface Room {
   id: string;
@@ -41,8 +41,16 @@ export interface Room {
 
 export type Axis = 'x' | 'y';
 
-/** Zellen pro Seite eines Zellengangs */
-export const PAIRS_PER_WING = 6;
+/**
+ * Zellenpaare pro Zellengang. Ein Gang = ein Zellenblock mit 16 Zellen (BALANCE.bettenProBlock = 32 Betten);
+ * am Ende des Gangs liegt der Duschraum des Blocks.
+ */
+export const PAIRS_PER_WING = 8;
+/** Gang-Länge eines fertigen Blocks in Kacheln – dahinter beginnt der Duschraum */
+export const WING_LEN = PAIRS_PER_WING * 3;
+/** Duschraum: so breit (x) und so viele Duschen passen sichtbar hinein */
+export const SHOWER_W = 4;
+export const MAX_SHOWERS = 8;
 /** Abstand zwischen zwei Zellengängen in Kacheln (Zellen 3 + Gang 2 + Zellen 3) */
 export const WING_PITCH = 8;
 /**
@@ -109,7 +117,7 @@ export interface CellGeom {
   toilet: Rect;
 }
 
-export type PropKind = 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen' | 'ausgabe';
+export type PropKind = 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen' | 'ausgabe' | 'dusche';
 
 export interface Prop {
   kind: PropKind;
@@ -135,6 +143,8 @@ export interface Layout {
   /** Wo die Köche hinter der Essensausgabe stehen */
   cookSpots: { x: number; y: number }[];
   kantineTables: number;
+  /** Duschplätze je Block (Index = Gang), Stehpunkt der Figur */
+  showers: { x: number; y: number }[][];
   roomAt(gx: number, gy: number): Room | undefined;
   /** Länge des Gangs von Zellengang `wing` in Kacheln */
   wingLength(wing: number): number;
@@ -168,11 +178,19 @@ export function cellsForBeds(beds: number): number {
   return Math.max(1, Math.ceil(beds / BEDS_PER_CELL));
 }
 
-export function buildLayout(cellCount: number, kantineTables = 1): Layout {
+export interface LayoutOptions {
+  /** Gebaute Zellenblöcke (mindestens so viele, wie die Zellen brauchen) */
+  blocks?: number;
+  /** Duschplätze je Block (sichtbar höchstens MAX_SHOWERS) */
+  showers?: number;
+}
+
+export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOptions = {}): Layout {
   const tables = Math.max(1, Math.min(MAX_TABLES, Math.floor(kantineTables)));
   const cells = Math.max(1, Math.floor(cellCount));
   const pairs = Math.ceil(cells / 2);
-  const wings = Math.ceil(pairs / PAIRS_PER_WING);
+  const wings = Math.max(Math.ceil(pairs / PAIRS_PER_WING), Math.floor(opts.blocks ?? 1));
+  const showerCount = Math.max(1, Math.min(MAX_SHOWERS, Math.floor(opts.showers ?? 2)));
 
   const rooms: Room[] = [];
   const props: Prop[] = [];
@@ -180,9 +198,10 @@ export function buildLayout(cellCount: number, kantineTables = 1): Layout {
 
   // --- Flure ---
   const flurRects: Rect[] = [];
-  const pairsInWing = (w: number) => Math.min(PAIRS_PER_WING, pairs - w * PAIRS_PER_WING);
+  const pairsInWing = (w: number) => Math.max(0, Math.min(PAIRS_PER_WING, pairs - w * PAIRS_PER_WING));
+  // Jeder gebaute Block hat seinen ganzen Gang (auch wo noch keine Zellen stehen) und am Ende die Duschen
   for (let w = 0; w < wings; w++) {
-    flurRects.push({ x0: 0, y0: w * WING_PITCH, x1: pairsInWing(w) * CELL_W, y1: w * WING_PITCH + 2 });
+    flurRects.push({ x0: 0, y0: w * WING_PITCH, x1: WING_LEN, y1: w * WING_PITCH + 2 });
   }
   // Querflur zwischen Aufnahme und den Zellengängen, mit Nordarm zur Kantine
   flurRects.push({ x0: -2, y0: 0, x1: 0, y1: (wings - 1) * WING_PITCH + 2 });
@@ -300,6 +319,33 @@ export function buildLayout(cellCount: number, kantineTables = 1): Layout {
     props.push({ kind: 'klo', rect: toilet, room: id });
   }
 
+  // --- Duschräume: einer je Block, am Ende des Gangs ---
+  const showers: { x: number; y: number }[][] = [];
+  for (let w = 0; w < wings; w++) {
+    const wy = w * WING_PITCH;
+    const id = `duschen-${w}`;
+    rooms.push({
+      id,
+      type: 'duschen',
+      name: `Duschen Block ${String.fromCharCode(65 + w)}`,
+      upgrade: 'duschen',
+      rects: [{ x0: WING_LEN, y0: wy - CELL_D, x1: WING_LEN + SHOWER_W, y1: wy + 2 + CELL_D }],
+      group: id,
+    });
+    openings.add(edgeKey(WING_LEN, wy, 'x'));
+    openings.add(edgeKey(WING_LEN, wy + 1, 'x'));
+    // Duschen in zwei Reihen (an der Nordwand und vor der Südwand), je 4; die ersten an der Nordwand
+    const spots: { x: number; y: number }[] = [];
+    for (let i = 0; i < showerCount; i++) {
+      const row = i < 4 ? 0 : 1;
+      const x = WING_LEN + 0.5 + (i % 4);
+      const y = row === 0 ? wy - CELL_D + 0.5 : wy + 2 + CELL_D - 0.5;
+      spots.push({ x, y });
+      props.push({ kind: 'dusche', rect: { x0: x - 0.5, y0: y - 0.5, x1: x + 0.5, y1: y + 0.5 }, room: id });
+    }
+    showers.push(spots);
+  }
+
   // --- Kachel → Raum ---
   const tiles = new Map<string, Room>();
   for (const r of rooms) {
@@ -366,7 +412,8 @@ export function buildLayout(cellCount: number, kantineTables = 1): Layout {
     seats,
     cookSpots,
     kantineTables: tables,
+    showers,
     roomAt: (gx, gy) => tiles.get(key(Math.floor(gx), Math.floor(gy))),
-    wingLength: (w) => pairsInWing(Math.max(0, Math.min(w, wings - 1))) * CELL_W,
+    wingLength: (w) => Math.max(CELL_W, pairsInWing(Math.max(0, Math.min(w, wings - 1))) * CELL_W),
   };
 }

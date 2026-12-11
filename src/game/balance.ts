@@ -30,6 +30,12 @@ export const BALANCE = {
   /** Staatliche Pauschale pro Häftling, in € pro Sekunde */
   pauschaleProHaeftling: 1,
 
+  /**
+   * Betten pro Zellenblock (16 Zellen à 2 Betten). Ist der Block voll, muss erst ein neuer
+   * Block gebaut werden, bevor es wieder Zellen gibt. Jeder Block hat eigene Duschen.
+   */
+  bettenProBlock: 32,
+
   /** Wie viele Häftlinge pro Minute ankommen (ohne Upgrade) */
   aufnahmeProMinute: 4,
 
@@ -77,11 +83,29 @@ export const BALANCE = {
   /** So viele Portionen pro Minute schafft die Kantine ohne Ausbau (Platz an Tischen und Ausgabe) */
   kantineBasisPortionenProMinute: 3,
 
+  /** Wie oft ein Häftling pro Spieltag duschen muss */
+  duschenProTag: 1,
+
+  /** Duschplätze pro Block ohne Ausbau */
+  duschPlaetzeBasis: 2,
+
+  /** So viele Häftlinge schafft ein Duschplatz pro Minute */
+  duschgaengeProPlatzProMinute: 1,
+
   /**
    * Wie schnell der Hunger seinem Zielwert folgt (Punkte pro Minute).
    * Zielwert = fehlender Anteil an Essen: 30 % zu wenig Portionen → Hunger läuft auf 30.
    */
   hungerTempoProMinute: 25,
+
+  /** Dasselbe für Dreck (fehlende Duschen) – Dreck sammelt sich langsamer als Hunger */
+  dreckTempoProMinute: 15,
+
+  /**
+   * Wie stark jedes Bedürfnis in den Stress eingeht (Summe = 1).
+   * Hunger 100 + Dreck 0 → Stress 60.
+   */
+  stressGewichte: { hunger: 0.6, dreck: 0.4 },
 
   /**
    * Bei 100 % Stress kürzt der Staat die Pauschale um diesen Anteil (0.5 = halbe Pauschale).
@@ -94,6 +118,9 @@ export const BALANCE = {
    * Die Rechnung oben verteilt das Essen gleichmäßig über den Tag.
    */
   essenszeiten: [7, 12, 18],
+  /** Duschzeit morgens (Spielstunde) und Dauer in Stunden */
+  duschzeit: 6,
+  duschDauerStunden: 1,
   essensDauerStunden: 1.5,
   nachtruhe: { von: 22, bis: 6 },
 
@@ -113,6 +140,22 @@ export const BALANCE = {
       kostenFaktor: 1.25,
       /** +X × Grundtempo pro Level (0.5 = +50 %) */
       wirkung: 0.5,
+    },
+    block: {
+      name: 'Neuer Zellenblock',
+      beschreibung: 'Ein weiterer Block mit Platz für 16 Zellen und eigenen Duschen.',
+      basisKosten: 2500,
+      kostenFaktor: 4,
+      /** Blöcke pro Level */
+      wirkung: 1,
+    },
+    duschen: {
+      name: 'Duschen ausbauen',
+      beschreibung: 'Ein Duschplatz mehr – in jedem Block.',
+      basisKosten: 80,
+      kostenFaktor: 1.35,
+      /** + Duschplätze pro Block und Level */
+      wirkung: 1,
     },
     kantine: {
       name: 'Kantine ausbauen',

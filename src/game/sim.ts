@@ -18,6 +18,8 @@ export interface GameState {
   staff: Record<StaffId, number>;
   /** Hunger im Block, 0 (satt) bis 100 (niemand kriegt was) */
   hunger: number;
+  /** Dreck (fehlende Duschen), 0 (sauber) bis 100 */
+  dirt: number;
   /** Streikt das Personal gerade, weil die Kasse die Gehälter nicht deckt? */
   strike: boolean;
   /** Zeitstempel (ms) bis zu dem simuliert wurde */
@@ -35,6 +37,7 @@ export function newGame(now: number): GameState {
     time: 0,
     staff: { ...BALANCE.startPersonal },
     hunger: 0,
+    dirt: 0,
     strike: false,
     lastTick: now,
   };
@@ -44,6 +47,22 @@ export function newGame(now: number): GameState {
 
 export function capacity(s: GameState): number {
   return BALANCE.startBetten + s.levels.zellen * BALANCE.upgrades.zellen.wirkung;
+}
+
+/** Zellenblöcke (Block A ist immer da) */
+export function blocks(s: GameState): number {
+  return 1 + s.levels.block * BALANCE.upgrades.block.wirkung;
+}
+
+/** Mehr Betten passen in die vorhandenen Blöcke nicht */
+export function maxBeds(s: GameState): number {
+  return BALANCE.bettenProBlock * blocks(s);
+}
+
+/** Kann dieses Upgrade gerade gar nicht gekauft werden (unabhängig vom Geld)? */
+export function upgradeBlocked(s: GameState, id: UpgradeId): boolean {
+  if (id === 'zellen') return capacity(s) + BALANCE.upgrades.zellen.wirkung > maxBeds(s);
+  return false;
 }
 
 export function intakePerSecond(s: GameState): number {
@@ -58,9 +77,10 @@ export function wholePrisoners(s: GameState): number {
   return Math.floor(s.prisoners + 1e-9);
 }
 
-/** Stress im Block, 0–100. Vorerst nur aus Hunger; Hygiene & Co. kommen dazu. */
+/** Stress, 0–100: gewichteter Mix der Bedürfnisse (Gewichte in balance.ts) */
 export function stress(s: GameState): number {
-  return Math.min(100, Math.max(0, s.hunger));
+  const g = BALANCE.stressGewichte;
+  return Math.min(100, Math.max(0, g.hunger * s.hunger + g.dreck * s.dirt));
 }
 
 /** Anteil der Pauschale, den der Staat bei diesem Stress noch zahlt (1 = voll) */
@@ -104,6 +124,37 @@ export function hungerTarget(s: GameState): number {
   const need = mealsNeeded(s);
   if (need <= 0) return 0;
   return 100 * (1 - Math.min(1, mealsServed(s) / need));
+}
+
+// ---------- Duschen ----------
+
+/** Duschplätze pro Block */
+export function showerPlaces(s: GameState): number {
+  return BALANCE.duschPlaetzeBasis + s.levels.duschen * BALANCE.upgrades.duschen.wirkung;
+}
+
+/** Häftlinge in Block b (die Blöcke werden der Reihe nach belegt, wie in der Welt) */
+export function prisonersInBlock(s: GameState, b: number): number {
+  return Math.min(BALANCE.bettenProBlock, Math.max(0, wholePrisoners(s) - b * BALANCE.bettenProBlock));
+}
+
+/** Duschgänge pro Minute: Bedarf und was die Duschen des eigenen Blocks schaffen */
+export function showerStats(s: GameState): { need: number; served: number; perBlock: number } {
+  const perBlock = showerPlaces(s) * BALANCE.duschgaengeProPlatzProMinute;
+  let need = 0;
+  let served = 0;
+  for (let b = 0; b < blocks(s); b++) {
+    const n = (prisonersInBlock(s, b) * BALANCE.duschenProTag) / BALANCE.tagInMinuten;
+    need += n;
+    served += Math.min(n, perBlock); // jede Dusche hilft nur ihrem eigenen Block
+  }
+  return { need, served, perBlock };
+}
+
+/** Wohin der Dreck gerade läuft: fehlender Anteil an Duschgängen, 0–100 */
+export function dirtTarget(s: GameState): number {
+  const { need, served } = showerStats(s);
+  return need <= 0 ? 0 : 100 * (1 - served / need);
 }
 
 // ---------- Personal ----------
@@ -161,13 +212,14 @@ export function clock(s: GameState): Clock {
 }
 
 /** NUR DARSTELLUNG: Was die Uhr gerade für die Männchen bedeutet */
-export function dayPhase(s: GameState): { meal: boolean; night: boolean } {
+export function dayPhase(s: GameState): { meal: boolean; night: boolean; shower: boolean } {
   const c = clock(s);
   const h = c.hour + c.minute / 60;
   const meal = BALANCE.essenszeiten.some((t) => h >= t && h < t + BALANCE.essensDauerStunden) && mealsServed(s) > 0;
   const { von, bis } = BALANCE.nachtruhe;
   const night = von > bis ? h >= von || h < bis : h >= von && h < bis;
-  return { meal, night };
+  const shower = h >= BALANCE.duschzeit && h < BALANCE.duschzeit + BALANCE.duschDauerStunden;
+  return { meal, night, shower };
 }
 
 /**
@@ -196,12 +248,12 @@ export function upgradeCost(s: GameState, id: UpgradeId): number {
 // ---------- Aktionen ----------
 
 export function canAfford(s: GameState, id: UpgradeId): boolean {
-  return s.money >= upgradeCost(s, id);
+  return !upgradeBlocked(s, id) && s.money >= upgradeCost(s, id);
 }
 
 export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
   const cost = upgradeCost(s, id);
-  if (s.money < cost) return false;
+  if (upgradeBlocked(s, id) || s.money < cost) return false;
   s.money -= cost;
   s.levels[id] += 1;
   return true;
@@ -213,6 +265,11 @@ export interface StepResult {
   seconds: number;
   earned: number;
   newPrisoners: number;
+}
+
+/** Wert läuft mit höchstens `step` auf das Ziel zu, ohne darüber hinaus */
+function approach(v: number, target: number, step: number): number {
+  return v < target ? Math.min(target, v + step) : Math.max(target, v - step);
 }
 
 /** Größter Einzelschritt. Kleine Schritte halten die Rechnung bei langen Pausen genau. */
@@ -230,9 +287,8 @@ export function simulate(s: GameState, seconds: number): StepResult {
     s.totalEarned += earned;
     payWages(s, dt);
     // Hunger läuft gleichmäßig auf seinen Zielwert zu (nie darüber hinaus)
-    const target = hungerTarget(s);
-    const step = (BALANCE.hungerTempoProMinute / 60) * dt;
-    s.hunger = s.hunger < target ? Math.min(target, s.hunger + step) : Math.max(target, s.hunger - step);
+    s.hunger = approach(s.hunger, hungerTarget(s), (BALANCE.hungerTempoProMinute / 60) * dt);
+    s.dirt = approach(s.dirt, dirtTarget(s), (BALANCE.dreckTempoProMinute / 60) * dt);
     s.prisoners = Math.min(capacity(s), s.prisoners + intakePerSecond(s) * dt);
     s.time += dt;
     left -= dt;

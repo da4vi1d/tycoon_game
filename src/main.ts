@@ -5,8 +5,14 @@ import {
   buyUpgrade,
   canAfford,
   canHire,
+  blocks,
   canteenCapacity,
   capacity,
+  dirtTarget,
+  maxBeds,
+  showerPlaces,
+  showerStats,
+  upgradeBlocked,
   clock,
   cookOutput,
   dayPhase,
@@ -55,6 +61,10 @@ function effectText(id: UpgradeId): string {
       return `Pauschale: ${incomePerPrisoner(state).toFixed(2)} » ${incomePerPrisoner(next).toFixed(2)} €/s je Häftling`;
     case 'kantine':
       return `Kantine: ${fmt.number(canteenCapacity(state))} » ${fmt.number(canteenCapacity(next))} Portionen/Min.`;
+    case 'block':
+      return `Blöcke: ${blocks(state)} » ${blocks(next)} · Platz für ${maxBeds(next)} Betten`;
+    case 'duschen':
+      return `Duschplätze je Block: ${showerPlaces(state)} » ${showerPlaces(next)}`;
   }
 }
 
@@ -124,8 +134,9 @@ function makeCard(id: UpgradeId): { el: HTMLElement; update: () => void } {
     el,
     update() {
       level.textContent = `Stufe ${state.levels[id]}`;
-      effect.textContent = effectText(id);
-      button.textContent = fmt.money(upgradeCost(state, id));
+      const blocked = upgradeBlocked(state, id);
+      effect.textContent = blocked ? `Block voll (${maxBeds(state)} Betten). Erst einen neuen Zellenblock bauen.` : effectText(id);
+      button.textContent = blocked ? 'Block voll' : fmt.money(upgradeCost(state, id));
       button.disabled = !canAfford(state, id);
     },
   };
@@ -149,6 +160,9 @@ function syncWorld() {
     kantineLevel: state.levels.kantine,
     cooks: state.staff.koch,
     hunger: state.hunger,
+    dirt: state.dirt,
+    blocks: blocks(state),
+    showerPlaces: showerPlaces(state),
     ...dayPhase(state),
   });
 }
@@ -263,6 +277,8 @@ function onRoomClick(room: Room | null) {
   roomCards = [makeCard(room.upgrade)];
   if (room.staff) roomCards.push(makeStaffCard(room.staff));
   $('room-title').textContent = room.type === 'zelle' ? 'Zellenblock' : room.name;
+  // Zellen: Neuer-Block-Karte gleich dazu (das ist das Upgrade, das man braucht, wenn der Block voll ist)
+  if (room.type === 'zelle') roomCards.push(makeCard('block'));
   $('room-upgrade').replaceChildren(...roomCards.map((c) => c.el));
   roomPanel.hidden = false;
   updateRoomPanel();
@@ -283,7 +299,12 @@ function onHover(room: Room | null, x: number, y: number) {
 function roomInfoText(room: Room): string {
   switch (room.type) {
     case 'zelle':
-      return `${world?.info.cells ?? 0} Zellen · ${capacity(state)} Betten · ${wholePrisoners(state)} belegt`;
+      return `${blocks(state)} ${blocks(state) === 1 ? 'Block' : 'Blöcke'} · ${world?.info.cells ?? 0} Zellen · ${capacity(state)} von max. ${maxBeds(state)} Betten · ${wholePrisoners(state)} belegt`;
+    case 'duschen': {
+      const sh = showerStats(state);
+      return `${showerPlaces(state)} Duschplätze je Block · Bedarf ${fmt.decimal(sh.need)} Duschgänge/Min., geschafft ${fmt.decimal(sh.served)}. ` +
+        `Dreck ${Math.round(state.dirt)} %. ${dirtTarget(state) < 0.5 ? 'Alle werden sauber.' : 'Engpass: zu wenig Duschplätze.'}`;
+    }
     case 'aufnahme':
       return `Hier kommen die Neuen an: ${fmt.number(intakePerSecond(state) * 60)} pro Minute.`;
     case 'verwaltung': {

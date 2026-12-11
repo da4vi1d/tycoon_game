@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE } from './balance';
 import {
   advanceTo,
+  blocks,
   buyUpgrade,
+  canAfford,
   capacity,
+  dirtTarget,
+  prisonersInBlock,
+  upgradeBlocked,
   clock,
   cookOutput,
   fire,
@@ -104,6 +109,17 @@ describe('Spieluhr', () => {
   });
 });
 
+/** Volles Gefängnis mit n Häftlingen (genug Blöcke, sehr viele Duschen, damit nur das Getestete zählt) */
+function full(n: number) {
+  const s = newGame(0);
+  s.levels.zellen = Math.ceil((n - BALANCE.startBetten) / BALANCE.upgrades.zellen.wirkung);
+  s.levels.block = Math.max(0, Math.ceil(capacity(s) / BALANCE.bettenProBlock) - 1);
+  s.levels.duschen = 50;
+  s.prisoners = n;
+  s.money = 1e9;
+  return s;
+}
+
 describe('Gehälter & Streik', () => {
   // Ein Koch kostet BALANCE.personal.koch.gehaltProMinute
   const kochProSek = BALANCE.personal.koch.gehaltProMinute / 60;
@@ -159,14 +175,6 @@ describe('Gehälter & Streik', () => {
 });
 
 describe('Kantine & Hunger', () => {
-  /** Volles Gefängnis mit n Häftlingen */
-  function full(n: number) {
-    const s = newGame(0);
-    s.levels.zellen = Math.ceil((n - BALANCE.startBetten) / BALANCE.upgrades.zellen.wirkung);
-    s.prisoners = n;
-    s.money = 1e9;
-    return s;
-  }
 
   it('ohne Köche gibt es nichts: Hunger läuft auf 100', () => {
     const s = full(10);
@@ -212,8 +220,11 @@ describe('Kantine & Hunger', () => {
     const s = full(10);
     const voll = incomePerSecond(s);
     s.hunger = 100;
+    s.dirt = 100;
     expect(stress(s)).toBe(100);
     expect(incomePerSecond(s)).toBeCloseTo(voll * (1 - BALANCE.stressPauschaleAbzug));
+    s.dirt = 0;
+    expect(stress(s)).toBeCloseTo(100 * BALANCE.stressGewichte.hunger);
   });
 
   it('Streik: die Köche kochen nicht, der Hunger steigt', () => {
@@ -237,5 +248,61 @@ describe('Kantine & Hunger', () => {
     for (let i = 0; i < 9000; i++) simulate(b, 0.1);
     expect(a.hunger).toBeCloseTo(b.hunger, 3);
     expect(a.money).toBeCloseTo(b.money, -1);
+  });
+});
+
+describe('Zellenblöcke & Duschen', () => {
+  it('ein Block fasst 32 Betten, danach geht „Zelle bauen“ erst mit neuem Block', () => {
+    const s = newGame(0);
+    s.money = 1e12;
+    while (buyUpgrade(s, 'zellen'));
+    expect(capacity(s)).toBe(BALANCE.bettenProBlock);
+    expect(upgradeBlocked(s, 'zellen')).toBe(true);
+    expect(canAfford(s, 'zellen')).toBe(false);
+    expect(buyUpgrade(s, 'block')).toBe(true);
+    expect(blocks(s)).toBe(2);
+    expect(upgradeBlocked(s, 'zellen')).toBe(false);
+    while (buyUpgrade(s, 'zellen'));
+    expect(capacity(s)).toBe(2 * BALANCE.bettenProBlock);
+  });
+
+  it('alter Spielstand mit mehr Zellen als ein Block bekommt die Blöcke geschenkt', () => {
+    const alt = { version: 1, money: 5, prisoners: 40, levels: { zellen: 30, aufnahme: 0, vertrag: 0 }, totalEarned: 0, lastTick: 0 };
+    const s = importString(btoa(JSON.stringify(alt)), 0);
+    expect(capacity(s)).toBe(BALANCE.startBetten + 30 * BALANCE.upgrades.zellen.wirkung); // 64 Betten
+    expect(blocks(s)).toBe(2);
+    expect(s.dirt).toBe(0);
+  });
+
+  it('Häftlinge füllen die Blöcke der Reihe nach', () => {
+    const s = full(40);
+    expect(prisonersInBlock(s, 0)).toBe(32);
+    expect(prisonersInBlock(s, 1)).toBe(8);
+  });
+
+  it('zu wenig Duschen: Dreck läuft auf den fehlenden Anteil', () => {
+    const s = full(32); // braucht 32 / 12 ≈ 2,67 Duschgänge/Min., Basis schafft 2
+    s.levels.duschen = 0;
+    simulate(s, 3600);
+    expect(s.dirt).toBeCloseTo(100 * (1 - 2 / (32 / 12)), 1);
+    s.levels.duschen = 1; // 3 Plätze → reicht
+    simulate(s, 3600);
+    expect(s.dirt).toBe(0);
+  });
+
+  it('Duschen helfen nur ihrem eigenen Block: ein leerer neuer Block nimmt dem vollen nichts ab', () => {
+    const s = full(32);
+    s.levels.duschen = 0;
+    const vorher = dirtTarget(s);
+    s.levels.block = 3;
+    expect(dirtTarget(s)).toBeCloseTo(vorher);
+  });
+
+  it('Dreck steigt langsamer als Hunger', () => {
+    expect(BALANCE.dreckTempoProMinute).toBeLessThan(BALANCE.hungerTempoProMinute);
+    const s = full(32);
+    s.levels.duschen = 0;
+    simulate(s, 60);
+    expect(s.dirt).toBeCloseTo(Math.min(dirtTarget(s), BALANCE.dreckTempoProMinute));
   });
 });
