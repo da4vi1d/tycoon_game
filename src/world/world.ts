@@ -27,7 +27,7 @@ import {
   type Appearance,
 } from './figures';
 import { DIRS, TILE_W, UNITS, gridToWorld, worldToGrid } from './iso';
-import { buildLayout, cellsForBeds, propDepth, wallDepth, type Layout, type Room } from './layout';
+import { buildLayout, bunkDepth, cellsForBeds, propDepth, wallDepth, type Layout, type Room } from './layout';
 import { C, toNumber } from './palette';
 
 /** Mehr Figuren zeichnet die Welt nicht (die Zahl in der Leiste stimmt trotzdem) */
@@ -236,7 +236,7 @@ export class World {
     for (const p of L.props) {
       const k = this.propKey(p.kind, p.rect, p.flip);
       const art = this.artOffsets[k];
-      place(art, k, p.rect.x0 * UNITS, p.rect.y0 * UNITS, propDepth(p.rect));
+      place(art, k, p.rect.x0 * UNITS, p.rect.y0 * UNITS, propDepth(p));
     }
 
     this.crowd.setLayout(L);
@@ -343,7 +343,7 @@ export class World {
     for (const b of c.beds) {
       const r = b.rect;
       if (p.z > 0.5 || (p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1)) {
-        return Math.max(base, propDepth(r) + 1); // oben im Hochbett: über dem Möbel
+        return Math.max(base, bunkDepth(r) + 1); // oben im Hochbett: über dem Möbel
       }
     }
     return base + 0.5;

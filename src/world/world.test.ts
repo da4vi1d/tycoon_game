@@ -383,6 +383,20 @@ describe('Crowd (Gewusel)', () => {
     }
   });
 
+  it('Möbel werden vor den Wänden dahinter (West/Nord) gezeichnet, nie darunter – auch das Hochbett mit seinen 2 Kacheln Länge', () => {
+    const L = buildLayout(24);
+    for (const p of L.props) {
+      const r = p.rect;
+      for (const e of L.wallEdges) {
+        const west = e.axis === 'x' && e.gx === r.x0 && e.gy + 1 > r.y0 && e.gy < r.y1;
+        const nord = e.axis === 'y' && e.gy === r.y0 && e.gx + 1 > r.x0 && e.gx < r.x1;
+        if (west || nord) {
+          expect(wallDepth(e), `${p.kind} in ${p.room} vor Wand ${e.axis}:${e.gx},${e.gy}`).toBeLessThan(propDepth(p));
+        }
+      }
+    }
+  });
+
   it('Möbel werden hinter den vorderen Wänden (Ost/Süd) gezeichnet, nie darüber', () => {
     const L = buildLayout(24);
     for (const p of L.props) {
@@ -392,7 +406,7 @@ describe('Crowd (Gewusel)', () => {
         const ost = e.axis === 'x' && e.gx === r.x1 && e.gy + 1 > r.y0 && e.gy < r.y1;
         const sued = e.axis === 'y' && e.gy === r.y1 && e.gx + 1 > r.x0 && e.gx < r.x1;
         if (ost || sued) {
-          expect(wallDepth(e), `${p.kind} in ${p.room} an Wand ${e.axis}:${e.gx},${e.gy}`).toBeGreaterThan(propDepth(r));
+          expect(wallDepth(e), `${p.kind} in ${p.room} an Wand ${e.axis}:${e.gx},${e.gy}`).toBeGreaterThan(propDepth(p));
         }
       }
     }

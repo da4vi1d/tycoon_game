@@ -127,7 +127,16 @@ const key = (gx: number, gy: number) => `${gx},${gy}`;
 export const PROP_DEPTH_BIAS = 4;
 export const wallDepth = (e: { gx: number; gy: number; axis: Axis }): number =>
   e.axis === 'y' ? (e.gx + 0.5 + e.gy) * UNITS : (e.gx + e.gy + 0.5) * UNITS;
-export const propDepth = (r: Rect): number => ((r.x0 + r.x1) / 2 + (r.y0 + r.y1) / 2) * UNITS - PROP_DEPTH_BIAS;
+/**
+ * Hochbett: liegt an der Westwand (die Wand ist HINTER dem Bett) und ist 2 Kacheln lang. Der Mittelpunkt
+ * taugt hier nicht als Tiefe – das letzte Wandstück neben dem Bett hätte dann einen größeren Wert und
+ * würde über das Fußende des Betts gemalt. Deshalb: knapp hinter dem letzten Wandstück der Westseite.
+ */
+export const bunkDepth = (r: Rect): number => (r.x0 + r.y1 - 0.5) * UNITS + 1;
+export const propDepth = (p: { kind?: PropKind; rect: Rect }): number =>
+  p.kind === 'hochbett'
+    ? bunkDepth(p.rect)
+    : ((p.rect.x0 + p.rect.x1) / 2 + (p.rect.y0 + p.rect.y1) / 2) * UNITS - PROP_DEPTH_BIAS;
 
 export const edgeKey = (gx: number, gy: number, axis: Axis) => `${axis}:${gx},${gy}`;
 
