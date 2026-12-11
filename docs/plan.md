@@ -96,7 +96,7 @@ Ziel: Es sieht aus wie ein Spiel.
 
 **Vorschläge / Fragen an dich (nicht eigenmächtig entschieden):**
 1. **Verwaltung als Raum für den Staatsvertrag** – ich brauchte einen klickbaren Raum für das dritte Upgrade und habe einen Platzhalter (Schreibtisch + Schrank, nördlich der Aufnahme) gebaut. Passt das, oder soll der Vertrag woanders „wohnen“?
-2. **Cutaway-Wände verdecken Teile der Nordzellen.** Bei 20 px Wandhöhe liegt bei Zellen nördlich des Gangs die Tür-/Klo-Reihe hinter der vorderen Wand; die Südzellen sieht man dagegen komplett. Optionen: (a) so lassen, (b) die zum Betrachter zeigenden Wände (Süd/Ost) niedriger (z. B. 8 px) machen, (c) Nordzellen mit Tür zur Rückseite. Wand­höhe ist ✅ im Styleguide – deshalb deine Entscheidung.
+2. ✅ **Cutaway-Wände** – entschieden: bleiben bei 20 px, Wandhöhe ist egal, solange nichts durch Wände geht. **Folgeregel:** Zellen-Upgrades (Phase 3 ff.) müssen in der Welt **sichtbar** sein. Sie kommen als eigene Möbel/Details an Stellen, die nicht hinter der vorderen Wand verschwinden (Rückwand, Mittelgang, Betten selbst) und brauchen Platz im 3×3-Raster.
 3. **Bodenfarben:** Aufnahme/Verwaltung nutzen ein gedämpftes Rot-Violett (`#694f62`), damit man die Räume vom Beton unterscheidet. Der Styleguide kennt dafür nur die Beton-Rampe – übernehmen oder zurück auf Beton?
 4. **Möbel-Platzhalter** (Bett, Klo, Tisch) sind bewusst schlichte Klötze; die echten KI-Grafiken folgen in Phase 4.
 5. **Zellen-Anbau-Effekt:** Neue Zellen erscheinen sofort. Eine Bau-Animation/Bauzeit wäre Phase 5 (Bauzeit für neue Räume) – bis dahin so?
@@ -104,7 +104,7 @@ Ziel: Es sieht aus wie ein Spiel.
 ### Phase 3 – Bedürfnisse & Konflikt
 Ziel: Der Prison-Twist – Profit gegen Sicherheit gegen Bedürfnisse.
 - 3 Bedürfnisse: Schlaf, Hunger, Hygiene
-- Räume: Zellen, Kantine, Duschen (je mit Kapazität und Upgrades) – direkt in der Welt
+- Räume: Zellen, Kantine, Duschen (je mit Kapazität und Upgrades) – direkt in der Welt; **jedes Upgrade ist in der Welt sichtbar** (z. B. bessere Betten, Regal, Fernseher in der Zelle)
 - Personal mit laufendem Gehalt: Wachen, Köche (als eigene Männchen-Varianten)
 - Stress-Level der Insassen
 - Riot-Mechanik (nach Design-Entscheidung, s. u.) inkl. Browser-Benachrichtigung
