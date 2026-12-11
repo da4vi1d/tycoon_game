@@ -22,6 +22,7 @@ import {
   SHADOW,
   SHEET_COLS,
   appearanceKey,
+  drawDirtBubble,
   drawHungerBubble,
   drawShadow,
   drawSheet,
@@ -30,6 +31,7 @@ import {
 } from './figures';
 import { DIRS, TILE_W, UNITS, gridToWorld, worldToGrid } from './iso';
 import {
+  MAX_SHOWERS,
   MAX_TABLES,
   buildLayout,
   bunkDepth,
@@ -65,6 +67,14 @@ export interface WorldState {
   cooks: number;
   /** Hunger im Block 0–100 (so viel Prozent der Figuren zeigen die Hunger-Blase) */
   hunger: number;
+  /** Dreck 0–100 (so viel Prozent zeigen die Dreck-Blase, wenn sie keinen Hunger zeigen) */
+  dirt: number;
+  /** Gebaute Zellenblöcke (je Block ein Gang mit Duschraum) */
+  blocks: number;
+  /** Duschplätze je Block */
+  showerPlaces: number;
+  /** Duschzeit */
+  shower: boolean;
   /** Essenszeit (und die Kantine gibt etwas aus) */
   meal: boolean;
   /** Nachtruhe */
@@ -85,7 +95,7 @@ interface PersonView {
   frames: Texture[][];
 }
 
-const FLOOR_KINDS: FloorKind[] = ['draussen', 'flur', 'zelle', 'aufnahme', 'verwaltung', 'kantine'];
+const FLOOR_KINDS: FloorKind[] = ['draussen', 'flur', 'zelle', 'aufnahme', 'verwaltung', 'kantine', 'duschen'];
 
 export class World {
   readonly cam = new Camera();
@@ -101,6 +111,8 @@ export class World {
   private staticSprites: Sprite[] = [];
   private views = new Map<number, PersonView>();
   private cookViews: PersonView[] = [];
+  private layoutKey = '';
+  private dirtTex!: Texture;
   private bubbleTex!: Texture;
   private sheets = new Map<string, Texture[][]>();
   private shadowTex!: Texture;
@@ -176,7 +188,7 @@ export class World {
     items.wallY = this.artOffsets.wallY.grid;
     items.post = this.artOffsets.post.grid;
     // Möbel: alle Sorten stehen schon im Layout mit einem Zellenpaar (Nord- und Südzelle sind gespiegelt)
-    for (const p of buildLayout(2, MAX_TABLES).props) {
+    for (const p of buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS }).props) {
       const k = this.propKey(p.kind, p.rect, p.flip);
       if (!items[k]) {
         const art = prop(p.kind, p.rect, p.flip);
@@ -187,6 +199,7 @@ export class World {
     this.statics = packAtlas(items);
     this.shadowTex = framesFromGrid(drawShadow(), { s: new Rectangle(0, 0, SHADOW.w, SHADOW.h) }).s;
     this.bubbleTex = framesFromGrid(drawHungerBubble(), { b: new Rectangle(0, 0, BUBBLE.w, BUBBLE.h) }).b;
+    this.dirtTex = framesFromGrid(drawDirtBubble(), { b: new Rectangle(0, 0, BUBBLE.w, BUBBLE.h) }).b;
   }
 
   private artOffsets: Record<string, Art> = {};
@@ -298,11 +311,14 @@ export class World {
     this.lastState = s;
     const cells = cellsForBeds(s.beds);
     const tables = tablesForLevel(s.kantineLevel);
-    if (cells !== this.layout.cellCount || tables !== this.layout.kantineTables) {
-      this.layout = buildLayout(cells, tables);
+    const showers = Math.min(MAX_SHOWERS, s.showerPlaces);
+    const key = `${cells}|${tables}|${s.blocks}|${showers}`;
+    if (key !== this.layoutKey) {
+      this.layoutKey = key;
+      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers });
       this.rebuild();
     }
-    this.crowd.setSchedule({ meal: s.meal, night: s.night });
+    this.crowd.setSchedule({ meal: s.meal, night: s.night, shower: s.shower });
     this.crowd.sync(Math.min(s.prisoners, MAX_FIGURES), this.firstState);
     this.firstState = false;
     this.syncCooks(Math.min(s.cooks, MAX_COOK_FIGURES));
@@ -370,15 +386,17 @@ export class World {
       const col = p.moving ? FRAME_COUNT.stand + (Math.floor(p.anim * 8) % FRAME_COUNT.walk) : Math.floor(p.anim / 0.9) % FRAME_COUNT.stand;
       v.body.texture = rows[row][col];
       v.root.zIndex = this.depthOf(p);
-      // Hunger-Blase: ein fester Teil der Figuren (je nach Hunger), nicht beim Essen
+      // Stimmungs-Blasen: ein fester Teil der Figuren (je nach Hunger/Dreck), nicht beim Essen/Duschen
       const s = this.lastState;
       const hungry = !!s && s.hunger >= HUNGER_BUBBLE_MIN && (p.id * 37) % 100 < s.hunger && p.loc.kind !== 'kantine' && p.dest?.kind !== 'kantine';
-      if (hungry && !v.bubble) {
+      const dirty = !hungry && !!s && s.dirt >= HUNGER_BUBBLE_MIN && (p.id * 53 + 17) % 100 < s.dirt && p.loc.kind !== 'dusche' && p.dest?.kind !== 'dusche';
+      if ((hungry || dirty) && !v.bubble) {
         v.bubble = new Sprite(this.bubbleTex);
         v.root.addChild(v.bubble);
       }
       if (v.bubble) {
-        v.bubble.visible = hungry;
+        v.bubble.visible = hungry || dirty;
+        v.bubble.texture = dirty ? this.dirtTex : this.bubbleTex;
         v.bubble.position.set(px - 2, py - 42 - BUBBLE.h);
       }
     }

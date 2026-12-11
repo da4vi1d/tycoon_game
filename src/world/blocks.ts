@@ -30,6 +30,9 @@ export const MAT = {
   kissen: { top: C.b4, left: C.b3, right: C.b2, edge: C.b5 },
   porzellan: { top: C.b5, left: C.b4, right: C.b3, edge: C.weiss },
   holz: { top: '#ab947a', left: '#966c6c', right: '#694f62', edge: '#c7dcd0' },
+  fliese: { top: C.b4, left: C.b3, right: C.b2, edge: C.b5 },
+  // Wasser: helles Blau aus dem Styleguide (nicht das Wachen-Blau)
+  wasser: { top: '#8fd3ff', left: '#8fd3ff', right: '#8fd3ff', edge: '#8ff8e2' },
   holzDunkel: { top: '#966c6c', left: '#694f62', right: '#45293f', edge: '#ab947a' },
 } satisfies Record<string, Material>;
 
@@ -151,6 +154,8 @@ const FLOORS: Record<FloorKind, FloorStyle> = {
   verwaltung: { base: '#694f62', light: '#966c6c', dark: '#45293f', speck: '#45293f', hover: '#966c6c' },
   // Kantine: Beton wie die Zellen, aber mit hellen Krümeln (Fliesen-Eindruck) – Farbe ist noch offen (F9)
   kantine: { base: C.b2, light: C.b3, dark: C.b1, speck: C.b3, hover: C.b3 },
+  // Duschen: Beton mit dunkel-türkisen Flecken (Nässe)
+  duschen: { base: C.b2, light: C.b3, dark: C.b1, speck: '#0b5e65', hover: C.b3 },
 };
 
 export const FLOOR_VARIANTS = 4;
@@ -284,6 +289,16 @@ export function propBoxes(kind: PropKind, rect: Rect, flip = false): Box[] {
         { x0: 0, y0: 0, z0: 12, x1: w, y1: d, z1: 14, mat: MAT.metall },
         { x0: w / 2 - 6, y0: 2, z0: 14, x1: w / 2 + 6, y1: d - 2, z1: 17, mat: MAT.metall },
       ];
+    case 'dusche': {
+      // Duschwanne mit Pfütze, Stange an der Rückseite (kleines y), Brausekopf obendrauf
+      const cx = w / 2;
+      return [
+        { x0: m, y0: m, z0: 0, x1: w - m, y1: d - m, z1: 2, mat: MAT.fliese },
+        { x0: m + 3, y0: m + 4, z0: 2, x1: w - m - 3, y1: d - m - 2, z1: 3, mat: MAT.wasser },
+        { x0: cx - 1, y0: m, z0: 2, x1: cx + 1, y1: m + 2, z1: 36, mat: MAT.metall },
+        { x0: cx - 3, y0: m, z0: 34, x1: cx + 3, y1: m + 6, z1: 36, mat: MAT.metall },
+      ];
+    }
     case 'tresen':
       return [
         { x0: 0, y0: 0, z0: 0, x1: w, y1: d, z1: 12, mat: MAT.beton },

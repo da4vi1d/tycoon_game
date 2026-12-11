@@ -388,7 +388,7 @@ export function drawShadow(): PixelGrid {
  * 12 × 14 px: helle Blase mit dunklerer Kante, darin eine dampfende Schüssel.
  */
 export const BUBBLE = { w: 12, h: 14 };
-export function drawHungerBubble(): PixelGrid {
+function bubble(): PixelGrid {
   const g = new PixelGrid(BUBBLE.w, BUBBLE.h);
   // Blase: abgerundetes Rechteck 12 × 11 mit Kante, Spitze nach unten
   g.rect(1, 0, 10, 11, C.b2);
@@ -397,6 +397,23 @@ export function drawHungerBubble(): PixelGrid {
   g.rect(5, 11, 3, 1, C.b2);
   g.set(6, 11, C.b5);
   g.rect(6, 12, 1, 1, C.b2);
+  return g;
+}
+
+/** Stimmungssymbol „dreckig“: Schmutzfleck mit zwei Fliegen */
+export function drawDirtBubble(): PixelGrid {
+  const g = bubble();
+  g.hline(3, 7, 7, '#676633');
+  g.hline(2, 8, 8, '#4c3e24');
+  g.hline(4, 6, 6, '#676633');
+  g.set(3, 3, C.b0);
+  g.set(8, 2, C.b0);
+  g.set(9, 4, C.b0);
+  return g;
+}
+
+export function drawHungerBubble(): PixelGrid {
+  const g = bubble();
   // Dampf
   g.set(5, 2, C.b3);
   g.set(6, 3, C.b3);

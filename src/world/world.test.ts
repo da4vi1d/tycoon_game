@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BALANCE } from '../game/balance';
 import { FLOOR_VARIANTS, MAT, floorTile, post, prop, propBoxes, wallAlongX, wallAlongY, WALL_H, WALL_T, type FloorKind } from './blocks';
 import { Camera, defaultZoom } from './camera';
 import { Crowd, MAX_WALK_IN, WALK_SPEED } from './crowd';
@@ -10,6 +11,7 @@ import {
   SKIN_COUNT,
   BUBBLE,
   drawFigure,
+  drawDirtBubble,
   drawHungerBubble,
   drawShadow,
   randomAppearance,
@@ -20,6 +22,7 @@ import {
   BEDS_PER_CELL,
   BUNK_LIFT,
   GATE_X,
+  MAX_SHOWERS,
   MAX_TABLES,
   PAIRS_PER_WING,
   SEATS_PER_TABLE,
@@ -166,14 +169,14 @@ describe('Männchen-Generator', () => {
 });
 
 describe('Bausteine (Boden, Wände, Möbel)', () => {
-  const kinds: FloorKind[] = ['draussen', 'flur', 'zelle', 'aufnahme', 'verwaltung', 'kantine'];
+  const kinds: FloorKind[] = ['draussen', 'flur', 'zelle', 'aufnahme', 'verwaltung', 'kantine', 'duschen'];
   const luminance = (hex: string) => 0.299 * parseInt(hex.slice(1, 3), 16) + 0.587 * parseInt(hex.slice(3, 5), 16) + 0.114 * parseInt(hex.slice(5, 7), 16);
 
   const everything = () => {
     const grids: { name: string; g: PixelGrid }[] = [];
     for (const k of kinds) for (let v = 0; v < FLOOR_VARIANTS; v++) for (const h of [false, true]) grids.push({ name: `boden ${k}`, g: floorTile(k, v, h) });
     grids.push({ name: 'wand x', g: wallAlongX().grid }, { name: 'wand y', g: wallAlongY().grid }, { name: 'pfosten', g: post().grid });
-    for (const p of buildLayout(2, MAX_TABLES).props) grids.push({ name: `möbel ${p.kind}`, g: prop(p.kind, p.rect).grid });
+    for (const p of buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS }).props) grids.push({ name: `möbel ${p.kind}`, g: prop(p.kind, p.rect).grid });
     return grids;
   };
 
@@ -254,10 +257,26 @@ describe('Layout', () => {
     }
   });
 
-  it('baut Zellengänge: je 6 Zellenpaare pro Gang', () => {
-    expect(buildLayout(12).wings).toBe(1);
-    expect(buildLayout(13).wings).toBe(2);
+  it('baut Zellengänge: je 8 Zellenpaare (16 Zellen = ein Block) pro Gang', () => {
+    expect(PAIRS_PER_WING * 2 * BEDS_PER_CELL).toBe(BALANCE.bettenProBlock);
+    expect(buildLayout(16).wings).toBe(1);
+    expect(buildLayout(17).wings).toBe(2);
     expect(buildLayout(2 * PAIRS_PER_WING * 3 + 1).wings).toBe(4);
+    // ein gekaufter Block steht schon da, auch ohne Zellen – mit Gang und Duschen
+    const L = buildLayout(4, 1, { blocks: 2 });
+    expect(L.wings).toBe(2);
+    expect(L.rooms.filter((r) => r.type === 'duschen')).toHaveLength(2);
+  });
+
+  it('Duschen: jeder Block hat einen Duschraum am Gangende, die Duschen stehen darin', () => {
+    for (let n = 1; n <= MAX_SHOWERS; n++) {
+      const L = buildLayout(40, 1, { showers: n });
+      expect(L.showers).toHaveLength(L.wings);
+      for (let w = 0; w < L.wings; w++) {
+        expect(L.showers[w]).toHaveLength(n);
+        for (const sp of L.showers[w]) expect(L.roomAt(sp.x, sp.y)?.id).toBe(`duschen-${w}`);
+      }
+    }
   });
 
   /** Kann man von draußen (Spawn) in jede Zelle laufen, ohne durch Wände zu gehen? */
@@ -296,6 +315,7 @@ describe('Layout', () => {
       }
       expect(seen.has('-5,-3')).toBe(true); // Verwaltung
       expect(seen.has('-10,-11')).toBe(true); // Kantine, hinterste Ecke
+      for (let w = 0; w < L.wings; w++) for (const sp of L.showers[w]) expect(seen.has(`${Math.floor(sp.x)},${Math.floor(sp.y)}`)).toBe(true);
     }
   });
 
@@ -352,7 +372,7 @@ describe('Layout', () => {
 
   it('kein Möbelstück ragt in eine Wand (auch nicht in Türöffnungen)', () => {
     for (const n of [2, 13, 30]) {
-      const L = buildLayout(n, MAX_TABLES);
+      const L = buildLayout(n, MAX_TABLES, { showers: MAX_SHOWERS });
       // Wände als Rechtecke in Einheiten (1 Kachel = 16), Pfosten inklusive
       const t = WALL_T / 2;
       const walls = L.wallEdges.map((e) =>
@@ -615,7 +635,7 @@ describe('Tagesablauf (Kantine, Nachtruhe)', () => {
       c.update(0.05);
       c.persons.forEach((p, k) => {
         expect(crossesWall(L, before[k][0], before[k][1], p.x, p.y), `${before[k]} → ${p.x},${p.y}`).toBe(false);
-        expect(['zelle', 'flur', 'kantine']).toContain(L.roomAt(p.x, p.y)?.type);
+        expect(['zelle', 'flur', 'kantine', 'duschen']).toContain(L.roomAt(p.x, p.y)?.type);
       });
       onStep?.();
     }
@@ -648,6 +668,25 @@ describe('Tagesablauf (Kantine, Nachtruhe)', () => {
     expect(c.persons.some((p) => L.roomAt(p.x, p.y)?.type === 'kantine')).toBe(false);
   });
 
+  it('Duschzeit: jeder geht zu den Duschen seines eigenen Blocks, eine Person pro Dusche, danach zurück', { timeout: 30_000 }, () => {
+    const L = buildLayout(24, 1, { showers: 3 }); // zwei Blöcke
+    const c = new Crowd(L);
+    c.sync(48, true);
+    c.setSchedule({ meal: false, night: false, shower: true });
+    let maxIn = 0;
+    run(c, L, 40, () => {
+      const inside = c.persons.filter((p) => p.loc.kind === 'dusche' && p.path.length === 0);
+      maxIn = Math.max(maxIn, inside.length);
+      for (const p of inside) expect(L.roomAt(p.x, p.y)?.id).toBe(`duschen-${L.cells[p.cell].wing}`);
+      const keys = inside.map((p) => `${L.cells[p.cell].wing}:${p.loc.kind === 'dusche' ? p.loc.spot : -1}`);
+      expect(new Set(keys).size).toBe(keys.length);
+    });
+    expect(maxIn).toBeGreaterThan(2);
+    c.setSchedule({ meal: false, night: false, shower: false });
+    run(c, L, 60);
+    expect(c.persons.filter((p) => p.loc.kind === 'dusche')).toHaveLength(0);
+  });
+
   it('Nachtruhe: alle liegen nach kurzer Zeit in ihrem Bett und bleiben dort', () => {
     const L = buildLayout(12);
     const c = new Crowd(L);
@@ -663,14 +702,17 @@ describe('Tagesablauf (Kantine, Nachtruhe)', () => {
   });
 });
 
-describe('Stimmungssymbol Hunger', () => {
-  it('ist eine 12 × 14 Blase nur aus Palettenfarben, ohne Rollenfarben', () => {
-    const g = drawHungerBubble();
-    expect([g.w, g.h]).toEqual([BUBBLE.w, BUBBLE.h]);
-    for (const col of g.usedColors()) {
-      expect(PALETTE).toContain(col);
-      expect(ROLE_COLORS as readonly string[]).not.toContain(col);
+describe('Stimmungssymbole', () => {
+  it('Hunger und Dreck: 12 × 14 Blasen nur aus Palettenfarben, ohne Rollenfarben, unterscheidbar', () => {
+    const grids = [drawHungerBubble(), drawDirtBubble()];
+    for (const g of grids) {
+      expect([g.w, g.h]).toEqual([BUBBLE.w, BUBBLE.h]);
+      for (const col of g.usedColors()) {
+        expect(PALETTE).toContain(col);
+        expect(ROLE_COLORS as readonly string[]).not.toContain(col);
+      }
     }
+    expect([...grids[0].data]).not.toEqual([...grids[1].data]);
   });
 });
 

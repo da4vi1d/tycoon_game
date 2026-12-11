@@ -1,4 +1,4 @@
-import { STAFF_IDS, UPGRADE_IDS } from './balance';
+import { BALANCE, STAFF_IDS, UPGRADE_IDS } from './balance';
 import { newGame, type GameState } from './sim';
 
 const KEY = 'tycoon_game_save';
@@ -54,5 +54,11 @@ function parse(json: string, now: number): GameState {
     if (data.staff && id in data.staff) base.staff[id] = Math.max(0, Math.floor(num(data.staff[id], 0)));
   }
   base.hunger = Math.min(100, Math.max(0, num(data.hunger, 0)));
+  base.dirt = Math.min(100, Math.max(0, num(data.dirt, 0)));
+  // Seit den Zellenblöcken passen nur 32 Betten in einen Block. Wer schon mehr Zellen hat,
+  // bekommt die nötigen Blöcke geschenkt – niemand verliert Zellen.
+  const beds = BALANCE.startBetten + base.levels.zellen * BALANCE.upgrades.zellen.wirkung;
+  const needed = Math.ceil(beds / BALANCE.bettenProBlock) - 1;
+  base.levels.block = Math.max(base.levels.block, needed);
   return base;
 }

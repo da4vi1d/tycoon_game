@@ -36,7 +36,9 @@ type Loc =
   /** irgendwo auf der Gang-Linie vor der Zelle */
   | { kind: 'gang'; x: number }
   /** sitzt in der Kantine auf Platz `seat` */
-  | { kind: 'kantine'; seat: number };
+  | { kind: 'kantine'; seat: number }
+  /** steht unter Dusche `spot` im Duschraum des eigenen Blocks */
+  | { kind: 'dusche'; spot: number };
 
 /** Was die Uhr gerade für die Männchen bedeutet (kommt aus der Simulation, nur Darstellung) */
 export interface Schedule {
@@ -44,6 +46,8 @@ export interface Schedule {
   meal: boolean;
   /** Nachtruhe: alle in ihren Betten */
   night: boolean;
+  /** Duschzeit: jeder geht einmal in den Duschraum seines Blocks */
+  shower?: boolean;
 }
 
 export interface Person {
@@ -70,6 +74,10 @@ export interface Person {
   seat: number | null;
   /** hat in dieser Essenszeit schon gegessen */
   ate: boolean;
+  /** reservierte Dusche (im eigenen Block) */
+  showerSpot: number | null;
+  /** hat in dieser Duschzeit schon geduscht */
+  showered: boolean;
 }
 
 /** Gehgeschwindigkeit in Kacheln pro Sekunde (≈ Schritttempo bei 1 Kachel ≈ 1 m) */
@@ -82,7 +90,9 @@ const ARRIVAL_GAP = 1.4;
 export class Crowd {
   persons: Person[] = [];
   private layout: Layout;
-  private schedule: Schedule = { meal: false, night: false };
+  private schedule: Schedule = { meal: false, night: false, shower: false };
+  /** `${Gang}:${Dusche}` → Person */
+  private showerOwner = new Map<string, number>();
   /** Platz → Person (wer sitzt dort / ist auf dem Weg) */
   private seatOwner = new Map<number, number>();
 
@@ -92,6 +102,14 @@ export class Crowd {
 
   setLayout(layout: Layout): void {
     this.layout = layout;
+    for (const [k, id] of this.showerOwner) {
+      const [w, i] = k.split(':').map(Number);
+      if (i >= (layout.showers[w]?.length ?? 0)) {
+        this.showerOwner.delete(k);
+        const p = this.persons[id];
+        if (p) p.showerSpot = null;
+      }
+    }
     // Weniger Tische als vorher (Neues Spiel): Plätze, die es nicht mehr gibt, freigeben
     for (const [seat, id] of this.seatOwner) {
       if (seat >= layout.seats.length) {
@@ -106,10 +124,12 @@ export class Crowd {
   setSchedule(next: Schedule): void {
     const mealStarts = next.meal && !this.schedule.meal;
     const nightStarts = next.night && !this.schedule.night;
-    this.schedule = next;
-    if (mealStarts || nightStarts) {
+    const showerStarts = !!next.shower && !this.schedule.shower;
+    this.schedule = { ...next, shower: !!next.shower };
+    if (mealStarts || nightStarts || showerStarts) {
       for (const p of this.persons) {
         if (mealStarts) p.ate = false;
+        if (showerStarts) p.showered = false;
         if (p.path.length === 0) p.wait = Math.min(p.wait, p.rnd() * 3);
       }
     }
@@ -118,6 +138,36 @@ export class Crowd {
   private freeSeat(): number | null {
     for (let i = 0; i < this.layout.seats.length; i++) if (!this.seatOwner.has(i)) return i;
     return null;
+  }
+
+  private freeShower(wing: number): number | null {
+    const n = this.layout.showers[wing]?.length ?? 0;
+    for (let i = 0; i < n; i++) if (!this.showerOwner.has(`${wing}:${i}`)) return i;
+    return null;
+  }
+
+  private releaseShower(p: Person): void {
+    if (p.showerSpot !== null) {
+      const k = `${this.cellOf(p.cell).wing}:${p.showerSpot}`;
+      if (this.showerOwner.get(k) === p.id) this.showerOwner.delete(k);
+    }
+    p.showerSpot = null;
+  }
+
+  /** Weg von der Zelle (oder dem Gang davor) zur Dusche am Ende des eigenen Gangs */
+  private toShower(p: Person, spot: number): Pt[] {
+    const c = this.cellOf(p.cell);
+    const s = this.layout.showers[c.wing][spot];
+    const loc = p.loc;
+    const start: Pt[] = loc.kind === 'zelle' ? this.chain(c, loc.node, 0) : [];
+    return [...start, { x: s.x, y: c.laneY, z: 0 }, { x: s.x, y: s.y }];
+  }
+
+  private fromShower(p: Person, spot: number): Pt[] {
+    const c = this.cellOf(p.cell);
+    const s = this.layout.showers[c.wing][spot];
+    const bed = (2 + p.slot) as 2 | 3;
+    return [{ x: s.x, y: c.laneY }, this.nodePos(c, 0), ...this.chain(c, 0, bed)];
   }
 
   private releaseSeat(p: Person): void {
@@ -175,7 +225,10 @@ export class Crowd {
   sync(count: number, initial = false): void {
     const have = this.persons.length;
     if (count < have) {
-      for (const p of this.persons.slice(count)) this.releaseSeat(p);
+      for (const p of this.persons.slice(count)) {
+        this.releaseSeat(p);
+        this.releaseShower(p);
+      }
       this.persons.length = count;
       return;
     }
@@ -212,6 +265,8 @@ export class Crowd {
       rnd: mulberry32(id * 977 + 5),
       seat: null,
       ate: false,
+      showerSpot: null,
+      showered: false,
     };
   }
 
@@ -327,6 +382,29 @@ export class Crowd {
       p.dest = { kind: 'zelle', node: bed };
       this.releaseSeat(p);
       return;
+    }
+    // Unter der Dusche: kurz duschen, dann zurück ins Bett
+    if (loc.kind === 'dusche') {
+      if (this.schedule.shower && !p.showered) {
+        p.showered = true;
+        p.wait = 5 + p.rnd() * 5;
+        return;
+      }
+      p.path = this.fromShower(p, loc.spot);
+      p.dest = { kind: 'zelle', node: bed };
+      this.releaseShower(p);
+      return;
+    }
+    // Duschzeit: wer noch nicht dran war und eine Dusche im eigenen Block frei hat, geht hin
+    if (this.schedule.shower && !p.showered) {
+      const spot = this.freeShower(c.wing);
+      if (spot !== null) {
+        this.showerOwner.set(`${c.wing}:${spot}`, p.id);
+        p.showerSpot = spot;
+        p.path = this.toShower(p, spot);
+        p.dest = { kind: 'dusche', spot };
+        return;
+      }
     }
     // Essenszeit: wer noch nichts hatte und einen Platz kriegt, geht in die Kantine
     if (meal && !p.ate) {
