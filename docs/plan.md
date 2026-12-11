@@ -11,8 +11,8 @@ Basis: [konzept.md](konzept.md). Dieses Dokument hält fest, was wir daraus **wi
 | 0 – Design-Entscheidungen | läuft (siehe unten) |
 | 1 – Zahlenkern | ✅ fertig, online |
 | Styleguide | ✅ steht ([styleguide.md](styleguide.md)) – 🟡-Punkte sind Arbeitsstand |
-| 2 – Die Pixelwelt | **als Nächstes** – Umsetzung in eigener Session (siehe `CLAUDE.md`) |
-| 3 – Bedürfnisse & Konflikt | danach |
+| 2 – Die Pixelwelt | ✅ umgesetzt (Branch, wartet auf deinen Test + Merge) – Details & offene Vorschläge unten |
+| 3 – Bedürfnisse & Konflikt | **als Nächstes** |
 
 **Reihenfolge geändert:** Pixelwelt vorgezogen (vorher Phase 3), weil ich schnell etwas sehen will. Die Welt visualisiert zuerst den Phase-1-Stand; Bedürfnisse & Riots kommen danach direkt in die sichtbare Welt.
 
@@ -85,10 +85,27 @@ Ziel: Es sieht aus wie ein Spiel.
 - Klick auf Raum öffnet dessen Upgrade-Panel
 - Die Welt spielt nur nach, was die Simulation sagt (Leitprinzip 1)
 
+**Umgesetzt (Stand):**
+- **Raster & Tiefe:** isometrisch, Kachel 64×32, Linien 2:1; Figuren, Wände und Möbel werden per `zIndex` sortiert – Figuren laufen hinter Wänden (Cutaway-Wände 20 px, 8 px dick).
+- **Kamera:** Ziehen mit der Maus (oder WASD/Pfeile) verschiebt, Mausrad bzw. `+`/`−`/Knöpfe zoomen in ganzen Stufen 1×–6×, `Pos1`/⌂ zentriert. Alles in echten Bildschirmpixeln (`devicePixelRatio`), Nearest Neighbor. Startzoom: 4K mit 125 % → 2×, Full-HD → 1×.
+- **Zellenblock:** Betten ÷ 2 = Zellen (3×3 Kacheln – **ein Hochbett** (1×2, Leiter am Fußende) an der Westwand, Klo neben der Tür, Ostseite hinten frei für spätere sichtbare Upgrades; Styleguide-Minimum ist 2×3. Pro Zelle weiterhin 2 Schlafplätze: unten steht der Häftling neben dem Bett, oben auf der Matratze – zwischen beiden steigt er die Leiter hoch und runter). Jeder Zellen-Kauf baut sichtbar eine Zelle an; je 6 Zellenpaare ein Zellengang, danach der nächste Gang darunter. Layout wächst nur nach hinten, nichts wandert.
+- **Männchen:** `src/world/figures.ts` – modular (Hautton, Frisur, Haarfarbe, Oberteil, Hose, Mütze), 4 Richtungen einzeln gezeichnet, Stehen 2 / Laufen 4 Frames, selektive Outline automatisch, Schlagschatten 40 %. Rollen: Häftling, **Wache** und **Koch** sind schon im Generator (noch nicht im Spiel). Musterblatt zum Draufschauen: `figuren.html` (lokal `npm run dev` → `/figuren.html`).
+- **Gewusel:** Neuzugänge erscheinen am Tor, laufen durch Aufnahme und Flur zu ihrem Bett und wuseln dann herum (Zelle, Gang). Nach langer Abwesenheit laufen nur die letzten 6 Neuen ein, der Rest „ist schon da“. Mehr als 300 Figuren werden nicht gezeichnet (die Zahl in der Leiste stimmt trotzdem).
+- **Räume klickbar:** Zelle → „Zelle bauen“, Aufnahme → „Aufnahmeschalter“, Verwaltung → „Staatsvertrag“. Hover zeigt Namen am Mauszeiger.
+- **Pixel-UI (Styleguide Abschnitt 7):** Leiste, Panels, Dialoge und Zoom-Knöpfe in Jersey 10 (selbst gehostet, `tabular-nums`), nur Palettenfarben (Flächen aus `#2e222f`–`#7f708a`, Geld/Hauptaktion Gold `#f9c22b`, Gefahr `#e83b3b`), Rahmen mit eingekerbten Ecken und Licht von links oben, Icons als Pixel-SVG. Ein UI-Pixel = ganze Bildschirmpixel (`src/ui/scale.ts`: Full HD 1, 4K mit 125 % → 2). Die Pixelwelt ist auf max. **30 FPS** begrenzt (`MAX_FPS` in `world.ts`).
+- **Absicherung:** Tests prüfen u. a. Palette (nur `resurrect-64`), exklusive Rollenfarben, Figurmaße, keine Wand-Durchgänge, jede Zelle vom Tor aus erreichbar, ganzzahliger Zoom.
+
+**Vorschläge / Fragen an dich (nicht eigenmächtig entschieden):**
+1. **Verwaltung als Raum für den Staatsvertrag** – ich brauchte einen klickbaren Raum für das dritte Upgrade und habe einen Platzhalter (Schreibtisch + Schrank, nördlich der Aufnahme) gebaut. Passt das, oder soll der Vertrag woanders „wohnen“?
+2. ✅ **Cutaway-Wände** – entschieden: bleiben bei 20 px, Wandhöhe ist egal, solange nichts durch Wände geht. **Folgeregel:** Zellen-Upgrades (Phase 3 ff.) müssen in der Welt **sichtbar** sein. Sie kommen als eigene Möbel/Details an Stellen, die nicht hinter der vorderen Wand verschwinden (Rückwand, Mittelgang, Betten selbst) und brauchen Platz im 3×3-Raster.
+3. **Bodenfarben:** Aufnahme/Verwaltung nutzen ein gedämpftes Rot-Violett (`#694f62`), damit man die Räume vom Beton unterscheidet. Der Styleguide kennt dafür nur die Beton-Rampe – übernehmen oder zurück auf Beton?
+4. **Möbel-Platzhalter** (Bett, Klo, Tisch) sind bewusst schlichte Klötze; die echten KI-Grafiken folgen in Phase 4.
+5. **Zellen-Anbau-Effekt:** Neue Zellen erscheinen sofort. Eine Bau-Animation/Bauzeit wäre Phase 5 (Bauzeit für neue Räume) – bis dahin so?
+
 ### Phase 3 – Bedürfnisse & Konflikt
 Ziel: Der Prison-Twist – Profit gegen Sicherheit gegen Bedürfnisse.
 - 3 Bedürfnisse: Schlaf, Hunger, Hygiene
-- Räume: Zellen, Kantine, Duschen (je mit Kapazität und Upgrades) – direkt in der Welt
+- Räume: Zellen, Kantine, Duschen (je mit Kapazität und Upgrades) – direkt in der Welt; **jedes Upgrade ist in der Welt sichtbar** (z. B. bessere Betten, Regal, Fernseher in der Zelle)
 - Personal mit laufendem Gehalt: Wachen, Köche (als eigene Männchen-Varianten)
 - Stress-Level der Insassen
 - Riot-Mechanik (nach Design-Entscheidung, s. u.) inkl. Browser-Benachrichtigung

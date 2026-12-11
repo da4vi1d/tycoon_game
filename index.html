@@ -4,14 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Prison Tycoon</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23e8a33d'/><path d='M3 2v12M6.3 2v12M9.7 2v12M13 2v12' stroke='%231d1f24' stroke-width='1.6'/></svg>" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23f9c22b'/><path d='M3 2v12M6.3 2v12M9.7 2v12M13 2v12' stroke='%232e222f' stroke-width='1.6'/></svg>" />
   </head>
   <body>
     <div id="app">
       <main id="world" aria-label="Gefängnis">
-        <div class="world-note">Pixelwelt folgt in Phase 3 – bis dahin: ein Bett = ein Kästchen</div>
-        <div id="beds" class="beds"></div>
+        <div id="world-hud" class="world-hud" aria-label="Kamera">
+          <button id="zoom-out" title="Rauszoomen (−)" aria-label="Rauszoomen">−</button>
+          <span id="zoom-level" title="Zoom (ganze Pixel)">2×</span>
+          <button id="zoom-in" title="Reinzoomen (+)" aria-label="Reinzoomen">+</button>
+          <button id="zoom-home" title="Zum Gebäude (Pos1)" aria-label="Zum Gebäude"><svg viewBox="0 0 9 8" style="--w:9" aria-hidden="true"><path d="M4 0h1v1h-1zM3 1h3v1h-3zM2 2h5v1h-5zM1 3h7v1h-7zM0 4h9v1h-9zM1 5h2v1h-2zM6 5h2v1h-2zM1 6h2v1h-2zM6 6h2v1h-2zM1 7h2v1h-2zM6 7h2v1h-2z"/></svg></button>
+        </div>
+        <div id="world-tip" class="world-tip" hidden></div>
+        <p id="world-error" class="world-error" hidden></p>
       </main>
+
+      <section id="room-panel" class="popover popover-left" hidden aria-label="Raum">
+        <h2 id="room-title"></h2>
+        <p id="room-info" class="room-info"></p>
+        <div id="room-upgrade" class="upgrades"></div>
+      </section>
 
       <section id="build-panel" class="popover" hidden aria-label="Bauen">
         <h2>Bauen &amp; Verbessern</h2>
@@ -46,7 +58,7 @@
         </div>
         <div class="actions">
           <button id="btn-build" class="primary">Bauen <span id="build-badge" class="badge" hidden></span></button>
-          <button id="btn-menu" class="icon" aria-label="Menü">☰</button>
+          <button id="btn-menu" class="icon" aria-label="Menü"><svg viewBox="0 0 10 8" aria-hidden="true"><path d="M0 0h10v2h-10zM0 3h10v2h-10zM0 6h10v2h-10z"/></svg></button>
         </div>
       </footer>
 

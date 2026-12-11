@@ -1,27 +1,46 @@
 /* ============================================================
-   DESIGN-TOKENS – erster Platzhalter-Look, gehört dir.
-   Farben, Abstände, Radien hier ändern, der Rest zieht nach.
+   DESIGN-TOKENS – gehört dir. Alle Farben stammen aus Resurrect 64
+   (assets/palette/resurrect-64.hex), siehe Styleguide Abschnitt 7.
    ============================================================ */
+@font-face {
+  font-family: 'Jersey 10';
+  src: url('../assets/fonts/Jersey10-Regular.ttf') format('truetype');
+  font-display: block;
+}
+
 :root {
-  --c-bg: #2b2d33;          /* Hintergrund hinter der Welt */
-  --c-ground: #4a7a46;      /* Rasen / Gelände */
-  --c-ground-line: #55874f;
-  --c-bar: #1d1f24;         /* untere Leiste */
-  --c-panel: #262930;       /* Popover, Dialoge */
-  --c-line: #3a3e47;
-  --c-text: #eceae4;
-  --c-muted: #9a9ca3;
-  --c-accent: #e8a33d;      /* Gefängnis-Orange: Geld, Hauptaktion */
-  --c-accent-text: #1d1f24;
-  --c-danger: #d9534f;
-  --c-bed: #6b6f78;
-  --c-bed-occupied: #e8a33d;
+  /* Beton-Rampe (dunkel → hell). Flächen nur aus b0–b3, hell nur für Text und Kanten. */
+  --b0: #2e222f;
+  --b1: #3e3546;
+  --b2: #625565;
+  --b3: #7f708a;
+  --b4: #9babb2;
+  --b5: #c7dcd0;
+  --white: #ffffff;
+  --gold: #f9c22b;       /* Geld und Hauptaktion (Orange bleibt den Häftlingen vorbehalten) */
+  --gold-hi: #fbff86;
+  --gold-lo: #4c3e24;
+  --red: #e83b3b;
 
-  --radius: 8px;
-  --gap: 12px;
-  --bar-h: 64px;
+  --c-bg: var(--b0);        /* hinter der Welt */
+  --c-bar: var(--b1);       /* untere Leiste, Panels */
+  --c-inset: var(--b0);     /* eingelassene Flächen (Upgrade-Karten, Textfelder) */
+  --c-frame: var(--b2);     /* Rahmen */
+  --c-text: var(--b5);
+  --c-muted: var(--b4);
 
-  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Ein UI-Pixel. main.ts setzt --px auf ganze Bildschirmpixel (devicePixelRatio),
+     damit Rahmen und Schrift scharf bleiben. Ohne JS: 2 px. */
+  --px: 2px;
+  --gap: calc(var(--px) * 6);
+  --bar-h: calc(var(--px) * 48);
+
+  /* Jersey 10 ist auf ein 75-Einheiten-Raster gezeichnet (Em = 18,667 Rasterpixel).
+     Schriftgröße = ganze Vielfache davon, dann liegt jedes Schriftpixel auf einem UI-Pixel. */
+  --fs1: calc(var(--px) * 18.6667);   /* normal: Versalhöhe 10 Pixel */
+  --fs2: calc(var(--px) * 37.3333);   /* groß: nur die Kasse */
+
+  --font: 'Jersey 10', monospace;
 }
 
 * { box-sizing: border-box; }
@@ -32,23 +51,56 @@ html, body {
   background: var(--c-bg);
   color: var(--c-text);
   font-family: var(--font);
+  font-size: var(--fs1);
+  line-height: 1;
   overflow: hidden;
+  -webkit-font-smoothing: none;
+  text-rendering: optimizeSpeed;
+}
+
+/* ---------- Pixel-Rahmen: 1 UI-Pixel Linie, Ecken eingekerbt, Licht von links oben ---------- */
+.frame,
+button,
+dialog,
+.popover,
+.world-hud,
+.world-tip,
+.upgrade,
+textarea {
+  --notch: var(--px);
+  border: var(--px) solid var(--c-frame);
+  clip-path: polygon(
+    0 var(--notch), var(--notch) var(--notch), var(--notch) 0,
+    calc(100% - var(--notch)) 0, calc(100% - var(--notch)) var(--notch), 100% var(--notch),
+    100% calc(100% - var(--notch)), calc(100% - var(--notch)) calc(100% - var(--notch)), calc(100% - var(--notch)) 100%,
+    var(--notch) 100%, var(--notch) calc(100% - var(--notch)), 0 calc(100% - var(--notch))
+  );
 }
 
 button {
   font: inherit;
-  color: inherit;
-  background: var(--c-line);
-  border: 0;
-  border-radius: var(--radius);
-  padding: 8px 14px;
+  color: var(--b5);
+  background: var(--b2);
+  border-color: var(--b0);
+  /* Kante oben hell, unten dunkel – wirkt erhaben */
+  box-shadow: inset 0 var(--px) 0 var(--b3), inset 0 calc(var(--px) * -1) 0 var(--b1);
+  padding: calc(var(--px) * 3) calc(var(--px) * 6);
   cursor: pointer;
 }
-button:hover:not(:disabled) { filter: brightness(1.15); }
-button:disabled { opacity: 0.4; cursor: not-allowed; }
-button.primary { background: var(--c-accent); color: var(--c-accent-text); font-weight: 700; }
-button.danger { color: var(--c-danger); }
-button.icon { font-size: 20px; padding: 8px 12px; }
+button:hover:not(:disabled) { background: var(--b3); color: var(--white); box-shadow: inset 0 var(--px) 0 var(--b4), inset 0 calc(var(--px) * -1) 0 var(--b2); }
+button:active:not(:disabled) { box-shadow: inset 0 var(--px) 0 var(--b1); padding-top: calc(var(--px) * 4); padding-bottom: calc(var(--px) * 2); }
+button:disabled { background: var(--b1); color: var(--b3); box-shadow: none; cursor: not-allowed; }
+button:focus-visible { outline: var(--px) solid var(--b5); outline-offset: calc(var(--px) * -2); }
+button.primary {
+  background: var(--gold);
+  color: var(--b0);
+  box-shadow: inset 0 var(--px) 0 var(--gold-hi), inset 0 calc(var(--px) * -1) 0 var(--gold-lo);
+}
+button.primary:hover:not(:disabled) { background: var(--gold-hi); color: var(--b0); box-shadow: inset 0 calc(var(--px) * -1) 0 var(--gold-lo); }
+button.primary:disabled { background: var(--b1); color: var(--b3); }
+button.danger { color: var(--red); }
+button.icon { padding: calc(var(--px) * 3) calc(var(--px) * 4); }
+button svg { display: block; width: calc(var(--px) * var(--w, 10)); height: calc(var(--px) * 8); fill: currentColor; shape-rendering: crispEdges; }
 
 #app {
   height: 100%;
@@ -56,148 +108,149 @@ button.icon { font-size: 20px; padding: 8px 12px; }
   grid-template-rows: 1fr var(--bar-h);
 }
 
-/* ---------- Welt (Platzhalter) ---------- */
+/* ---------- Welt (PixiJS-Leinwand) ---------- */
 #world {
   position: relative;
-  overflow: auto;
-  background-color: var(--c-ground);
-  background-image:
-    linear-gradient(var(--c-ground-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--c-ground-line) 1px, transparent 1px);
-  background-size: 32px 32px;
+  overflow: hidden;
+  background: var(--b0);
+  cursor: grab;
+}
+#world canvas { image-rendering: pixelated; }
+.world-hud {
+  position: absolute;
+  left: var(--gap);
+  top: var(--gap);
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 24px;
+  gap: calc(var(--px) * 2);
+  background: var(--c-bar);
+  padding: calc(var(--px) * 2);
+  z-index: 2;
 }
-.world-note {
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.7);
-  background: rgba(0, 0, 0, 0.25);
-  padding: 4px 10px;
-  border-radius: 99px;
+.world-hud button { padding: calc(var(--px) * 2) calc(var(--px) * 4); }
+.world-hud span { min-width: 3em; text-align: center; font-variant-numeric: tabular-nums; color: var(--c-muted); }
+.world-tip {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--c-bar);
+  padding: calc(var(--px) * 2) calc(var(--px) * 4);
+  white-space: nowrap;
 }
-.beds {
+.world-tip[hidden] { display: none; }
+.world-tip span { color: var(--c-muted); margin-left: calc(var(--px) * 2); }
+.world-error {
+  position: absolute;
+  inset: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, 20px);
-  gap: 6px;
-  width: min(100%, 640px);
-  padding: 16px;
-  background: #8d8a83;
-  border: 4px solid #5d5a55;
-  justify-content: center;
+  place-items: center;
+  margin: 0;
+  padding: calc(var(--px) * 12);
+  text-align: center;
+  color: var(--c-muted);
 }
-.beds span {
-  width: 20px;
-  height: 28px;
-  background: var(--c-bed);
-  border-radius: 3px;
-  transition: background 0.4s;
-}
-.beds span.occupied { background: var(--c-bed-occupied); }
+.world-error[hidden] { display: none; }
 
 /* ---------- Untere Leiste ---------- */
 #bar {
   background: var(--c-bar);
-  border-top: 1px solid var(--c-line);
+  border-top: var(--px) solid var(--c-frame);
+  box-shadow: inset 0 var(--px) 0 var(--b0);
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 var(--gap);
   gap: var(--gap);
 }
-.stats { display: flex; gap: 28px; }
-.stat { display: flex; flex-direction: column; line-height: 1.15; }
-.stat .label {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--c-muted);
-}
-.stat .value { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.stat-money .value { color: var(--c-accent); font-size: 22px; }
-.actions { display: flex; gap: 8px; align-items: center; }
+.stats { display: flex; align-items: flex-start; gap: calc(var(--px) * 14); }
+.stat { display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
+.stat .label { color: var(--c-muted); text-transform: uppercase; letter-spacing: var(--px); line-height: calc(var(--px) * 12); }
+.stat .value { color: var(--c-text); font-variant-numeric: tabular-nums; line-height: calc(var(--px) * 12); }
+.stat-money .value { color: var(--gold); font-size: var(--fs2); line-height: calc(var(--px) * 22); }
+.actions { display: flex; gap: calc(var(--px) * 4); align-items: center; }
 
 .badge {
   display: inline-block;
-  min-width: 20px;
-  margin-left: 4px;
-  padding: 0 6px;
-  border-radius: 99px;
-  background: var(--c-accent-text);
-  color: var(--c-accent);
-  font-size: 12px;
-  line-height: 20px;
+  min-width: calc(var(--px) * 8);
+  margin-left: calc(var(--px) * 2);
+  padding: calc(var(--px) * 1) calc(var(--px) * 3);
+  background: var(--b0);
+  color: var(--gold);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- Popover über der Leiste ---------- */
 .popover {
   position: fixed;
-  bottom: calc(var(--bar-h) + 8px);
-  right: 72px;
-  width: min(420px, calc(100vw - 24px));
-  max-height: calc(100vh - var(--bar-h) - 24px);
+  bottom: calc(var(--bar-h) + var(--gap));
+  right: calc(var(--px) * 36);
+  width: min(calc(var(--px) * 210), calc(100vw - var(--gap) * 2));
+  max-height: calc(100vh - var(--bar-h) - var(--gap) * 3);
   overflow: auto;
-  background: var(--c-panel);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius);
-  padding: 16px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  background: var(--c-bar);
+  padding: calc(var(--px) * 8);
+  box-shadow: inset 0 var(--px) 0 var(--b2), inset 0 0 0 var(--px) var(--b1);
+  scrollbar-color: var(--b3) var(--b0);
+  scrollbar-width: thin;
 }
 .popover[hidden] { display: none; }
-.popover h2 { margin: 0 0 12px; font-size: 16px; }
-.popover-right { right: var(--gap); width: 260px; display: flex; flex-direction: column; gap: 6px; }
+.popover h2 { margin: 0 0 calc(var(--px) * 6); font-size: var(--fs1); font-weight: normal; color: var(--white); text-transform: uppercase; letter-spacing: var(--px); }
+.popover-right { right: var(--gap); width: calc(var(--px) * 130); display: flex; flex-direction: column; gap: calc(var(--px) * 3); }
+.popover-left { right: auto; left: var(--gap); width: min(calc(var(--px) * 190), calc(100vw - var(--gap) * 2)); }
+.room-info { margin: 0 0 calc(var(--px) * 6); color: var(--c-muted); }
 .popover-right button { text-align: left; }
-.menu-stat { margin-top: 8px; font-size: 13px; color: var(--c-muted); }
+.menu-stat { margin-top: calc(var(--px) * 4); color: var(--c-muted); }
+.menu-stat span { color: var(--gold); font-variant-numeric: tabular-nums; }
 
-.upgrades { display: flex; flex-direction: column; gap: 10px; }
+.upgrades { display: flex; flex-direction: column; gap: calc(var(--px) * 5); }
 .upgrade {
+  --c-frame: var(--b1);
   display: grid;
   grid-template-columns: 1fr auto;
   grid-template-areas: 'head head' 'desc buy' 'effect buy';
-  gap: 2px 12px;
-  padding: 12px;
-  background: var(--c-bar);
-  border-radius: var(--radius);
+  gap: calc(var(--px) * 2) calc(var(--px) * 6);
+  padding: calc(var(--px) * 6);
+  background: var(--c-inset);
 }
 .upgrade header { grid-area: head; display: flex; justify-content: space-between; align-items: baseline; }
-.upgrade h3 { margin: 0; font-size: 15px; }
-.upgrade .level { font-size: 12px; color: var(--c-muted); }
-.upgrade .desc { grid-area: desc; margin: 0; font-size: 13px; color: var(--c-muted); }
-.upgrade .effect { grid-area: effect; margin: 0; font-size: 13px; }
+.upgrade h3 { margin: 0; font-size: var(--fs1); font-weight: normal; color: var(--white); }
+.upgrade .level { color: var(--c-muted); }
+.upgrade .desc { grid-area: desc; margin: 0; color: var(--c-muted); }
+.upgrade .effect { grid-area: effect; margin: 0; }
 .upgrade .buy {
   grid-area: buy;
   align-self: center;
-  background: var(--c-accent);
-  color: var(--c-accent-text);
-  font-weight: 700;
+  background: var(--gold);
+  color: var(--b0);
   font-variant-numeric: tabular-nums;
-  min-width: 96px;
+  min-width: calc(var(--px) * 48);
+  box-shadow: inset 0 var(--px) 0 var(--gold-hi), inset 0 calc(var(--px) * -1) 0 var(--gold-lo);
 }
+.upgrade .buy:hover:not(:disabled) { background: var(--gold-hi); color: var(--b0); }
+.upgrade .buy:disabled { background: var(--b1); color: var(--b3); box-shadow: none; }
 
 /* ---------- Dialoge ---------- */
 dialog {
-  background: var(--c-panel);
-  color: var(--c-text);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius);
-  padding: 20px 24px;
-  width: min(440px, calc(100vw - 24px));
-}
-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
-dialog h2 { margin-top: 0; font-size: 18px; }
-dialog ul { padding-left: 18px; }
-dialog form, .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-textarea {
-  width: 100%;
-  font: 12px ui-monospace, monospace;
   background: var(--c-bar);
   color: var(--c-text);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius);
-  padding: 8px;
-  word-break: break-all;
+  padding: calc(var(--px) * 10) calc(var(--px) * 12);
+  width: min(calc(var(--px) * 220), calc(100vw - var(--gap) * 2));
+  box-shadow: inset 0 var(--px) 0 var(--b2), inset 0 0 0 var(--px) var(--b1);
 }
-.error { color: var(--c-danger); font-size: 13px; }
+dialog::backdrop { background: var(--b0); opacity: 0.7; }
+dialog h2 { margin-top: 0; font-size: var(--fs1); font-weight: normal; color: var(--white); text-transform: uppercase; letter-spacing: var(--px); }
+dialog strong { font-weight: normal; color: var(--gold); font-variant-numeric: tabular-nums; }
+dialog ul { padding-left: calc(var(--px) * 9); }
+dialog form, .dialog-actions { display: flex; justify-content: flex-end; gap: calc(var(--px) * 4); margin-top: calc(var(--px) * 6); }
+textarea {
+  --c-frame: var(--b1);
+  width: 100%;
+  font: inherit;
+  background: var(--c-inset);
+  color: var(--c-text);
+  padding: calc(var(--px) * 4);
+  word-break: break-all;
+  resize: none;
+}
+.error { color: var(--red); }

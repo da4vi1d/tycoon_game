@@ -13,9 +13,11 @@ Browser-Idle-Tycoon im Gefängnis-Setting – persönliches Projekt.
 ```bash
 npm install
 npm run dev      # lokal starten
-npm test         # Simulations-Tests
+npm test         # Tests (Simulation + Pixelwelt)
 npm run build    # Build nach dist/
 ```
+
+Figuren-Musterblatt: `npm run dev` und dann `/figuren.html` aufrufen.
 
 Balancing-Werte: `src/game/balance.ts` · Design-Tokens: oben in `src/style.css`
 
