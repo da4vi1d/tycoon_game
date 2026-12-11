@@ -32,6 +32,8 @@ import { C, toNumber } from './palette';
 
 /** Mehr Figuren zeichnet die Welt nicht (die Zahl in der Leiste stimmt trotzdem) */
 export const MAX_FIGURES = 300;
+/** Die Welt rechnet und zeichnet höchstens so oft pro Sekunde (spart Strom, die Simulation läuft unabhängig davon) */
+export const MAX_FPS = 30;
 
 export interface WorldHooks {
   /** Klick auf einen Raum (oder ins Leere → null) */
@@ -123,6 +125,7 @@ export class World {
     new ResizeObserver(() => this.resize()).observe(host);
     addEventListener('resize', () => this.resize());
     this.bindInput(canvas);
+    this.app.ticker.maxFPS = MAX_FPS;
     this.app.ticker.add((t) => this.tick(t.deltaMS / 1000));
   }
 

@@ -16,6 +16,7 @@ import {
 } from './game/sim';
 import * as saves from './game/save';
 import * as fmt from './ui/format';
+import { bindUiScale } from './ui/scale';
 import { World } from './world/world';
 import type { Room } from './world/layout';
 
@@ -36,11 +37,11 @@ function effectText(id: UpgradeId): string {
   const next: GameState = { ...state, levels: { ...state.levels, [id]: state.levels[id] + 1 } };
   switch (id) {
     case 'zellen':
-      return `Betten: ${capacity(state)} → ${capacity(next)}`;
+      return `Betten: ${capacity(state)} » ${capacity(next)}`;
     case 'aufnahme':
-      return `Aufnahme: ${fmt.number(intakePerSecond(state) * 60)} → ${fmt.number(intakePerSecond(next) * 60)} /Min.`;
+      return `Aufnahme: ${fmt.number(intakePerSecond(state) * 60)} » ${fmt.number(intakePerSecond(next) * 60)} /Min.`;
     case 'vertrag':
-      return `Pauschale: ${incomePerPrisoner(state).toFixed(2)} → ${incomePerPrisoner(next).toFixed(2)} €/s je Häftling`;
+      return `Pauschale: ${incomePerPrisoner(state).toFixed(2)} » ${incomePerPrisoner(next).toFixed(2)} €/s je Häftling`;
   }
 }
 
@@ -297,6 +298,7 @@ menu.addEventListener('click', (e) => {
 
 // ---------- Start ----------
 
+bindUiScale();
 render();
 showWelcome(offline);
 
