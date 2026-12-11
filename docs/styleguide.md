@@ -13,10 +13,11 @@ Status-Legende: ✅ entschieden · ⬜ offen
 | | Regel | Status |
 |---|---|---|
 | Projektion | Isometrisch, Pixel-Linien im Verhältnis **2:1** (2 px seitlich, 1 px hoch) | ✅ |
-| Kachelgröße (Boden) | | ⬜ |
+| Kachelgröße (Boden) | **64×32 px** (Raute). Grund: 4K-Monitor – genug Detail ohne absurden Zoom. Bedeutet ~4× so viele Pixel pro Fläche wie 32×16, also auch ~4× Nacharbeit bei KI-Grafik | ✅ |
 | Wandhöhe | | ⬜ |
 | Figurengröße | | ⬜ |
-| Skalierung im Spiel | Nur ganzzahlig (2×, 3×, 4×), ohne Glättung | ✅ |
+| Skalierung im Spiel | Nur ganzzahlig (2×, 3×, 4×), ohne Glättung – gerechnet in **echten Bildschirmpixeln** (`devicePixelRatio` beachten: bei Windows-Skalierung 150 % ist „1 CSS-Pixel“ = 1,5 Bildschirmpixel und damit unscharf) | ✅ |
+| Zielmonitor | 4K (3840×2160). Richtwert: 64×32 bei 2× = 30 Kacheln Bildbreite, bei 3× = 20 | ✅ |
 
 ## 2. Farbpalette
 
