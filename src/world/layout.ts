@@ -42,10 +42,10 @@ export interface Room {
 export type Axis = 'x' | 'y';
 
 /**
- * Zellenpaare pro Zellengang. Ein Gang = ein Zellenblock mit 16 Zellen (BALANCE.bettenProBlock = 32 Betten);
+ * Zellenpaare pro Zellengang. Ein Gang = ein Zellenblock mit 12 Zellen (BALANCE.bettenProBlock = 24 Betten);
  * am Ende des Gangs liegt der Duschraum des Blocks.
  */
-export const PAIRS_PER_WING = 8;
+export const PAIRS_PER_WING = 6;
 /** Gang-Länge eines fertigen Blocks in Kacheln – dahinter beginnt der Duschraum */
 export const WING_LEN = PAIRS_PER_WING * 3;
 /** Duschraum: so breit (x) und so viele Duschen passen sichtbar hinein */

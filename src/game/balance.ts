@@ -31,10 +31,10 @@ export const BALANCE = {
   pauschaleProHaeftling: 1,
 
   /**
-   * Betten pro Zellenblock (16 Zellen à 2 Betten). Ist der Block voll, muss erst ein neuer
+   * Betten pro Zellenblock (12 Zellen à 2 Betten). Ist der Block voll, muss erst ein neuer
    * Block gebaut werden, bevor es wieder Zellen gibt. Jeder Block hat eigene Duschen.
    */
-  bettenProBlock: 32,
+  bettenProBlock: 24,
 
   /** Wie viele Häftlinge pro Minute ankommen (ohne Upgrade) */
   aufnahmeProMinute: 4,
@@ -90,7 +90,7 @@ export const BALANCE = {
   duschPlaetzeBasis: 2,
 
   /** So viele Häftlinge schafft ein Duschplatz pro Minute */
-  duschgaengeProPlatzProMinute: 1,
+  duschgaengeProPlatzProMinute: 0.6,
 
   /**
    * Wie schnell der Hunger seinem Zielwert folgt (Punkte pro Minute).
@@ -143,7 +143,7 @@ export const BALANCE = {
     },
     block: {
       name: 'Neuer Zellenblock',
-      beschreibung: 'Ein weiterer Block mit Platz für 16 Zellen und eigenen Duschen.',
+      beschreibung: 'Ein weiterer Block mit Platz für 12 Zellen und eigenen Duschen.',
       basisKosten: 2500,
       kostenFaktor: 4,
       /** Blöcke pro Level */

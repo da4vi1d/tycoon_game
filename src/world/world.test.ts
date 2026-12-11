@@ -257,10 +257,10 @@ describe('Layout', () => {
     }
   });
 
-  it('baut Zellengänge: je 8 Zellenpaare (16 Zellen = ein Block) pro Gang', () => {
+  it('baut Zellengänge: je 6 Zellenpaare (12 Zellen = ein Block) pro Gang', () => {
     expect(PAIRS_PER_WING * 2 * BEDS_PER_CELL).toBe(BALANCE.bettenProBlock);
-    expect(buildLayout(16).wings).toBe(1);
-    expect(buildLayout(17).wings).toBe(2);
+    expect(buildLayout(12).wings).toBe(1);
+    expect(buildLayout(13).wings).toBe(2);
     expect(buildLayout(2 * PAIRS_PER_WING * 3 + 1).wings).toBe(4);
     // ein gekaufter Block steht schon da, auch ohne Zellen – mit Gang und Duschen
     const L = buildLayout(4, 1, { blocks: 2 });
