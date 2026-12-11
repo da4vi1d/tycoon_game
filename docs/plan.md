@@ -10,8 +10,8 @@ Basis: [konzept.md](konzept.md). Dieses Dokument hält fest, was wir daraus **wi
 |---|---|
 | 0 – Design-Entscheidungen | läuft (siehe unten) |
 | 1 – Zahlenkern | ✅ fertig, online |
-| Styleguide | **läuft** – gemeinsam erarbeiten ([styleguide.md](styleguide.md)) |
-| 2 – Die Pixelwelt | als Nächstes, sobald Kachelgröße & Palette stehen |
+| Styleguide | ✅ steht ([styleguide.md](styleguide.md)) – 🟡-Punkte sind Arbeitsstand |
+| 2 – Die Pixelwelt | **als Nächstes** – Umsetzung in eigener Session (siehe `CLAUDE.md`) |
 | 3 – Bedürfnisse & Konflikt | danach |
 
 **Reihenfolge geändert:** Pixelwelt vorgezogen (vorher Phase 3), weil ich schnell etwas sehen will. Die Welt visualisiert zuerst den Phase-1-Stand; Bedürfnisse & Riots kommen danach direkt in die sichtbare Welt.
@@ -141,7 +141,6 @@ Ziel: Der Prison-Twist – Profit gegen Sicherheit gegen Bedürfnisse.
 | 1c | **Alarm Plan B:** Wie merke ich einen Riot, wenn Benachrichtigungen blockiert sind – und wie sieht der Alarm im Spiel aus? | vor Phase 3 |
 | 2 | **Riots:** Was passiert, wenn ein Riot ausbricht, während ich weg bin? Fair, aber spürbar. (Zerstören oder blockieren?) | vor Phase 3 |
 | 3 | **Das eine eigene Feature:** Was macht es zu *meinem* Spiel statt zu einer Kopie? | vor Phase 3 |
-| 5 | **Styleguide:** siehe [styleguide.md](styleguide.md) – gilt für Code-Männchen *und* KI-Gebäude | vor Phase 2 (Kachel, Figur, Palette), Rest vor Phase 4 |
 | 6 | **Name** des Spiels (eigener Name, nicht an das Vorbild angelehnt) | irgendwann |
 
 ## Balancing-Notizen

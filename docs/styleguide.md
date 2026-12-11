@@ -4,7 +4,7 @@ Gilt für **alle** Grafik im Spiel – die per Code generierten Männchen genaus
 
 Wer Grafik erstellt oder Code für die Welt schreibt, hält sich an dieses Dokument. Bei Widerspruch zwischen Styleguide und Asset gewinnt der Styleguide – das Asset wird angepasst.
 
-Status-Legende: ✅ entschieden · 🟡 Vorschlag, noch zu bestätigen · ⬜ offen
+Status-Legende: ✅ entschieden · 🟡 Vorschlag – gilt als Arbeitsstand, bis der Projektinhaber ihn ändert · ⬜ offen
 
 ---
 
@@ -76,8 +76,8 @@ Status-Legende: ✅ entschieden · 🟡 Vorschlag, noch zu bestätigen · ⬜ of
 
 | | Regel | Status |
 |---|---|---|
-| Schrift | Pixel-Schrift. Pflicht: deutsche Umlaute, ß und € vorhanden · **Ziffern gleich breit** (sonst springt die Kasse beim Hochzählen hin und her) · freie Lizenz, selbst gehostet (keine externen Font-Server). Kandidaten (alle Google Fonts, OFL): Jersey 10 (mit `tabular-nums`), VT323, Press Start 2P | ⬜ |
-| UI-Look | **Pixelig**, passend zur Welt: Pixel-Schrift, Rahmen in Pixel-Optik, nur Farben aus der Palette (dunkle Betontöne als Flächen). Geld-Akzent z. B. `#f9c22b` statt Orange, damit das Häftlings-Orange exklusiv bleibt | ✅ |
+| Schrift | **Jersey 10** (SIL Open Font License), selbst gehostet: `assets/fonts/Jersey10-Regular.ttf` + Lizenz `assets/fonts/Jersey10-OFL.txt`. Zahlen immer mit `font-variant-numeric: tabular-nums` (gleich breite Ziffern, sonst springt die Kasse). Keine externen Font-Server | ✅ |
+| UI-Look | **Pixelig**, passend zur Welt: Pixel-Schrift, Rahmen in Pixel-Optik, nur Farben aus der Palette (dunkle Betontöne als Flächen). Geld-Akzent **Gold `#f9c22b`** statt Orange, damit das Häftlings-Orange exklusiv bleibt | ✅ |
 
 ---
 
