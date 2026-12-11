@@ -54,6 +54,36 @@ export interface Art {
 const sx = (x: number, y: number) => (x - y) * 2;
 const sy = (x: number, y: number, z: number) => x + y - z;
 
+/**
+ * Muss Quader a VOR b gezeichnet werden? Ja, wenn a auf mindestens einer Achse ganz auf der
+ * hinteren Seite liegt (kleineres x, kleineres y oder darunter) und b auf keiner Achse ganz hinter a.
+ * Liegen beide je auf einer Achse hinter dem anderen, überdecken sie sich auf dem Bildschirm nicht –
+ * dann ist die Reihenfolge egal.
+ */
+function behind(a: Box, b: Box): boolean {
+  const aFirst = a.x1 <= b.x0 || a.y1 <= b.y0 || a.z1 <= b.z0;
+  const bFirst = b.x1 <= a.x0 || b.y1 <= a.y0 || b.z1 <= a.z0;
+  return aFirst && !bFirst;
+}
+
+/**
+ * Zeichenreihenfolge: hinten/unten zuerst. Früher nur nach der Mitte der Grundfläche sortiert –
+ * das ging schief, sobald ein Möbel gespiegelt wurde (Hochbett der Südzellen: die Matratze
+ * landete über der Decke). Jetzt: echte Abhängigkeiten zuerst, bei Gleichstand wie bisher nach der Mitte.
+ */
+export function sortBoxes(boxes: Box[]): Box[] {
+  const key = (b: Box) => b.x0 + b.x1 + b.y0 + b.y1;
+  const rest = [...boxes].sort((a, b) => key(a) - key(b) || a.z0 - b.z0);
+  const out: Box[] = [];
+  while (rest.length) {
+    // erster Quader (in der alten Reihenfolge), vor dem kein anderer verbleibender gezeichnet werden muss
+    let i = rest.findIndex((b) => !rest.some((o) => o !== b && behind(o, b)));
+    if (i < 0) i = 0; // Zyklus (kommt bei unseren Möbeln nicht vor) → alte Reihenfolge
+    out.push(rest.splice(i, 1)[0]);
+  }
+  return out;
+}
+
 /** Zeichnet beliebig viele Quader zu einem Sprite (Tiefenreihenfolge: hinten zuerst). Mit Outline. */
 export function renderBoxes(boxes: Box[]): Art {
   let minX = Infinity;
@@ -78,10 +108,7 @@ export function renderBoxes(boxes: Box[]): Art {
   const g = new PixelGrid(maxX - minX + 2 * margin, maxY - minY + 2 * margin);
   const P = (x: number, y: number, z: number): [number, number] => [ox + sx(x, y), oy + sy(x, y, z)];
 
-  const order = [...boxes].sort(
-    (a, b) => a.x0 + a.x1 + a.y0 + a.y1 - (b.x0 + b.x1 + b.y0 + b.y1) || a.z0 - b.z0,
-  );
-  for (const b of order) {
+  for (const b of sortBoxes(boxes)) {
     // rechte Seite (Fläche bei x1), linke Seite (Fläche bei y1), Oberseite
     g.poly([P(b.x1, b.y0, b.z1), P(b.x1, b.y1, b.z1), P(b.x1, b.y1, b.z0), P(b.x1, b.y0, b.z0)], b.mat.right);
     g.poly([P(b.x0, b.y1, b.z1), P(b.x1, b.y1, b.z1), P(b.x1, b.y1, b.z0), P(b.x0, b.y1, b.z0)], b.mat.left);
