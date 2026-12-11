@@ -27,7 +27,7 @@ import {
   type Appearance,
 } from './figures';
 import { DIRS, TILE_W, UNITS, gridToWorld, worldToGrid } from './iso';
-import { buildLayout, cellsForBeds, type Layout, type Room } from './layout';
+import { buildLayout, cellsForBeds, propDepth, wallDepth, type Layout, type Room } from './layout';
 import { C, toNumber } from './palette';
 
 /** Mehr Figuren zeichnet die Welt nicht (die Zahl in der Leiste stimmt trotzdem) */
@@ -224,9 +224,9 @@ export class World {
     const T = 4;
     for (const e of L.wallEdges) {
       if (e.axis === 'y') {
-        place(this.artOffsets.wallX, 'wallX', e.gx * UNITS + T / 2, e.gy * UNITS - T / 2, e.gx * UNITS + 8 + e.gy * UNITS);
+        place(this.artOffsets.wallX, 'wallX', e.gx * UNITS + T / 2, e.gy * UNITS - T / 2, wallDepth(e));
       } else {
-        place(this.artOffsets.wallY, 'wallY', e.gx * UNITS - T / 2, e.gy * UNITS + T / 2, e.gx * UNITS + e.gy * UNITS + 8);
+        place(this.artOffsets.wallY, 'wallY', e.gx * UNITS - T / 2, e.gy * UNITS + T / 2, wallDepth(e));
       }
     }
     for (const p of L.posts) {
@@ -236,7 +236,7 @@ export class World {
     for (const p of L.props) {
       const k = this.propKey(p.kind, p.rect);
       const art = this.artOffsets[k];
-      place(art, k, p.rect.x0 * UNITS, p.rect.y0 * UNITS, ((p.rect.x0 + p.rect.x1) / 2 + (p.rect.y0 + p.rect.y1) / 2) * UNITS);
+      place(art, k, p.rect.x0 * UNITS, p.rect.y0 * UNITS, propDepth(p.rect));
     }
 
     this.crowd.setLayout(L);
@@ -343,7 +343,7 @@ export class World {
     for (const b of c.beds) {
       const r = b.rect;
       if (p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1) {
-        return Math.max(base, ((r.x0 + r.x1) / 2 + (r.y0 + r.y1) / 2) * UNITS + 1);
+        return Math.max(base, propDepth(r) + 1);
       }
     }
     return base + 0.5;

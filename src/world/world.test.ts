@@ -14,7 +14,7 @@ import {
   type Appearance,
   type Role,
 } from './figures';
-import { BEDS_PER_CELL, GATE_X, PAIRS_PER_WING, SPAWN, buildLayout, cellsForBeds, edgeKey, type Layout } from './layout';
+import { BEDS_PER_CELL, GATE_X, PAIRS_PER_WING, SPAWN, buildLayout, cellsForBeds, edgeKey, propDepth, wallDepth, type Layout } from './layout';
 import { C, PALETTE, ROLE_COLORS, paletteIndex } from './palette';
 import { PixelGrid } from './pixels';
 
@@ -379,6 +379,21 @@ describe('Crowd (Gewusel)', () => {
       for (const pt of [c.beds[0], c.beds[1], c.hub, c.free]) {
         expect(pt.x - c.rect.x0, `Zelle ${c.index} links`).toBeGreaterThanOrEqual(0.7);
         expect(c.rect.x1 - pt.x, `Zelle ${c.index} rechts`).toBeGreaterThanOrEqual(0.7);
+      }
+    }
+  });
+
+  it('Möbel werden hinter den vorderen Wänden (Ost/Süd) gezeichnet, nie darüber', () => {
+    const L = buildLayout(24);
+    for (const p of L.props) {
+      const r = p.rect;
+      for (const e of L.wallEdges) {
+        // Wand direkt an der Ostseite (Linie x = x1, läuft entlang y) bzw. Südseite (Linie y = y1, läuft entlang x)
+        const ost = e.axis === 'x' && e.gx === r.x1 && e.gy + 1 > r.y0 && e.gy < r.y1;
+        const sued = e.axis === 'y' && e.gy === r.y1 && e.gx + 1 > r.x0 && e.gx < r.x1;
+        if (ost || sued) {
+          expect(wallDepth(e), `${p.kind} in ${p.room} an Wand ${e.axis}:${e.gx},${e.gy}`).toBeGreaterThan(propDepth(r));
+        }
       }
     }
   });

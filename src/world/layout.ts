@@ -13,6 +13,7 @@
  *                        ╞═══ weiterer Zellengang (ab 13. Zellenpaar) …
  */
 import type { UpgradeId } from '../game/balance';
+import { UNITS } from './iso';
 
 export interface Rect {
   x0: number;
@@ -109,6 +110,17 @@ export interface Layout {
 }
 
 const key = (gx: number, gy: number) => `${gx},${gy}`;
+/**
+ * Tiefe (zIndex) in Einheiten. Größer = näher am Betrachter = wird später gezeichnet.
+ * Wandstück: Mitte der Kante. Möbel: Mitte der Grundfläche, minus eine kleine Verschiebung –
+ * ein Möbelstück, das an einer vorderen Wand (Ost/Süd) steht, hat sonst genau denselben Wert wie das
+ * Wandstück und würde bei Gleichstand über die Wand gemalt (so ragten die Betten durch die Wand).
+ */
+export const PROP_DEPTH_BIAS = 4;
+export const wallDepth = (e: { gx: number; gy: number; axis: Axis }): number =>
+  e.axis === 'y' ? (e.gx + 0.5 + e.gy) * UNITS : (e.gx + e.gy + 0.5) * UNITS;
+export const propDepth = (r: Rect): number => ((r.x0 + r.x1) / 2 + (r.y0 + r.y1) / 2) * UNITS - PROP_DEPTH_BIAS;
+
 export const edgeKey = (gx: number, gy: number, axis: Axis) => `${axis}:${gx},${gy}`;
 
 /** Wie viele Zellen die Welt für so viele Betten zeichnet */
