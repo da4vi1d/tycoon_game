@@ -2,6 +2,18 @@
 
 Basis: [konzept.md](konzept.md). Dieses Dokument hält fest, was wir daraus **wirklich** bauen – und was nicht.
 
+**Spielen:** https://da4vi1d.github.io/tycoon_game/
+
+## Stand
+
+| Phase | Status |
+|---|---|
+| 0 – Design-Entscheidungen | läuft (siehe unten) |
+| 1 – Zahlenkern | ✅ fertig, online |
+| 2 – Bedürfnisse & Konflikt | als Nächstes – nach der Testphase |
+
+**Aktuell: Testphase.** Ein paar Tage auf der Arbeit spielen und Stichpunkte notieren – zu Balancing (wann zu leicht/zu zäh?), zu den 30-Sekunden-Blicken (finde ich, was ich suche?) und zu den offenen Layout-Fragen. Mit den Notizen starten wir Phase 2.
+
 ---
 
 ## Rahmen
@@ -11,7 +23,8 @@ Basis: [konzept.md](konzept.md). Dieses Dokument hält fest, was wir daraus **wi
 | **Zweck** | Persönliches Projekt – ein Spiel, das ich selbst gerne spiele |
 | **Wo gespielt** | Browser auf dem Arbeits-PC, Tab läuft nebenher, kurze Blicke zwischendurch |
 | **Rollen** | Code: Claude · Design, Pixel Art, Balancing: ich (mit Unterstützung) |
-| **Look** | Soll nach Spiel aussehen: Pixelwelt mit kleinen Männchen, die rumwuseln |
+| **Look** | Soll nach Spiel aussehen: Pixelwelt mit kleinen Männchen, die rumwuseln. Eine unauffällige „Büro-Tarnung“ ist ausdrücklich **nicht** gewollt. |
+| **Hosting** | GitHub Pages, Repo dafür öffentlich (enthält nichts Geheimes) |
 
 ## Gestrichen (bewusst)
 
@@ -42,15 +55,20 @@ Basis: [konzept.md](konzept.md). Dieses Dokument hält fest, was wir daraus **wi
 ### Phase 0 – Design-Entscheidungen *(ich)*
 Siehe „Offene Design-Entscheidungen“ unten. Nicht alle müssen vor Phase 1 fertig sein – jeweils markiert, bis wann.
 
-### Phase 1 – Der Zahlenkern (MVP)
+### Phase 1 – Der Zahlenkern (MVP) ✅
 Ziel: Auf dem Arbeits-PC aufrufbar, Geld steigt, Upgrades kaufen fühlt sich gut an.
-- Ein Zellenblock, Häftlinge kommen rein → staatliche Tagespauschale
-- Upgrades mit exponentiellen Kosten (`Basis × 1,15^Level`)
-- Anzeige Geld + Einnahmen/Minute
-- Speichern/Laden (localStorage), Export/Import-Knopf
-- Offline-Fortschritt mit Rückkehr-Meldung („Während du weg warst: +X €“)
-- Deployment auf GitHub Pages
-- UI nur HTML/CSS, noch keine Pixelwelt
+- Ein Zellenblock, Häftlinge kommen rein → staatliche Pauschale pro belegtem Bett
+- Drei Upgrades mit exponentiellen Kosten (`Basis × Faktor^Level`):
+  - **Zelle bauen** – mehr Betten
+  - **Aufnahmeschalter** – schnellere Neuzugänge
+  - **Staatsvertrag** – höhere Pauschale pro Häftling
+- Erster Engpass: Betten vs. Aufnahmetempo
+- Untere Leiste: Kasse, Einnahmen/Min., Häftlinge, Aufnahme/Min. · „Bauen“-Knopf · Burger-Menü
+- Speichern/Laden (localStorage, Autosave), Export/Import im Burger-Menü
+- Offline-Fortschritt (max. 12 Std.) mit Rückkehr-Meldung – auch beim Zurückwechseln in den Tab
+- Deployment auf GitHub Pages (Push auf `main`)
+- Welt nur als Platzhalter (ein Kästchen = ein Bett)
+- Alle Spielwerte in `src/game/balance.ts`, Design-Tokens oben in `src/style.css`
 
 ### Phase 2 – Bedürfnisse & Konflikt
 Ziel: Der Prison-Twist – Profit gegen Sicherheit gegen Bedürfnisse.
@@ -89,13 +107,24 @@ Ziel: Es sieht aus wie ein Spiel.
 
 ---
 
+## Getroffene Design-Entscheidungen
+
+- **Layout:** Welt in der Mitte, eine **Leiste unten** mit Infos und Menü – wie bei Citybuildern/Life-Sims. Aufbau-Referenz: Prison Empire Tycoon (Mobile), angepasst aufs Querformat. Nur das Prinzip wird übernommen, nicht der Look.
+- **Burger-Menü** für Seltenes (Export, Import, Neues Spiel). Häufige Aktionen wie „Bauen“ direkt in der Leiste.
+
 ## Offene Design-Entscheidungen
 
 | # | Frage | Bis wann |
 |---|---|---|
-| 1 | **30-Sekunden-Session:** Ich wechsle kurz in den Tab – was sehe ich zuerst, was klicke ich? | vor Phase 1 (UI-Layout) |
+| 1 | **30-Sekunden-Session:** Ich wechsle kurz in den Tab – was sehe ich zuerst, was klicke ich? *(Grundlayout steht, Feinschliff nach der Testphase)* | nach Testphase |
+| 1b | **Leiste oder Burger?** Personal, Räume, Statistik … – was kommt direkt in die Leiste, was ins Menü? (Wie oft klicke ich es pro Session?) | vor Phase 2 |
+| 1c | **Alarme:** Wie bemerke ich einen Riot, wenn alle Infos unten am Rand sitzen und ich nur kurz rüberschaue? | vor Phase 2 |
 | 2 | **Riots:** Was passiert, wenn ein Riot ausbricht, während ich weg bin? Fair, aber spürbar. (Zerstören oder blockieren?) | vor Phase 2 |
 | 3 | **Das eine eigene Feature:** Was macht es zu *meinem* Spiel statt zu einer Kopie? | vor Phase 2 |
-| 4 | **Perspektive:** Top-down oder isometrisch? | vor Phase 3 |
+| 4 | **Perspektive:** Top-down oder isometrisch? *(Tendenz isometrisch – aber: iso-Pixel-Art ist deutlich aufwendiger zu zeichnen)* | vor Phase 4 |
 | 5 | **Look:** Pixelraster (16×16?), Farbpalette, eigene Grafik oder Asset-Pack als Start | vor Phase 4 |
 | 6 | **Name** des Spiels (eigener Name, nicht an das Vorbild angelehnt) | irgendwann |
+
+## Balancing-Notizen
+
+- **Kosten wachsen exponentiell, Einkommen nur linear.** Im Test brachten 2 Std. Abwesenheit ~470.000 €, während Upgrades ~300 € kosteten (mit künstlichen Testwerten, aber das Grundproblem bleibt). In der Testphase beobachten, ab wann es kippt.

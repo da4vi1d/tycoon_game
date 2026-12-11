@@ -2,6 +2,8 @@
 
 Browser-Idle-Tycoon im Gefängnis-Setting – persönliches Projekt.
 
+**Spielen:** https://da4vi1d.github.io/tycoon_game/
+
 - [Konzept](docs/konzept.md)
 - [Projektplan](docs/plan.md)
 
