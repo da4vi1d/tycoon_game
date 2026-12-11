@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLOOR_VARIANTS, floorTile, post, prop, propBoxes, wallAlongX, wallAlongY, WALL_H, WALL_T, type FloorKind } from './blocks';
+import { FLOOR_VARIANTS, MAT, floorTile, post, prop, propBoxes, wallAlongX, wallAlongY, WALL_H, WALL_T, type FloorKind } from './blocks';
 import { Camera, defaultZoom } from './camera';
 import { Crowd, MAX_WALK_IN, WALK_SPEED } from './crowd';
 import { DIRS, gridToWorld, worldToGrid } from './iso';
@@ -14,7 +14,7 @@ import {
   type Appearance,
   type Role,
 } from './figures';
-import { BEDS_PER_CELL, GATE_X, PAIRS_PER_WING, SPAWN, buildLayout, cellsForBeds, edgeKey, propDepth, wallDepth, type Layout } from './layout';
+import { BEDS_PER_CELL, BUNK_LIFT, GATE_X, PAIRS_PER_WING, SPAWN, buildLayout, cellsForBeds, edgeKey, propDepth, wallDepth, type Layout } from './layout';
 import { C, PALETTE, ROLE_COLORS, paletteIndex } from './palette';
 import { PixelGrid } from './pixels';
 
@@ -322,7 +322,7 @@ describe('Layout', () => {
       );
       // Türen: die offenen Kanten blockieren zwar keine Wand, ein Möbelstück davor wäre aber im Weg
       for (const p of L.props) {
-        for (const b of propBoxes(p.kind, p.rect)) {
+        for (const b of propBoxes(p.kind, p.rect, p.flip)) {
           const r = { x0: p.rect.x0 * 16 + b.x0, x1: p.rect.x0 * 16 + b.x1, y0: p.rect.y0 * 16 + b.y0, y1: p.rect.y0 * 16 + b.y1 };
           for (const w of walls) {
             const overlap = r.x0 < w.x1 && r.x1 > w.x0 && r.y0 < w.y1 && r.y1 > w.y0;
@@ -343,7 +343,7 @@ describe('Layout', () => {
       for (const d of doors) {
         const o = p.rect.x0 < d.x1 && p.rect.x1 > d.x0 && p.rect.y0 < d.y1 && p.rect.y1 > d.y0;
         // Zellentür-Streifen reicht bis in die Zelle: dort darf nur die freie Kachel liegen (kein Möbel)
-        expect(o && p.kind !== 'bett' && p.kind !== 'klo' ? `${p.kind}@${p.room}` : 'ok').toBe('ok');
+        expect(o && p.kind !== 'hochbett' && p.kind !== 'klo' ? `${p.kind}@${p.room}` : 'ok').toBe('ok');
       }
     }
   });
@@ -373,12 +373,12 @@ describe('Crowd (Gewusel)', () => {
     return false;
   }
 
-  it('Betten-Standpunkte und Mittelgang halten Abstand zu den Zellenwänden', () => {
+  it('Schlafplätze, Mittelgang und Tür halten Abstand zu den Zellenwänden', () => {
     const L = buildLayout(24);
     for (const c of L.cells) {
       for (const pt of [c.beds[0], c.beds[1], c.hub, c.free]) {
-        expect(pt.x - c.rect.x0, `Zelle ${c.index} links`).toBeGreaterThanOrEqual(0.7);
-        expect(c.rect.x1 - pt.x, `Zelle ${c.index} rechts`).toBeGreaterThanOrEqual(0.7);
+        expect(pt.x - c.rect.x0, `Zelle ${c.index} links`).toBeGreaterThanOrEqual(0.5);
+        expect(c.rect.x1 - pt.x, `Zelle ${c.index} rechts`).toBeGreaterThanOrEqual(0.5);
       }
     }
   });
@@ -395,6 +395,52 @@ describe('Crowd (Gewusel)', () => {
           expect(wallDepth(e), `${p.kind} in ${p.room} an Wand ${e.axis}:${e.gx},${e.gy}`).toBeGreaterThan(propDepth(r));
         }
       }
+    }
+  });
+
+  it('Hochbett: unten steht man am Boden, oben genau auf der oberen Matratze', () => {
+    const L = buildLayout(4);
+    for (const c of L.cells) {
+      expect(c.beds[0].z).toBe(0);
+      expect(c.beds[1].z).toBe(BUNK_LIFT);
+      expect(c.beds[0].rect).toEqual(c.beds[1].rect); // beide Schlafplätze gehören zu einem Möbel
+      const boxes = propBoxes('hochbett', c.beds[0].rect, c.side === 's');
+      const matratzen = boxes.filter((b) => b.mat === MAT.matratze).map((b) => b.z1);
+      expect(Math.max(...matratzen)).toBe(BUNK_LIFT);
+    }
+  });
+
+  it('Hochbett: oben/unten wechseln gleitet über die Leiter (Höhe nur zwischen 0 und BUNK_LIFT, kein Sprung)', () => {
+    const L = buildLayout(2);
+    const c = new Crowd(L);
+    c.sync(2, true);
+    const [unten, oben] = c.persons;
+    expect(unten.z).toBe(0);
+    expect(oben.z).toBe(BUNK_LIFT);
+    // der obere läuft nach unten und wieder hoch: z ändert sich in kleinen Schritten
+    oben.path = [{ x: L.cells[0].hub.x, y: L.cells[0].hub.y, z: 0 }];
+    oben.dest = { kind: 'zelle', node: 2 };
+    oben.wait = 0;
+    let last = oben.z;
+    let sawMiddle = false;
+    for (let i = 0; i < 100 && oben.path.length > 0; i++) {
+      c.update(0.05);
+      expect(oben.z).toBeGreaterThanOrEqual(0);
+      expect(oben.z).toBeLessThanOrEqual(BUNK_LIFT);
+      expect(Math.abs(oben.z - last)).toBeLessThan(BUNK_LIFT / 2);
+      if (oben.z > 1 && oben.z < BUNK_LIFT - 1) sawMiddle = true;
+      last = oben.z;
+    }
+    expect(oben.z).toBe(0);
+    expect(sawMiddle).toBe(true);
+  });
+
+  it('jede Möbelsorte (samt Spiegelung und Größe) kommt schon bei einem Zellenpaar vor – die Welt baut ihre Grafiken daraus', () => {
+    const sorte = (p: { kind: string; flip?: boolean; rect: { x0: number; x1: number; y0: number; y1: number } }) =>
+      `${p.kind}:${p.flip ? 'f' : ''}:${p.rect.x1 - p.rect.x0}x${p.rect.y1 - p.rect.y0}`;
+    const klein = new Set(buildLayout(2).props.map(sorte));
+    for (const n of [1, 2, 7, 30, 202]) {
+      for (const p of buildLayout(n).props) expect(klein.has(sorte(p)), `${sorte(p)} bei ${n} Zellen`).toBe(true);
     }
   });
 

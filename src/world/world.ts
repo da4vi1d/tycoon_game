@@ -145,11 +145,11 @@ export class World {
     items.wallX = this.artOffsets.wallX.grid;
     items.wallY = this.artOffsets.wallY.grid;
     items.post = this.artOffsets.post.grid;
-    // Möbel: alle Sorten stehen schon im kleinsten Layout
-    for (const p of this.layout.props) {
-      const k = this.propKey(p.kind, p.rect);
+    // Möbel: alle Sorten stehen schon im Layout mit einem Zellenpaar (Nord- und Südzelle sind gespiegelt)
+    for (const p of buildLayout(2).props) {
+      const k = this.propKey(p.kind, p.rect, p.flip);
       if (!items[k]) {
-        const art = prop(p.kind, p.rect);
+        const art = prop(p.kind, p.rect, p.flip);
         this.artOffsets[k] = art;
         items[k] = art.grid;
       }
@@ -160,8 +160,8 @@ export class World {
 
   private artOffsets: Record<string, Art> = {};
 
-  private propKey(kind: string, r: { x0: number; y0: number; x1: number; y1: number }): string {
-    return `prop:${kind}:${Math.round((r.x1 - r.x0) * UNITS)}x${Math.round((r.y1 - r.y0) * UNITS)}`;
+  private propKey(kind: string, r: { x0: number; y0: number; x1: number; y1: number }, flip = false): string {
+    return `prop:${kind}${flip ? ':flip' : ''}:${Math.round((r.x1 - r.x0) * UNITS)}x${Math.round((r.y1 - r.y0) * UNITS)}`;
   }
 
   /** Alle Frames einer Erscheinung (Zeilen = Richtungen, Spalten = Stehen 0–1, Laufen 0–3) */
@@ -234,7 +234,7 @@ export class World {
     }
     // Möbel
     for (const p of L.props) {
-      const k = this.propKey(p.kind, p.rect);
+      const k = this.propKey(p.kind, p.rect, p.flip);
       const art = this.artOffsets[k];
       place(art, k, p.rect.x0 * UNITS, p.rect.y0 * UNITS, propDepth(p.rect));
     }
@@ -310,7 +310,7 @@ export class World {
       v.root.visible = true;
       const w = gridToWorld(p.x, p.y);
       const px = Math.round(w.x);
-      const py = Math.round(w.y);
+      const py = Math.round(w.y) - Math.round(p.z); // oben im Hochbett: z Pixel über dem Boden
       v.body.position.set(px - FIG_ANCHOR.x, py - FIG_ANCHOR.y);
       v.shadow.position.set(px - SHADOW.w / 2, py - SHADOW.h / 2 - 1);
       const rows = v.frames;
@@ -342,8 +342,8 @@ export class World {
     const c = this.layout.cells[Math.min(p.cell, this.layout.cells.length - 1)];
     for (const b of c.beds) {
       const r = b.rect;
-      if (p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1) {
-        return Math.max(base, propDepth(r) + 1);
+      if (p.z > 0.5 || (p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1)) {
+        return Math.max(base, propDepth(r) + 1); // oben im Hochbett: über dem Möbel
       }
     }
     return base + 0.5;

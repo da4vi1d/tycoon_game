@@ -43,13 +43,14 @@ export const PAIRS_PER_WING = 6;
 /** Abstand zwischen zwei Zellengängen in Kacheln (Zellen 3 + Gang 2 + Zellen 3) */
 export const WING_PITCH = 8;
 /**
- * Zelle: 3 × 3 Kacheln (Styleguide-Mindestgröße ist 2×3). Betten an den Seitenwänden, Mittelgang
- * dazwischen, Tür in der Mitte der Vorderseite, Klo rechts neben der Tür.
+ * Zelle: 3 × 3 Kacheln (Styleguide-Mindestgröße ist 2×3). Ein Hochbett (1×2) an der Westwand, die Tür
+ * in der Mitte der Vorderseite, das Klo rechts neben der Tür. Die Ostseite hinten bleibt frei –
+ * dort ist Platz für spätere, sichtbare Zellen-Upgrades.
  */
 export const CELL_W = 3;
 export const CELL_D = 3;
 /**
- * Betten pro gezeichneter Zelle. Folgt aus dem Raumdesign (zwei 1×2-Betten pro Zelle),
+ * Betten pro gezeichneter Zelle. Folgt aus dem Raumdesign (ein Hochbett = zwei Schlafplätze, unten und oben),
  * ist also kein Balancing-Wert. Die Welt zeichnet Betten ÷ 2 Zellen.
  */
 export const BEDS_PER_CELL = 2;
@@ -58,11 +59,16 @@ export const BEDS_PER_CELL = 2;
 export const GATE_X = -8;
 export const SPAWN = { x: -15.5, y: 1 };
 
+/** Höhe der oberen Matratze in Bildschirmpixeln: so weit steht eine Figur oben über dem Boden */
+export const BUNK_LIFT = 22;
+
 export interface BedSpot {
-  /** Stehpunkt auf dem Bett */
+  /** Stehpunkt: unten neben dem Hochbett auf dem Boden, oben auf der oberen Matratze */
   x: number;
   y: number;
-  /** Fläche des Betts in Kacheln (für die Tiefensortierung) */
+  /** Höhe über dem Boden in Bildschirmpixeln (0 = unten, BUNK_LIFT = oben) */
+  z: number;
+  /** Fläche des Hochbetts in Kacheln (für die Tiefensortierung) */
   rect: Rect;
 }
 
@@ -79,19 +85,21 @@ export interface CellGeom {
   laneY: number;
   /** Mittelpunkt der freien Kachel hinter der Tür */
   free: { x: number; y: number };
-  /** Mittelgang zwischen den Betten (Knotenpunkt für Wege) */
+  /** Mittelgang neben dem Hochbett (Knotenpunkt für Wege, hier steht der untere Schläfer; Leiter ist daneben) */
   hub: { x: number; y: number };
   beds: [BedSpot, BedSpot];
   toilet: Rect;
 }
 
-export type PropKind = 'bett' | 'klo' | 'tisch' | 'schrank' | 'tresen';
+export type PropKind = 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen';
 
 export interface Prop {
   kind: PropKind;
   /** Fläche in Kacheln (auch Bruchteile) */
   rect: Rect;
   room: string;
+  /** Hochbett: Kopfende am hinteren y-Ende statt am vorderen (Südzellen) */
+  flip?: boolean;
 }
 
 export interface Layout {
@@ -197,15 +205,15 @@ export function buildLayout(cellCount: number): Layout {
     // Tür zum Gang: mittlere Kachel der Vorderseite
     openings.add(edgeKey(col + 1, north ? wy : wy + 2, 'y'));
 
-    // Betten (1×2) liegen an der Rückwand ganz links und ganz rechts, dazwischen der Mittelgang.
-    // Davor die Türreihe: links frei, Mitte = Tür, rechts das Klo.
+    // Hochbett (1×2) an der Westwand, Kopfende an der Rückwand. Davor die Türreihe:
+    // Mitte = Tür, rechts das Klo. Rechts vom Hochbett bleibt Platz für spätere Upgrades.
     const bedY0 = north ? wy - CELL_D : wy + 2 + 1;
-    const bedRect = (c: number): Rect => ({ x0: c, y0: bedY0, x1: c + 1, y1: bedY0 + 2 });
+    const bunk: Rect = { x0: col, y0: bedY0, x1: col + 1, y1: bedY0 + 2 };
+    // Leiter am Fußende (zur Tür hin): dort steigt man hoch und runter
     const standY = north ? bedY0 + 1.5 : bedY0 + 0.5;
-    // Man steht auf der Innenhälfte des Betts, damit die Schultern nicht in der Wand verschwinden
     const beds: [BedSpot, BedSpot] = [
-      { x: col + 0.75, y: standY, rect: bedRect(col) },
-      { x: col + 2.25, y: standY, rect: bedRect(col + 2) },
+      { x: col + 1.5, y: standY, z: 0, rect: bunk },
+      { x: col + 0.5, y: standY, z: BUNK_LIFT, rect: bunk },
     ];
     const freeRow = north ? wy - 1 : wy + 2;
     const toilet: Rect = { x0: col + 2, y0: freeRow, x1: col + 3, y1: freeRow + 1 };
@@ -222,8 +230,7 @@ export function buildLayout(cellCount: number): Layout {
       beds,
       toilet,
     });
-    props.push({ kind: 'bett', rect: beds[0].rect, room: id });
-    props.push({ kind: 'bett', rect: beds[1].rect, room: id });
+    props.push({ kind: 'hochbett', rect: bunk, room: id, flip: !north });
     props.push({ kind: 'klo', rect: toilet, room: id });
   }
 

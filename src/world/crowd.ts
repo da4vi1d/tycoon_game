@@ -15,12 +15,14 @@ import { mulberry32 } from './rng';
 export interface Pt {
   x: number;
   y: number;
+  /** Höhe über dem Boden in Bildschirmpixeln (Hochbett oben). Ohne Angabe bleibt sie, wie sie ist. */
+  z?: number;
 }
 
 /** Wo eine ruhende Person ist */
 type Loc =
   | { kind: 'draussen' }
-  /** node: 1 = freie Kachel, 2 = Bett A, 3 = Bett B */
+  /** node: 1 = freie Kachel, 2 = unten am Hochbett (Boden), 3 = oben im Hochbett */
   | { kind: 'zelle'; node: 1 | 2 | 3 }
   /** irgendwo auf der Gang-Linie vor der Zelle */
   | { kind: 'gang'; x: number };
@@ -31,6 +33,8 @@ export interface Person {
   slot: number;
   x: number;
   y: number;
+  /** Höhe über dem Boden in Bildschirmpixeln: 0 am Boden, BUNK_LIFT oben im Hochbett */
+  z: number;
   dir: Dir;
   moving: boolean;
   /** Sekunden, die diese Person schon animiert wird (für die Frames) */
@@ -69,9 +73,10 @@ export class Crowd {
   }
 
   private nodePos(c: CellGeom, node: 0 | 1 | 2 | 3): Pt {
-    if (node === 0) return { x: c.doorX, y: c.laneY };
-    if (node === 1) return c.free;
-    return c.beds[node - 2];
+    if (node === 0) return { x: c.doorX, y: c.laneY, z: 0 };
+    if (node === 1) return { x: c.free.x, y: c.free.y, z: 0 };
+    const b = c.beds[node - 2];
+    return { x: b.x, y: b.y, z: b.z };
   }
 
   /**
@@ -106,6 +111,7 @@ export class Crowd {
       slot,
       x: at.x,
       y: at.y,
+      z: at.z ?? 0,
       dir: 'SE',
       moving: false,
       anim: id * 0.37, // nicht alle im Gleichschritt atmen
@@ -123,6 +129,7 @@ export class Crowd {
     const c = this.cellOf(p.cell);
     p.x = SPAWN.x;
     p.y = SPAWN.y;
+    p.z = 0;
     p.dir = 'SE';
     p.delay = delay;
     p.loc = { kind: 'draussen' };
@@ -138,19 +145,20 @@ export class Crowd {
 
   /**
    * Knoten der Zelle von `from` (ausgeschlossen) bis `to` (eingeschlossen).
-   * Die Zelle hat eine Mittelachse (Tür 0 – freie Kachel 1 – Mittelgang `hub`),
-   * von der aus links und rechts die Betten (2 = A, 3 = B) erreicht werden.
-   * Alle Wege laufen achsenparallel und nie quer über ein Bett.
+   * Die Zelle hat eine Mittelachse (Tür 0 – freie Kachel 1 – Mittelgang `hub`). Am Mittelgang steht
+   * der untere Schläfer (2); der obere (3) steigt von dort die Leiter hoch und liegt/steht auf dem Hochbett.
    */
   private chain(c: CellGeom, from: 0 | 1 | 2 | 3, to: 0 | 1 | 2 | 3): Pt[] {
     if (from === to) return [];
     const door = this.nodePos(c, 0);
-    if (from === 0 && to === 1) return [c.free];
+    const free = this.nodePos(c, 1);
+    const hub: Pt = { x: c.hub.x, y: c.hub.y, z: 0 };
+    if (from === 0 && to === 1) return [free];
     if (from === 1 && to === 0) return [door];
-    // zum Mittelgang hin …
-    const toHub: Pt[] = from === 0 ? [c.free, c.hub] : [c.hub];
-    // … und von dort zum Ziel
-    const fromHub: Pt[] = to === 0 ? [c.free, door] : to === 1 ? [c.free] : [this.nodePos(c, to)];
+    // zum Mittelgang hin (vom Hochbett oben steigt man dabei die Leiter hinunter) …
+    const toHub: Pt[] = from === 0 ? [free, hub] : [hub];
+    // … und von dort zum Ziel (nach oben: die Leiter hinauf)
+    const fromHub: Pt[] = to === 0 ? [free, door] : to === 1 ? [free] : [this.nodePos(c, to)];
     return [...toHub, ...fromHub];
   }
 
@@ -181,11 +189,14 @@ export class Crowd {
       const dy = t.y - p.y;
       const dist = Math.abs(dx) + Math.abs(dy); // Wege sind achsenparallel
       if (dist < 1e-6) {
+        if (t.z !== undefined) p.z = t.z;
         p.path.shift();
         continue;
       }
       p.dir = dirFromGrid(dx, dy);
       const step = Math.min(left, dist);
+      // Höhe gleitet auf dem Weg gleichmäßig zum Ziel (Leiter hoch / runter)
+      if (t.z !== undefined) p.z += (t.z - p.z) * (step / dist);
       // erst die längere Achse (bei achsenparallelen Wegen ist eine Achse 0)
       if (Math.abs(dx) >= Math.abs(dy)) p.x += Math.sign(dx) * Math.min(step, Math.abs(dx));
       else p.y += Math.sign(dy) * Math.min(step, Math.abs(dy));

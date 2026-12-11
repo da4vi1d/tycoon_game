@@ -10,7 +10,7 @@
 import { UNITS, TILE_H, TILE_W } from './iso';
 import { C } from './palette';
 import { PixelGrid } from './pixels';
-import type { PropKind, Rect, RoomType } from './layout';
+import { BUNK_LIFT, type PropKind, type Rect, type RoomType } from './layout';
 import { mulberry32 } from './rng';
 
 export interface Material {
@@ -24,6 +24,7 @@ export interface Material {
 export const MAT = {
   beton: { top: C.b4, left: C.b3, right: C.b2, edge: C.b5 },
   rahmen: { top: C.b2, left: C.b1, right: C.b0, edge: C.b3 },
+  metall: { top: C.b3, left: C.b2, right: C.b1, edge: C.b4 },
   matratze: { top: C.b3, left: C.b2, right: C.b1, edge: C.b4 },
   decke: { top: '#966c6c', left: '#694f62', right: '#45293f', edge: '#ab947a' },
   kissen: { top: C.b4, left: C.b3, right: C.b2, edge: C.b5 },
@@ -197,19 +198,44 @@ const u = (tiles: number) => Math.round(tiles * UNITS);
  * Wände ragen 2 Einheiten in den Raum (halbe Wanddicke) – Möbel halten deshalb mindestens
  * 3 Einheiten Abstand zur Raumkante, sonst "gehen sie durch die Wand" (der Test prüft das).
  */
-export function propBoxes(kind: PropKind, rect: Rect): Box[] {
+/**
+ * @param flip nur Hochbett: Kopfende (und damit die Leiter) am anderen y-Ende
+ */
+export function propBoxes(kind: PropKind, rect: Rect, flip = false): Box[] {
   const w = u(rect.x1 - rect.x0);
   const d = u(rect.y1 - rect.y0);
   const m = WALL_T / 2 + 1; // Abstand zur Raumkante
   switch (kind) {
-    case 'bett':
-      return [
-        { x0: m, y0: m, z0: 0, x1: w - m, y1: d - m, z1: 4, mat: MAT.rahmen },
-        { x0: m + 1, y0: m + 2, z0: 4, x1: w - m - 1, y1: d - m - 1, z1: 6, mat: MAT.matratze },
-        { x0: m + 1, y0: m + 11, z0: 6, x1: w - m - 1, y1: d - m - 1, z1: 7, mat: MAT.decke },
-        { x0: m + 2, y0: m + 3, z0: 6, x1: w - m - 2, y1: m + 9, z1: 8, mat: MAT.kissen },
-        { x0: m, y0: m, z0: 4, x1: w - m, y1: m + 2, z1: 10, mat: MAT.rahmen },
+    case 'hochbett': {
+      // Kopfende bei kleinem y, Leiter an der Ostseite am Fußende (großes y). `flip` spiegelt das.
+      const L = BUNK_LIFT;
+      const x1 = w - m;
+      const ly = d - m - 7; // Mitte der Leiter
+      const boxes: Box[] = [
+        // vier Pfosten
+        { x0: m, y0: m, z0: 0, x1: m + 2, y1: m + 2, z1: L + 8, mat: MAT.metall },
+        { x0: x1 - 2, y0: m, z0: 0, x1, y1: m + 2, z1: L + 8, mat: MAT.metall },
+        { x0: m, y0: d - m - 2, z0: 0, x1: m + 2, y1: d - m, z1: L + 8, mat: MAT.metall },
+        { x0: x1 - 2, y0: d - m - 2, z0: 0, x1, y1: d - m, z1: L + 8, mat: MAT.metall },
+        // Kopfwand
+        { x0: m, y0: m, z0: 3, x1, y1: m + 2, z1: L + 6, mat: MAT.metall },
+        // untere Liege
+        { x0: m, y0: m, z0: 3, x1, y1: d - m, z1: 5, mat: MAT.metall },
+        { x0: m + 1, y0: m + 2, z0: 5, x1: x1 - 1, y1: d - m - 1, z1: 8, mat: MAT.matratze },
+        { x0: m + 1, y0: m + 11, z0: 8, x1: x1 - 1, y1: d - m - 1, z1: 9, mat: MAT.decke },
+        { x0: m + 2, y0: m + 3, z0: 8, x1: x1 - 2, y1: m + 9, z1: 10, mat: MAT.kissen },
+        // obere Liege (hier steht der zweite Häftling, Füße auf BUNK_LIFT)
+        { x0: m, y0: m, z0: L - 5, x1, y1: d - m, z1: L - 3, mat: MAT.metall },
+        { x0: m + 1, y0: m + 2, z0: L - 3, x1: x1 - 1, y1: d - m - 1, z1: L, mat: MAT.matratze },
+        { x0: m + 1, y0: m + 11, z0: L, x1: x1 - 1, y1: d - m - 1, z1: L + 1, mat: MAT.decke },
+        { x0: m + 2, y0: m + 3, z0: L, x1: x1 - 2, y1: m + 9, z1: L + 2, mat: MAT.kissen },
+        // Leiter an der Ostseite: zwei Holme und Sprossen
+        { x0: x1, y0: ly - 5, z0: 0, x1: x1 + 1, y1: ly - 4, z1: L - 1, mat: MAT.holzDunkel },
+        { x0: x1, y0: ly + 4, z0: 0, x1: x1 + 1, y1: ly + 5, z1: L - 1, mat: MAT.holzDunkel },
       ];
+      for (const z of [4, 9, 14, 19]) boxes.push({ x0: x1, y0: ly - 4, z0: z, x1: x1 + 1, y1: ly + 4, z1: z + 1, mat: MAT.holz });
+      return flip ? boxes.map((b) => ({ ...b, y0: d - b.y1, y1: d - b.y0 })) : boxes;
+    }
     case 'klo':
       return [
         { x0: m + 1, y0: m, z0: 0, x1: w - m - 1, y1: m + 4, z1: 12, mat: MAT.porzellan },
@@ -231,6 +257,6 @@ export function propBoxes(kind: PropKind, rect: Rect): Box[] {
 }
 
 /** Möbelstück passend zu seiner Grundfläche (Kacheln). Bezugspunkt = obere Ecke der Grundfläche. */
-export function prop(kind: PropKind, rect: Rect): Art {
-  return renderBoxes(propBoxes(kind, rect));
+export function prop(kind: PropKind, rect: Rect, flip = false): Art {
+  return renderBoxes(propBoxes(kind, rect, flip));
 }
