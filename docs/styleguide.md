@@ -28,6 +28,7 @@ Status-Legende: ✅ entschieden · 🟡 Vorschlag, noch zu bestätigen · ⬜ of
 | Palette | | ⬜ |
 | Anzahl Farben | | ⬜ |
 | Rollenfarben (Häftling, Wache, Koch …) | | ⬜ |
+| Reservierte Farben | Jede Rollenfarbe ist **exklusiv**: kein Gebäude, Möbel oder Boden nutzt sie. Sonst verschwindet z. B. ein Häftling vor einer gleichfarbigen Wand | 🟡 |
 
 ## 3. Licht & Schatten
 
@@ -47,7 +48,8 @@ Status-Legende: ✅ entschieden · 🟡 Vorschlag, noch zu bestätigen · ⬜ of
 
 | | Regel | Status |
 |---|---|---|
-| Proportionen | Leicht verniedlicht: ca. 2,5 Kopfhöhen (Kopf ~16 px, Körper ~24 px), großer Kopf für Lesbarkeit bei kleiner Größe | 🟡 |
+| Proportionen | Leicht verniedlicht: ca. 2,5 Kopfhöhen (Kopf ~16 px, Körper ~24 px). Großer Kopf = Platz für Mimik (Augenbrauen, Mund), sichtbar beim Reinzoomen | 🟡 |
+| Lesbarkeit (Kneif-Test) | Aus der Entfernung zählen nur **Farbe und Silhouette**. Rolle → Kleidungsfarbe + typisches Silhouetten-Merkmal (Mütze der Wache, Kochmütze). Stimmung → nicht nur über das Gesicht, sondern zusätzlich über ein grobes Signal (Symbol über dem Kopf, Einfärbung oder Animation) | 🟡 |
 | Austauschbare Teile | | ⬜ |
 | Richtungen | | ⬜ |
 | Animationen (Frames) | | ⬜ |
