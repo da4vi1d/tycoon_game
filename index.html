@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Prison Tycoon</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23e8a33d'/><path d='M3 2v12M6.3 2v12M9.7 2v12M13 2v12' stroke='%231d1f24' stroke-width='1.6'/></svg>" />
+  </head>
+  <body>
+    <div id="app">
+      <main id="world" aria-label="Gefängnis">
+        <div class="world-note">Pixelwelt folgt in Phase 3 – bis dahin: ein Bett = ein Kästchen</div>
+        <div id="beds" class="beds"></div>
+      </main>
+
+      <section id="build-panel" class="popover" hidden aria-label="Bauen">
+        <h2>Bauen &amp; Verbessern</h2>
+        <div id="upgrades" class="upgrades"></div>
+      </section>
+
+      <nav id="menu" class="popover popover-right" hidden aria-label="Menü">
+        <button data-action="export">Spielstand exportieren</button>
+        <button data-action="import">Spielstand importieren</button>
+        <button data-action="reset" class="danger">Neues Spiel</button>
+        <div class="menu-stat">Insgesamt verdient: <span id="stat-total"></span></div>
+      </nav>
+
+      <footer id="bar">
+        <div class="stats">
+          <div class="stat stat-money" title="Kontostand">
+            <span class="label">Kasse</span>
+            <span class="value" id="money"></span>
+          </div>
+          <div class="stat" title="Einnahmen pro Minute">
+            <span class="label">Einnahmen</span>
+            <span class="value" id="income"></span>
+          </div>
+          <div class="stat" title="Belegte Betten / Betten gesamt">
+            <span class="label">Häftlinge</span>
+            <span class="value" id="prisoners"></span>
+          </div>
+          <div class="stat" title="Neuzugänge pro Minute">
+            <span class="label">Aufnahme</span>
+            <span class="value" id="intake"></span>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="btn-build" class="primary">Bauen <span id="build-badge" class="badge" hidden></span></button>
+          <button id="btn-menu" class="icon" aria-label="Menü">☰</button>
+        </div>
+      </footer>
+
+      <dialog id="welcome">
+        <h2>Willkommen zurück, Direktor</h2>
+        <p>Du warst <strong id="away-time"></strong> weg.</p>
+        <ul>
+          <li>Pauschalen kassiert: <strong id="away-money"></strong></li>
+          <li>Neuzugänge: <strong id="away-prisoners"></strong></li>
+        </ul>
+        <form method="dialog"><button class="primary">Weiter</button></form>
+      </dialog>
+
+      <dialog id="io">
+        <h2 id="io-title"></h2>
+        <p id="io-hint"></p>
+        <textarea id="io-text" rows="6" spellcheck="false"></textarea>
+        <p id="io-error" class="error" hidden></p>
+        <div class="dialog-actions">
+          <button id="io-cancel">Abbrechen</button>
+          <button id="io-confirm" class="primary"></button>
+        </div>
+      </dialog>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
