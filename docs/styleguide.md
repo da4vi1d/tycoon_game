@@ -28,15 +28,18 @@ Status-Legende: ✅ entschieden · 🟡 Vorschlag, noch zu bestätigen · ⬜ of
 | Palette | **Resurrect 64** von Kerrie Lake (lospec.com/palette-list/resurrect-64). Es werden **nur** Farben aus dieser Palette verwendet – KI-Grafiken werden darauf heruntergerechnet (indizierte Farbe). Palettendatei: `assets/palette/resurrect-64.hex` | ✅ |
 | Anzahl Farben | 64 (nicht jedes Asset muss alle nutzen) | ✅ |
 | Umgebung / Beton | Kühle, lila-graue Töne – dunkel, passt zum Gefängnis. Beton-Rampe von dunkel nach hell: `#2e222f` `#3e3546` `#625565` `#7f708a` `#9babb2` `#c7dcd0` | ✅ |
+| Große Flächen | Böden und Wände nur aus den dunklen/mittleren Tönen `#2e222f`–`#7f708a`. Die hellen Töne `#9babb2` `#c7dcd0` nur für Kanten und Glanzlichter – auf ihnen verschwinden Orange und Weiß (Kneif-Test) | 🟡 |
 | Farbtrennung Figur ↔ Umgebung | Umgebung **gedämpft** (wenig Sättigung), Figuren **gesättigt**. Da beide selektive Outlines haben, trennt die Sättigung die Männchen vom Hintergrund | ✅ |
-| Rollenfarben (Häftling, Wache, Koch …) | | ⬜ |
+| Rollenfarbe Häftling | `#fb6b1d` (Orange) – exklusiv | ✅ |
+| Rollenfarbe Wache | `#4d65b4` gewählt – schwach auf mittlerem Beton (`#625565`, `#7f708a`). Alternative `#4d9be6` hat dasselbe Kontrastprofil wie das Häftlings-Orange | 🟡 |
+| Rollenfarbe Koch | `#ffffff` (Weiß) – **nicht exklusiv**, Weiß wird auch für Text und Glanzlichter gebraucht. Die Rolle erkennt man deshalb vor allem an der Silhouette (hohe Kochmütze). Regel: **keine weißen Wände** | ✅ |
 | Reservierte Farben | Jede Rollenfarbe ist **exklusiv**: kein Gebäude, Möbel oder Boden nutzt sie. Sonst verschwindet z. B. ein Häftling vor einer gleichfarbigen Wand | ✅ |
 
 ## 3. Licht & Schatten
 
 | | Regel | Status |
 |---|---|---|
-| Lichtrichtung | Licht von **links oben**: Oberseite hell, linke Seite mittel, rechte Seite dunkel – bei *jedem* Asset gleich (KI-Bilder bei der Nacharbeit angleichen) | 🟡 |
+| Lichtrichtung | Licht von **links oben**: Oberseite hell, linke Seite mittel, rechte Seite dunkel – bei *jedem* Asset gleich (KI-Bilder bei der Nacharbeit angleichen) | ✅ |
 | Schattierungsstufen pro Material | | ⬜ |
 | Schlagschatten am Boden | | ⬜ |
 
