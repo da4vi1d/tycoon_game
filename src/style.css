@@ -1,0 +1,203 @@
+/* ============================================================
+   DESIGN-TOKENS – erster Platzhalter-Look, gehört dir.
+   Farben, Abstände, Radien hier ändern, der Rest zieht nach.
+   ============================================================ */
+:root {
+  --c-bg: #2b2d33;          /* Hintergrund hinter der Welt */
+  --c-ground: #4a7a46;      /* Rasen / Gelände */
+  --c-ground-line: #55874f;
+  --c-bar: #1d1f24;         /* untere Leiste */
+  --c-panel: #262930;       /* Popover, Dialoge */
+  --c-line: #3a3e47;
+  --c-text: #eceae4;
+  --c-muted: #9a9ca3;
+  --c-accent: #e8a33d;      /* Gefängnis-Orange: Geld, Hauptaktion */
+  --c-accent-text: #1d1f24;
+  --c-danger: #d9534f;
+  --c-bed: #6b6f78;
+  --c-bed-occupied: #e8a33d;
+
+  --radius: 8px;
+  --gap: 12px;
+  --bar-h: 64px;
+
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-family: var(--font);
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--c-line);
+  border: 0;
+  border-radius: var(--radius);
+  padding: 8px 14px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { filter: brightness(1.15); }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+button.primary { background: var(--c-accent); color: var(--c-accent-text); font-weight: 700; }
+button.danger { color: var(--c-danger); }
+button.icon { font-size: 20px; padding: 8px 12px; }
+
+#app {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 1fr var(--bar-h);
+}
+
+/* ---------- Welt (Platzhalter) ---------- */
+#world {
+  position: relative;
+  overflow: auto;
+  background-color: var(--c-ground);
+  background-image:
+    linear-gradient(var(--c-ground-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--c-ground-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+}
+.world-note {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.7);
+  background: rgba(0, 0, 0, 0.25);
+  padding: 4px 10px;
+  border-radius: 99px;
+}
+.beds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 20px);
+  gap: 6px;
+  width: min(100%, 640px);
+  padding: 16px;
+  background: #8d8a83;
+  border: 4px solid #5d5a55;
+  justify-content: center;
+}
+.beds span {
+  width: 20px;
+  height: 28px;
+  background: var(--c-bed);
+  border-radius: 3px;
+  transition: background 0.4s;
+}
+.beds span.occupied { background: var(--c-bed-occupied); }
+
+/* ---------- Untere Leiste ---------- */
+#bar {
+  background: var(--c-bar);
+  border-top: 1px solid var(--c-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--gap);
+  gap: var(--gap);
+}
+.stats { display: flex; gap: 28px; }
+.stat { display: flex; flex-direction: column; line-height: 1.15; }
+.stat .label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--c-muted);
+}
+.stat .value { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat-money .value { color: var(--c-accent); font-size: 22px; }
+.actions { display: flex; gap: 8px; align-items: center; }
+
+.badge {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--c-accent-text);
+  color: var(--c-accent);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+/* ---------- Popover über der Leiste ---------- */
+.popover {
+  position: fixed;
+  bottom: calc(var(--bar-h) + 8px);
+  right: 72px;
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100vh - var(--bar-h) - 24px);
+  overflow: auto;
+  background: var(--c-panel);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+.popover[hidden] { display: none; }
+.popover h2 { margin: 0 0 12px; font-size: 16px; }
+.popover-right { right: var(--gap); width: 260px; display: flex; flex-direction: column; gap: 6px; }
+.popover-right button { text-align: left; }
+.menu-stat { margin-top: 8px; font-size: 13px; color: var(--c-muted); }
+
+.upgrades { display: flex; flex-direction: column; gap: 10px; }
+.upgrade {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: 'head head' 'desc buy' 'effect buy';
+  gap: 2px 12px;
+  padding: 12px;
+  background: var(--c-bar);
+  border-radius: var(--radius);
+}
+.upgrade header { grid-area: head; display: flex; justify-content: space-between; align-items: baseline; }
+.upgrade h3 { margin: 0; font-size: 15px; }
+.upgrade .level { font-size: 12px; color: var(--c-muted); }
+.upgrade .desc { grid-area: desc; margin: 0; font-size: 13px; color: var(--c-muted); }
+.upgrade .effect { grid-area: effect; margin: 0; font-size: 13px; }
+.upgrade .buy {
+  grid-area: buy;
+  align-self: center;
+  background: var(--c-accent);
+  color: var(--c-accent-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-width: 96px;
+}
+
+/* ---------- Dialoge ---------- */
+dialog {
+  background: var(--c-panel);
+  color: var(--c-text);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius);
+  padding: 20px 24px;
+  width: min(440px, calc(100vw - 24px));
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+dialog h2 { margin-top: 0; font-size: 18px; }
+dialog ul { padding-left: 18px; }
+dialog form, .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+textarea {
+  width: 100%;
+  font: 12px ui-monospace, monospace;
+  background: var(--c-bar);
+  color: var(--c-text);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius);
+  padding: 8px;
+  word-break: break-all;
+}
+.error { color: var(--c-danger); font-size: 13px; }
