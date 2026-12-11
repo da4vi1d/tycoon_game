@@ -110,15 +110,19 @@ Ziel: Es sieht aus wie ein Spiel.
 ## Getroffene Design-Entscheidungen
 
 - **Layout:** Welt in der Mitte, eine **Leiste unten** mit Infos und Menü – wie bei Citybuildern/Life-Sims. Aufbau-Referenz: Prison Empire Tycoon (Mobile), angepasst aufs Querformat. Nur das Prinzip wird übernommen, nicht der Look.
-- **Burger-Menü** für Seltenes (Export, Import, Neues Spiel). Häufige Aktionen wie „Bauen“ direkt in der Leiste.
+- **Burger-Menü nur für System-Funktionen**, die mit dem Spiel selbst nichts zu tun haben (Speichern/Export/Import, Neues Spiel, Einstellungen). **Jede Spielfunktion bekommt ein eigenes Menü** mit eigenem Knopf in der Leiste (Bauen, Personal, Räume, Statistik …) – der breite Bildschirm hat Platz dafür.
+- **Riot-Alarm über Browser-Benachrichtigung** (Notification API) – erreicht mich auch, wenn der Tab im Hintergrund ist.
+  - Braucht einmalig die Erlaubnis im Browser; ein- und ausschaltbar in den Einstellungen (Burger-Menü).
+  - Funktioniert nur bei offenem Browser. Bei geschlossenem Tab gilt Frage 2 (Riots offline).
+  - Im Hintergrund-Tab kann die Meldung bis ca. 1 Min. verzögert kommen (Browser-Drosselung).
+  - Offen: Plan B, falls der Arbeits-PC Benachrichtigungen blockiert, und ein Alarm im Spiel selbst, wenn der Tab offen ist.
 
 ## Offene Design-Entscheidungen
 
 | # | Frage | Bis wann |
 |---|---|---|
 | 1 | **30-Sekunden-Session:** Ich wechsle kurz in den Tab – was sehe ich zuerst, was klicke ich? *(Grundlayout steht, Feinschliff nach der Testphase)* | nach Testphase |
-| 1b | **Leiste oder Burger?** Personal, Räume, Statistik … – was kommt direkt in die Leiste, was ins Menü? (Wie oft klicke ich es pro Session?) | vor Phase 2 |
-| 1c | **Alarme:** Wie bemerke ich einen Riot, wenn alle Infos unten am Rand sitzen und ich nur kurz rüberschaue? | vor Phase 2 |
+| 1c | **Alarm Plan B:** Wie merke ich einen Riot, wenn Benachrichtigungen blockiert sind – und wie sieht der Alarm im Spiel aus? | vor Phase 2 |
 | 2 | **Riots:** Was passiert, wenn ein Riot ausbricht, während ich weg bin? Fair, aber spürbar. (Zerstören oder blockieren?) | vor Phase 2 |
 | 3 | **Das eine eigene Feature:** Was macht es zu *meinem* Spiel statt zu einer Kopie? | vor Phase 2 |
 | 4 | **Perspektive:** Top-down oder isometrisch? *(Tendenz isometrisch – aber: iso-Pixel-Art ist deutlich aufwendiger zu zeichnen)* | vor Phase 4 |
