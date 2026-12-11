@@ -76,8 +76,8 @@ Status-Legende: ✅ entschieden · 🟡 Vorschlag, noch zu bestätigen · ⬜ of
 
 | | Regel | Status |
 |---|---|---|
-| Schrift | | ⬜ |
-| UI-Look passend zur Pixelwelt? | | ⬜ |
+| Schrift | Pixel-Schrift. Pflicht: deutsche Umlaute, ß und € vorhanden · **Ziffern gleich breit** (sonst springt die Kasse beim Hochzählen hin und her) · freie Lizenz, selbst gehostet (keine externen Font-Server). Kandidaten (alle Google Fonts, OFL): Jersey 10 (mit `tabular-nums`), VT323, Press Start 2P | ⬜ |
+| UI-Look | **Pixelig**, passend zur Welt: Pixel-Schrift, Rahmen in Pixel-Optik, nur Farben aus der Palette (dunkle Betontöne als Flächen). Geld-Akzent z. B. `#f9c22b` statt Orange, damit das Häftlings-Orange exklusiv bleibt | ✅ |
 
 ---
 
