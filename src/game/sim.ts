@@ -20,6 +20,14 @@ export interface GameState {
   hunger: number;
   /** Dreck (fehlende Duschen), 0 (sauber) bis 100 */
   dirt: number;
+  /** Unruhe 0–100: bei 100 bricht ein Riot aus */
+  unrest: number;
+  /** Laufender Riot: noch so viele Sekunden (0 = kein Riot) */
+  riot: number;
+  /** Ruhe nach einem Riot: noch so viele Sekunden */
+  calm: number;
+  /** Riots insgesamt (Statistik) */
+  riots: number;
   /** Streikt das Personal gerade, weil die Kasse die Gehälter nicht deckt? */
   strike: boolean;
   /** Zeitstempel (ms) bis zu dem simuliert wurde */
@@ -38,6 +46,10 @@ export function newGame(now: number): GameState {
     staff: { ...BALANCE.startPersonal },
     hunger: 0,
     dirt: 0,
+    unrest: 0,
+    riot: 0,
+    calm: 0,
+    riots: 0,
     strike: false,
     lastTick: now,
   };
@@ -86,7 +98,34 @@ export function sleepLack(s: GameState): number {
 /** Stress, 0–100: gewichteter Mix der Bedürfnisse (Gewichte in balance.ts) */
 export function stress(s: GameState): number {
   const g = BALANCE.stressGewichte;
-  return Math.min(100, Math.max(0, g.hunger * s.hunger + g.dreck * s.dirt + g.schlaf * sleepLack(s)));
+  const calm = s.calm > 0 ? BALANCE.ruheStressSenkung : 0;
+  return Math.min(100, Math.max(0, g.hunger * s.hunger + g.dreck * s.dirt + g.schlaf * sleepLack(s) - calm));
+}
+
+// ---------- Wachen, Unruhe, Riot ----------
+
+/** Wie gut der Block bewacht ist: 0 = keine Wachen, 1 = genug für alle (wer streikt, zählt nicht) */
+export function guardCover(s: GameState): number {
+  const p = wholePrisoners(s);
+  if (p <= 0) return 1;
+  return Math.min(1, (workingStaff(s, 'wache') * BALANCE.haeftlingeProWache) / p);
+}
+
+/** Wie schnell sich die Unruhe gerade ändert, Punkte pro Minute (negativ = sie baut sich ab) */
+export function unrestPerMinute(s: GameState): number {
+  const over = stress(s) - BALANCE.riotSchwelle;
+  if (over <= 0) return -BALANCE.unruheAbbauProMinute;
+  return over * BALANCE.unruheProStresspunktProMinute * (1 - BALANCE.wachenBremse * guardCover(s));
+}
+
+/** So lange würde ein Riot jetzt dauern (Sekunden) */
+export function riotDuration(s: GameState): number {
+  return BALANCE.riotDauerMinuten * 60 * (1 - BALANCE.wachenRiotKuerzung * guardCover(s));
+}
+
+/** Reparaturkosten eines Riots: ein paar Minuten der normalen Einnahmen */
+export function repairCost(s: GameState): number {
+  return wholePrisoners(s) * incomePerPrisoner(s) * BALANCE.reparaturMinutenEinnahmen * 60;
 }
 
 /** Anteil der Pauschale, den der Staat bei diesem Stress noch zahlt (1 = voll) */
@@ -94,7 +133,9 @@ export function stressFactor(s: GameState): number {
   return 1 - BALANCE.stressPauschaleAbzug * (stress(s) / 100);
 }
 
+/** Während eines Riots zahlt der Staat nichts */
 export function incomePerSecond(s: GameState): number {
+  if (s.riot > 0) return 0;
   return wholePrisoners(s) * incomePerPrisoner(s) * stressFactor(s);
 }
 
@@ -271,6 +312,17 @@ export interface StepResult {
   seconds: number;
   earned: number;
   newPrisoners: number;
+  /** Riots, die in dieser Zeit ausgebrochen sind */
+  riots: number;
+  /** Reparaturkosten dafür */
+  repairs: number;
+  /** Sekunden Stillstand durch Riots */
+  riotSeconds: number;
+}
+
+export interface SimOptions {
+  /** Höchstens so viele Riots in diesem Zeitraum (Abwesenheit); danach bleibt die Unruhe knapp unter 100 */
+  maxRiots?: number;
 }
 
 /** Wert läuft mit höchstens `step` auf das Ziel zu, ohne darüber hinaus */
@@ -282,8 +334,11 @@ function approach(v: number, target: number, step: number): number {
 const MAX_STEP = 1;
 
 /** Simuliert `seconds` Sekunden. Verändert `s` direkt. */
-export function simulate(s: GameState, seconds: number): StepResult {
+export function simulate(s: GameState, seconds: number, opts: SimOptions = {}): StepResult {
   const before = { money: s.money, prisoners: wholePrisoners(s) };
+  let riots = 0;
+  let repairs = 0;
+  let riotSeconds = 0;
   let left = Math.max(0, seconds);
   while (left > 0) {
     const dt = Math.min(MAX_STEP, left);
@@ -296,6 +351,28 @@ export function simulate(s: GameState, seconds: number): StepResult {
     s.hunger = approach(s.hunger, hungerTarget(s), (BALANCE.hungerTempoProMinute / 60) * dt);
     s.dirt = approach(s.dirt, dirtTarget(s), (BALANCE.dreckTempoProMinute / 60) * dt);
     s.prisoners = Math.min(capacity(s), s.prisoners + intakePerSecond(s) * dt);
+    // Riot läuft: abwarten, bis die Wachen ihn beendet haben; danach ist erst mal Ruhe
+    if (s.riot > 0) {
+      riotSeconds += Math.min(dt, s.riot);
+      s.riot = Math.max(0, s.riot - dt);
+      if (s.riot === 0) s.calm = BALANCE.ruheNachRiotMinuten * 60;
+    } else {
+      s.calm = Math.max(0, s.calm - dt);
+      s.unrest = Math.min(100, Math.max(0, s.unrest + (unrestPerMinute(s) / 60) * dt));
+      if (s.unrest >= 100) {
+        if (opts.maxRiots === undefined || riots < opts.maxRiots) {
+          const cost = Math.min(s.money, repairCost(s));
+          s.money -= cost;
+          repairs += cost;
+          s.riot = riotDuration(s);
+          s.unrest = 0;
+          s.riots += 1;
+          riots += 1;
+        } else {
+          s.unrest = 99.9; // abwesend: kein zweiter Riot
+        }
+      }
+    }
     s.time += dt;
     left -= dt;
   }
@@ -303,6 +380,9 @@ export function simulate(s: GameState, seconds: number): StepResult {
     seconds,
     earned: s.money - before.money,
     newPrisoners: wholePrisoners(s) - before.prisoners,
+    riots,
+    repairs,
+    riotSeconds,
   };
 }
 
@@ -311,5 +391,7 @@ export function advanceTo(s: GameState, now: number): StepResult {
   const maxSeconds = BALANCE.offlineMaxStunden * 3600;
   const elapsed = Math.min(Math.max(0, (now - s.lastTick) / 1000), maxSeconds);
   s.lastTick = now;
-  return simulate(s, elapsed);
+  // Lange weg (Tab zu, Rechner aus): höchstens ein Riot – ärgerlich, aber nicht ruinös
+  const away = elapsed >= BALANCE.abwesendAbSekunden;
+  return simulate(s, elapsed, away ? { maxRiots: BALANCE.maxRiotsAbwesend } : {});
 }

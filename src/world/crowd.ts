@@ -15,6 +15,8 @@ import {
   KANTINE_DOOR_Y,
   SPAWN,
   SPINE_X,
+  WACHRAUM_SPOT,
+  WING_LEN,
   WING_PITCH,
   type CellGeom,
   type Layout,
@@ -48,7 +50,12 @@ export interface Schedule {
   night: boolean;
   /** Duschzeit: jeder geht einmal in den Duschraum seines Blocks */
   shower?: boolean;
+  /** Riot: alle rennen kreuz und quer durch ihren Gang */
+  riot?: boolean;
 }
+
+/** Beim Riot rennen die Häftlinge so viel schneller */
+export const RIOT_SPEED = 2;
 
 export interface Person {
   id: number;
@@ -125,8 +132,9 @@ export class Crowd {
     const mealStarts = next.meal && !this.schedule.meal;
     const nightStarts = next.night && !this.schedule.night;
     const showerStarts = !!next.shower && !this.schedule.shower;
-    this.schedule = { ...next, shower: !!next.shower };
-    if (mealStarts || nightStarts || showerStarts) {
+    const riotStarts = !!next.riot && !this.schedule.riot;
+    this.schedule = { ...next, shower: !!next.shower, riot: !!next.riot };
+    if (mealStarts || nightStarts || showerStarts || riotStarts) {
       for (const p of this.persons) {
         if (mealStarts) p.ate = false;
         if (showerStarts) p.showered = false;
@@ -328,7 +336,7 @@ export class Crowd {
 
   private walk(p: Person, dt: number): void {
     p.moving = true;
-    let left = WALK_SPEED * dt;
+    let left = WALK_SPEED * (this.schedule.riot ? RIOT_SPEED : 1) * dt;
     while (left > 0 && p.path.length > 0) {
       const t = p.path[0];
       const dx = t.x - p.x;
@@ -358,7 +366,7 @@ export class Crowd {
   private arrived(p: Person): void {
     if (p.dest) p.loc = p.dest;
     p.dest = null;
-    p.wait = 2 + p.rnd() * 6;
+    p.wait = this.schedule.riot ? 0.2 + p.rnd() * 0.8 : 2 + p.rnd() * 6;
   }
 
   /** Was als Nächstes passiert: stehen bleiben, in der Zelle umhergehen, in den Gang rausgehen … */
@@ -417,6 +425,13 @@ export class Crowd {
         return;
       }
     }
+    // Riot: raus in den Gang und kreuz und quer rennen
+    if (this.schedule.riot) {
+      const x = lane(p.rnd() * len);
+      p.path = loc.kind === 'zelle' ? [...this.chain(c, loc.node, 0), { x, y: c.laneY }] : [{ x, y: c.laneY }];
+      p.dest = { kind: 'gang', x };
+      return;
+    }
     // Nachtruhe: ab ins eigene Bett und dort bleiben
     if (night) {
       if (loc.kind === 'zelle' && loc.node === bed) {
@@ -453,5 +468,98 @@ export class Crowd {
       }
     }
     if (p.path.length === 0) p.wait = 2 + p.rnd() * 4;
+  }
+}
+
+// ---------- Wachen ----------
+
+export interface Guard {
+  id: number;
+  x: number;
+  y: number;
+  dir: Dir;
+  moving: boolean;
+  anim: number;
+  /** Rundgang (Hin und zurück) */
+  route: Pt[];
+  /** Index des nächsten Punkts */
+  next: number;
+  step: 1 | -1;
+  wait: number;
+}
+
+/**
+ * Wachen gehen ihre Runde: vom Wachraum durch die Aufnahme in den Querflur und den Gang
+ * „ihres“ Blocks entlang bis zu den Duschen – und zurück. Reine Darstellung.
+ */
+export class Patrol {
+  guards: Guard[] = [];
+  private layout: Layout;
+
+  constructor(layout: Layout) {
+    this.layout = layout;
+  }
+
+  setLayout(layout: Layout): void {
+    this.layout = layout;
+    for (const g of this.guards) {
+      g.route = this.routeFor(g.id);
+      g.next = Math.min(g.next, g.route.length - 1);
+    }
+  }
+
+  private routeFor(id: number): Pt[] {
+    const wing = id % Math.max(1, this.layout.wings);
+    const laneY = wing * WING_PITCH + 1;
+    return [
+      { x: WACHRAUM_SPOT.x, y: WACHRAUM_SPOT.y },
+      { x: WACHRAUM_SPOT.x, y: 1.5 },
+      { x: SPINE_X, y: 1.5 },
+      { x: SPINE_X, y: laneY },
+      { x: WING_LEN - 0.5, y: laneY },
+    ];
+  }
+
+  sync(count: number): void {
+    this.guards.length = Math.min(this.guards.length, count);
+    for (let id = this.guards.length; id < count; id++) {
+      const route = this.routeFor(id);
+      this.guards.push({ id, x: route[0].x, y: route[0].y, dir: 'SE', moving: false, anim: id * 0.3, route, next: 1, step: 1, wait: id * 2.5 });
+    }
+  }
+
+  update(dtRaw: number): void {
+    const dt = Math.min(Math.max(dtRaw, 0), 0.25);
+    for (const g of this.guards) {
+      g.anim += dt;
+      if (g.wait > 0) {
+        g.wait -= dt;
+        g.moving = false;
+        continue;
+      }
+      let left = WALK_SPEED * 0.8 * dt;
+      g.moving = true;
+      while (left > 0) {
+        const t = g.route[g.next];
+        const dx = t.x - g.x;
+        const dy = t.y - g.y;
+        const dist = Math.abs(dx) + Math.abs(dy);
+        if (dist < 1e-6) {
+          // Ende der Runde erreicht: kurz stehen bleiben, dann umdrehen
+          if (g.next === g.route.length - 1 || g.next === 0) {
+            g.step = g.next === 0 ? 1 : -1;
+            g.wait = 3;
+          }
+          g.next += g.step;
+          if (g.wait > 0) break;
+          continue;
+        }
+        g.dir = dirFromGrid(dx, dy);
+        const step = Math.min(left, dist);
+        if (Math.abs(dx) >= Math.abs(dy)) g.x += Math.sign(dx) * Math.min(step, Math.abs(dx));
+        else g.y += Math.sign(dy) * Math.min(step, Math.abs(dy));
+        left -= step;
+      }
+    }
   }
 }

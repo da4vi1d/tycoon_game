@@ -7,7 +7,7 @@
  * Kostenformel für alle Upgrades:  Kosten = basisKosten × kostenFaktor ^ Level
  */
 
-export type StaffId = 'koch';
+export type StaffId = 'koch' | 'wache';
 
 export interface StaffDef {
   name: string;
@@ -67,10 +67,49 @@ export const BALANCE = {
       gehaltProMinute: 60,
       einstellKosten: 100,
     },
+    wache: {
+      name: 'Wache',
+      mehrzahl: 'Wachen',
+      beschreibung: 'Patrouilliert, bremst die Unruhe und beendet Riots schneller.',
+      gehaltProMinute: 90,
+      einstellKosten: 200,
+    },
   } as Record<StaffId, StaffDef>,
 
   /** Personal, mit dem ein neues Spiel startet (auch alte Spielstände bekommen es) */
-  startPersonal: { koch: 1 } as Record<StaffId, number>,
+  startPersonal: { koch: 1, wache: 0 } as Record<StaffId, number>,
+
+  // ---------- Unruhe & Riot ----------
+
+  /** Ab diesem Stress (%) füllt sich die Unruhe; darunter baut sie sich ab */
+  riotSchwelle: 50,
+
+  /** Unruhe-Punkte pro Minute je Stress-Punkt über der Schwelle (60 % Stress → 10 Punkte drüber → 10/Min.) */
+  unruheProStresspunktProMinute: 1,
+
+  /** So schnell baut sich Unruhe unter der Schwelle ab (Punkte pro Minute) */
+  unruheAbbauProMinute: 10,
+
+  /** Eine Wache hat so viele Häftlinge im Blick. „Voll bewacht“ = genug Wachen für alle */
+  haeftlingeProWache: 12,
+
+  /** Voll bewacht bremst die Unruhe um diesen Anteil (0.75 = steigt nur noch ein Viertel so schnell) */
+  wachenBremse: 0.75,
+
+  /** So lange dauert ein Riot ohne Wachen (echte Minuten). Voll bewacht: um `wachenRiotKuerzung` kürzer */
+  riotDauerMinuten: 20,
+  wachenRiotKuerzung: 0.8,
+
+  /** Reparatur nach einem Riot: so viele Minuten der normalen Einnahmen */
+  reparaturMinutenEinnahmen: 5,
+
+  /** Nach einem Riot ist erst mal Ruhe: so viele Minuten lang ist der Stress um so viele Punkte niedriger */
+  ruheNachRiotMinuten: 10,
+  ruheStressSenkung: 20,
+
+  /** Abwesenheit (ab so vielen Sekunden am Stück): höchstens 1 Riot, nichts geht dauerhaft kaputt */
+  abwesendAbSekunden: 300,
+  maxRiotsAbwesend: 1,
 
   // ---------- Bedürfnisse & Stress ----------
 

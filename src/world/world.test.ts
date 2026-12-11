@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../game/balance';
-import { FLOOR_VARIANTS, MAT, floorTile, post, prop, propBoxes, wallAlongX, wallAlongY, WALL_H, WALL_T, type FloorKind } from './blocks';
+import { FLOOR_KINDS, FLOOR_VARIANTS, MAT, floorTile, post, prop, propBoxes, wallAlongX, wallAlongY, WALL_H, WALL_T, type FloorKind } from './blocks';
 import { Camera, defaultZoom } from './camera';
-import { Crowd, MAX_WALK_IN, WALK_SPEED } from './crowd';
+import { Crowd, MAX_WALK_IN, Patrol, WALK_SPEED } from './crowd';
 import { DIRS, gridToWorld, worldToGrid } from './iso';
 import {
   FIG_H,
@@ -11,6 +11,7 @@ import {
   SKIN_COUNT,
   BUBBLE,
   drawFigure,
+  drawAngryBubble,
   drawDirtBubble,
   drawHungerBubble,
   drawShadow,
@@ -170,7 +171,7 @@ describe('Männchen-Generator', () => {
 });
 
 describe('Bausteine (Boden, Wände, Möbel)', () => {
-  const kinds: FloorKind[] = ['draussen', 'flur', 'zelle', 'aufnahme', 'verwaltung', 'kantine', 'duschen'];
+  const kinds: FloorKind[] = FLOOR_KINDS;
   const luminance = (hex: string) => 0.299 * parseInt(hex.slice(1, 3), 16) + 0.587 * parseInt(hex.slice(3, 5), 16) + 0.114 * parseInt(hex.slice(5, 7), 16);
 
   const everything = () => {
@@ -343,6 +344,7 @@ describe('Layout', () => {
       }
       expect(seen.has('-5,-3')).toBe(true); // Verwaltung
       expect(seen.has('-10,-11')).toBe(true); // Kantine, hinterste Ecke
+      expect(seen.has('-7,6')).toBe(true); // Wachraum
       for (let w = 0; w < L.wings; w++) for (const sp of L.showers[w]) expect(seen.has(`${Math.floor(sp.x)},${Math.floor(sp.y)}`)).toBe(true);
     }
   });
@@ -715,6 +717,41 @@ describe('Tagesablauf (Kantine, Nachtruhe)', () => {
     expect(c.persons.filter((p) => p.loc.kind === 'dusche')).toHaveLength(0);
   });
 
+  it('Riot: alle rennen im eigenen Gang herum, keiner geht durch Wände; danach wieder normal', { timeout: 30_000 }, () => {
+    const L = buildLayout(24, 2);
+    const c = new Crowd(L);
+    c.sync(48, true);
+    c.setSchedule({ meal: true, night: false });
+    run(c, L, 10); // einige sind in der Kantine
+    c.setSchedule({ meal: false, night: false, riot: true });
+    run(c, L, 40);
+    const imGang = c.persons.filter((p) => L.roomAt(p.x, p.y)?.type === 'flur').length;
+    expect(imGang).toBeGreaterThan(c.persons.length / 2);
+    c.setSchedule({ meal: false, night: true, riot: false });
+    run(c, L, 60);
+    for (const p of c.persons) expect(L.roomAt(p.x, p.y)?.type).toBe('zelle');
+  });
+
+  it('Wachen: laufen ihre Runde (Wachraum → Aufnahme → Gang), nie durch Wände', () => {
+    const L = buildLayout(24);
+    const pt = new Patrol(L);
+    pt.sync(4);
+    const visited = new Set<string>();
+    for (let t = 0; t < 120; t += 0.05) {
+      const before = pt.guards.map((g) => [g.x, g.y]);
+      pt.update(0.05);
+      pt.guards.forEach((g, k) => {
+        expect(crossesWall(L, before[k][0], before[k][1], g.x, g.y), `${before[k]} → ${g.x},${g.y}`).toBe(false);
+        const r = L.roomAt(g.x, g.y)?.type;
+        expect(['wachraum', 'aufnahme', 'flur']).toContain(r);
+        visited.add(r!);
+      });
+    }
+    expect(visited).toEqual(new Set(['wachraum', 'aufnahme', 'flur']));
+    // beide Gänge bekommen Wachen
+    expect(new Set(pt.guards.map((g) => g.route[g.route.length - 1].y)).size).toBe(2);
+  });
+
   it('Nachtruhe: alle liegen nach kurzer Zeit in ihrem Bett und bleiben dort', () => {
     const L = buildLayout(12);
     const c = new Crowd(L);
@@ -731,8 +768,8 @@ describe('Tagesablauf (Kantine, Nachtruhe)', () => {
 });
 
 describe('Stimmungssymbole', () => {
-  it('Hunger und Dreck: 12 × 14 Blasen nur aus Palettenfarben, ohne Rollenfarben, unterscheidbar', () => {
-    const grids = [drawHungerBubble(), drawDirtBubble()];
+  it('Hunger, Dreck und Wut: 12 × 14 Blasen nur aus Palettenfarben, ohne Rollenfarben, unterscheidbar', () => {
+    const grids = [drawHungerBubble(), drawDirtBubble(), drawAngryBubble()];
     for (const g of grids) {
       expect([g.w, g.h]).toEqual([BUBBLE.w, BUBBLE.h]);
       for (const col of g.usedColors()) {
@@ -741,6 +778,7 @@ describe('Stimmungssymbole', () => {
       }
     }
     expect([...grids[0].data]).not.toEqual([...grids[1].data]);
+    expect(grids[2].usedColors()).toContain('#e83b3b'); // Wut in Rot (Styleguide)
   });
 });
 

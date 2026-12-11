@@ -24,7 +24,7 @@ export interface Rect {
   y1: number;
 }
 
-export type RoomType = 'zelle' | 'flur' | 'aufnahme' | 'verwaltung' | 'kantine' | 'duschen';
+export type RoomType = 'zelle' | 'flur' | 'aufnahme' | 'verwaltung' | 'kantine' | 'duschen' | 'wachraum';
 
 export interface Room {
   id: string;
@@ -81,6 +81,9 @@ export const KANTINE: Rect = { x0: -12, y0: -13, x1: -2, y1: -5 };
 export const KANTINE_DOOR_Y = -6.5;
 /** Gang in der Kantine zwischen Tischen und Ostwand */
 export const KANTINE_AISLE_X = -3.25;
+/** Wachraum südlich der Aufnahme: hier starten die Wachen ihre Runde */
+export const WACHRAUM: Rect = { x0: -8, y0: 3, x1: -2, y1: 7 };
+export const WACHRAUM_SPOT = { x: -4.5, y: 5 };
 /** Querflur-Linie, auf der alle zwischen Zellen, Tor und Kantine laufen */
 export const SPINE_X = -1;
 
@@ -245,7 +248,21 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
     rects: [KANTINE],
     group: 'kantine',
   };
-  rooms.push(aufnahme, verwaltung, kantine);
+  const wachraum: Room = {
+    id: 'wachraum',
+    type: 'wachraum',
+    name: 'Wachraum',
+    staff: 'wache',
+    rects: [WACHRAUM],
+    group: 'wachraum',
+  };
+  rooms.push(aufnahme, verwaltung, kantine, wachraum);
+  // Wachraum ↔ Aufnahme (Südwand der Aufnahme)
+  openings.add(edgeKey(-5, 3, 'y'));
+  openings.add(edgeKey(-4, 3, 'y'));
+  // Einrichtung: Spinde an der Westwand, Pult mit Monitoren
+  props.push({ kind: 'schrank', rect: { x0: -7.75, y0: 4.25, x1: -7, y1: 6.75 }, room: 'wachraum' });
+  props.push({ kind: 'tisch', rect: { x0: -3.5, y0: 5, x1: -2.5, y1: 6.5 }, room: 'wachraum' });
   // Kantine ↔ Nordarm des Flurs (Ostwand der Kantine)
   openings.add(edgeKey(-2, -7, 'x'));
   openings.add(edgeKey(-2, -6, 'x'));

@@ -160,9 +160,13 @@ const FLOORS: Record<FloorKind, FloorStyle> = {
   verwaltung: { base: '#694f62', light: '#966c6c', dark: '#45293f', speck: '#45293f', hover: '#966c6c' },
   // Kantine: Beton wie die Zellen, aber mit hellen Krümeln (Fliesen-Eindruck) – Farbe ist noch offen (F9)
   kantine: { base: C.b2, light: C.b3, dark: C.b1, speck: C.b3, hover: C.b3 },
+  wachraum: { base: '#694f62', light: '#966c6c', dark: '#45293f', speck: '#45293f', hover: '#966c6c' },
   // Duschen: Beton mit dunkel-türkisen Flecken (Nässe)
   duschen: { base: C.b2, light: C.b3, dark: C.b1, speck: '#0b5e65', hover: C.b3 },
 };
+
+/** Alle Bodensorten (die Welt baut daraus ihre Kacheln – so fehlt keine) */
+export const FLOOR_KINDS = Object.keys(FLOORS) as FloorKind[];
 
 export const FLOOR_VARIANTS = 4;
 
