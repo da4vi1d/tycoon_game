@@ -86,7 +86,7 @@ Ziel: Es sieht aus wie ein Spiel.
 - Klick auf Raum öffnet dessen Upgrade-Panel
 
 ### Phase 4 – Grafik & Spielgefühl *(Grafik: ich)*
-- Echte isometrische Pixel Art: Figuren, Räume, Objekte
+- Echte isometrische Pixel Art: Männchen per Code-Generator (Claude), Räume & Objekte per KI + Nacharbeit (ich)
 - Lauf-Animationen, Geld-Popups, kleine Effekte
 - Feste Farbpalette und Pixelraster für einen einheitlichen Look
 
@@ -112,6 +112,10 @@ Ziel: Es sieht aus wie ein Spiel.
 - **Layout:** Welt in der Mitte, eine **Leiste unten** mit Infos und Menü – wie bei Citybuildern/Life-Sims. Aufbau-Referenz: Prison Empire Tycoon (Mobile), angepasst aufs Querformat. Nur das Prinzip wird übernommen, nicht der Look.
 - **Burger-Menü nur für System-Funktionen**, die mit dem Spiel selbst nichts zu tun haben (Speichern/Export/Import, Neues Spiel, Einstellungen). **Jede Spielfunktion bekommt ein eigenes Menü** mit eigenem Knopf in der Leiste (Bauen, Personal, Räume, Statistik …) – der breite Bildschirm hat Platz dafür.
 - **Grafik: isometrische Pixel Art.** Gilt schon für die Platzhalter-Welt in Phase 3 (isometrisches Raster, Tiefensortierung), damit später nur die Grafiken getauscht werden.
+- **Grafik-Herkunft:**
+  - **Männchen per Code generiert** (Claude): modularer Grundkörper + austauschbare Teile (Kleidung, Haare, Hautfarbe), Farbvarianten je Rolle (Häftling, Wache, Koch …), Laufanimation und Spiegelung automatisch.
+  - **Gebäude, Räume, Möbel per KI generiert + Nacharbeit** (ich): spezialisierte Pixel-Tools testen; Nacharbeit für Palette, 2:1-Winkel, Kanten.
+  - Damit beides wie aus einem Spiel aussieht, braucht es einen gemeinsamen **Styleguide** (siehe Frage 5).
 - **Riot-Alarm über Browser-Benachrichtigung** (Notification API) – erreicht mich auch, wenn der Tab im Hintergrund ist.
   - Braucht einmalig die Erlaubnis im Browser; ein- und ausschaltbar in den Einstellungen (Burger-Menü).
   - Funktioniert nur bei offenem Browser. Bei geschlossenem Tab gilt Frage 2 (Riots offline).
@@ -126,8 +130,7 @@ Ziel: Es sieht aus wie ein Spiel.
 | 1c | **Alarm Plan B:** Wie merke ich einen Riot, wenn Benachrichtigungen blockiert sind – und wie sieht der Alarm im Spiel aus? | vor Phase 2 |
 | 2 | **Riots:** Was passiert, wenn ein Riot ausbricht, während ich weg bin? Fair, aber spürbar. (Zerstören oder blockieren?) | vor Phase 2 |
 | 3 | **Das eine eigene Feature:** Was macht es zu *meinem* Spiel statt zu einer Kopie? | vor Phase 2 |
-| 5 | **Look:** Kachelgröße (z. B. 32×16), Figurengröße, Farbpalette, eigene Grafik oder Asset-Pack als Start | vor Phase 3 (Kachelgröße), Rest vor Phase 4 |
-| 5b | **Grafik-Herkunft:** Lieber generieren als selbst zeichnen. Optionen: (a) alles per KI (spezialisierte Pixel-Tools wie PixelLab/Retro Diffusion testen – allgemeine Generatoren liefern kein echtes Raster/keinen sauberen 2:1-Winkel), (b) Männchen per Code generiert (modular, Farbvarianten, Animation) + Gebäude per KI mit Nacharbeit, (c) Asset-Pack + Ergänzungen. Nacharbeit (Palette, Winkel, Kanten) fällt bei KI immer an. | vor Phase 3 |
+| 5 | **Styleguide:** Kachelgröße (z. B. 32×16), Figurengröße, Farbpalette, Lichtrichtung, Outlines – gilt für Code-Männchen *und* KI-Gebäude | vor Phase 3 (Kachelgröße), Rest vor Phase 4 |
 | 6 | **Name** des Spiels (eigener Name, nicht an das Vorbild angelehnt) | irgendwann |
 
 ## Balancing-Notizen
