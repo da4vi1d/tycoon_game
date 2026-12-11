@@ -26,6 +26,23 @@ export const BALANCE = {
   /** Ab wie vielen Sekunden Abwesenheit die Rückkehr-Meldung kommt */
   rueckkehrMeldungAbSekunden: 60,
 
+  /** Spieluhr: So viele echte Minuten dauert ein Spieltag (24 Spielstunden). 12 → 1 Spielstunde = 30 Sek. */
+  tagInMinuten: 12,
+
+  /** Uhrzeit (Spielstunde 0–24), mit der ein neues Spiel beginnt */
+  startUhrzeit: 8,
+
+  /** Die Uhr in der Leiste springt in Schritten von so vielen Spielminuten (ruhiger als jede Minute) */
+  uhrSchrittMinuten: 10,
+
+  /**
+   * Personal mit laufendem Gehalt. Kommt ab Schritt 3b (Köche, später Wachen).
+   * Ist die Kasse leer, STREIKT das Personal: es arbeitet nicht, kriegt aber auch
+   * kein Gehalt. Keine Schulden, kein Nachzahlen.
+   * Eintrag-Muster:  koch: { name: 'Koch', gehaltProMinute: 30 },
+   */
+  personal: {} as Record<string, { name: string; gehaltProMinute: number }>,
+
   upgrades: {
     zellen: {
       name: 'Zelle bauen',

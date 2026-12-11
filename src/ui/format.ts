@@ -18,3 +18,8 @@ export function duration(seconds: number): string {
   if (m > 0) return `${m} Min.`;
   return `${s} Sek.`;
 }
+
+/** Spieluhr: 08:30 */
+export function time(hour: number, minute: number): string {
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}

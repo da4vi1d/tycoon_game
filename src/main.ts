@@ -5,9 +5,10 @@ import {
   buyUpgrade,
   canAfford,
   capacity,
+  clock,
   incomePerPrisoner,
-  incomePerSecond,
   intakePerSecond,
+  netPerSecond,
   newGame,
   upgradeCost,
   wholePrisoners,
@@ -92,7 +93,14 @@ function syncWorld() {
 
 function render() {
   $('money').textContent = fmt.money(state.money);
-  $('income').textContent = `${fmt.money(incomePerSecond(state) * 60)}/Min.`;
+  const net = netPerSecond(state) * 60;
+  const income = $('income');
+  income.textContent = `${net < 0 ? '−' : ''}${fmt.money(Math.abs(net))}/Min.`;
+  income.classList.toggle('negative', net < 0);
+  const c = clock(state);
+  const step = BALANCE.uhrSchrittMinuten;
+  $('day').textContent = `Tag ${fmt.number(c.day)}`;
+  $('clock').textContent = fmt.time(c.hour, Math.floor(c.minute / step) * step);
   $('prisoners').textContent = `${wholePrisoners(state)} / ${capacity(state)}`;
   $('intake').textContent = `${fmt.number(intakePerSecond(state) * 60)}/Min.`;
   $('stat-total').textContent = fmt.money(state.totalEarned);

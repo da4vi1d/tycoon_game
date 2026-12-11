@@ -166,6 +166,7 @@ button svg { display: block; width: calc(var(--px) * var(--w, 10)); height: calc
 .stat { display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
 .stat .label { color: var(--c-muted); text-transform: uppercase; letter-spacing: var(--px); line-height: calc(var(--px) * 12); }
 .stat .value { color: var(--c-text); font-variant-numeric: tabular-nums; line-height: calc(var(--px) * 12); }
+.stat .value.negative { color: var(--red); }
 .stat-money .value { color: var(--gold); font-size: var(--fs2); line-height: calc(var(--px) * 22); }
 .actions { display: flex; gap: calc(var(--px) * 4); align-items: center; }
 
