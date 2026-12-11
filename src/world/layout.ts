@@ -155,7 +155,7 @@ export function buildLayout(cellCount: number): Layout {
 
   // Einrichtung: Tresen der Aufnahme, Schreibtisch + Schrank der Verwaltung
   // (Maße in Vielfachen von 1/16 Kachel, damit alles pixelgenau auf dem Raster sitzt)
-  props.push({ kind: 'tresen', rect: { x0: -6, y0: -1, x1: -3, y1: -0.375 }, room: 'aufnahme' });
+  props.push({ kind: 'tresen', rect: { x0: -7, y0: -0.8125, x1: -5.25, y1: -0.1875 }, room: 'aufnahme' });
   props.push({ kind: 'tisch', rect: { x0: -6.5, y0: -3.75, x1: -4.5, y1: -2.625 }, room: 'verwaltung' });
   props.push({ kind: 'schrank', rect: { x0: -3.625, y0: -4.875, x1: -2.375, y1: -3.625 }, room: 'verwaltung' });
 

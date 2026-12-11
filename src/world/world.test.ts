@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLOOR_VARIANTS, floorTile, post, prop, wallAlongX, wallAlongY, WALL_H, type FloorKind } from './blocks';
+import { FLOOR_VARIANTS, floorTile, post, prop, propBoxes, wallAlongX, wallAlongY, WALL_H, WALL_T, type FloorKind } from './blocks';
 import { Camera, defaultZoom } from './camera';
 import { Crowd, MAX_WALK_IN, WALK_SPEED } from './crowd';
 import { DIRS, gridToWorld, worldToGrid } from './iso';
@@ -308,6 +308,44 @@ describe('Layout', () => {
     expect(L.rooms.find((r) => r.id === 'aufnahme')!.upgrade).toBe('aufnahme');
     expect(L.rooms.find((r) => r.id === 'verwaltung')!.upgrade).toBe('vertrag');
     expect(L.rooms.find((r) => r.id === 'flur')!.upgrade).toBeUndefined();
+  });
+
+  it('kein Möbelstück ragt in eine Wand (auch nicht in Türöffnungen)', () => {
+    for (const n of [2, 13, 30]) {
+      const L = buildLayout(n);
+      // Wände als Rechtecke in Einheiten (1 Kachel = 16), Pfosten inklusive
+      const t = WALL_T / 2;
+      const walls = L.wallEdges.map((e) =>
+        e.axis === 'y'
+          ? { x0: e.gx * 16 - t, x1: e.gx * 16 + 16 + t, y0: e.gy * 16 - t, y1: e.gy * 16 + t }
+          : { x0: e.gx * 16 - t, x1: e.gx * 16 + t, y0: e.gy * 16 - t, y1: e.gy * 16 + 16 + t },
+      );
+      // Türen: die offenen Kanten blockieren zwar keine Wand, ein Möbelstück davor wäre aber im Weg
+      for (const p of L.props) {
+        for (const b of propBoxes(p.kind, p.rect)) {
+          const r = { x0: p.rect.x0 * 16 + b.x0, x1: p.rect.x0 * 16 + b.x1, y0: p.rect.y0 * 16 + b.y0, y1: p.rect.y0 * 16 + b.y1 };
+          for (const w of walls) {
+            const overlap = r.x0 < w.x1 && r.x1 > w.x0 && r.y0 < w.y1 && r.y1 > w.y0;
+            expect(overlap, `${p.kind} in ${p.room} berührt Wand ${JSON.stringify(w)}`).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it('Möbel stehen nicht in Türen (Verwaltung ↔ Aufnahme, Zellentüren)', () => {
+    const L = buildLayout(6);
+    const doors = [
+      { x0: -5, x1: -3, y0: -1.2, y1: -0.8 }, // Verwaltung ↔ Aufnahme
+      ...L.cells.map((c) => ({ x0: c.col, x1: c.col + 1, y0: c.laneY - 1.2, y1: c.laneY + 1.2 })),
+    ];
+    for (const p of L.props) {
+      for (const d of doors) {
+        const o = p.rect.x0 < d.x1 && p.rect.x1 > d.x0 && p.rect.y0 < d.y1 && p.rect.y1 > d.y0;
+        // Zellentür-Streifen reicht bis in die Zelle: dort darf nur die freie Kachel liegen (kein Möbel)
+        expect(o && p.kind !== 'bett' && p.kind !== 'klo' ? `${p.kind}@${p.room}` : 'ok').toBe('ok');
+      }
+    }
   });
 
   it('Möbel liegen auf dem 1/16-Raster (pixelgenau)', () => {

@@ -192,35 +192,45 @@ export function post(): Art {
 
 const u = (tiles: number) => Math.round(tiles * UNITS);
 
-/** Möbelstück passend zu seiner Grundfläche (Kacheln). Bezugspunkt = obere Ecke der Grundfläche. */
-export function prop(kind: PropKind, rect: Rect): Art {
+/**
+ * Quader eines Möbelstücks (Einheiten relativ zur oberen Ecke seiner Grundfläche).
+ * Wände ragen 2 Einheiten in den Raum (halbe Wanddicke) – Möbel halten deshalb mindestens
+ * 3 Einheiten Abstand zur Raumkante, sonst "gehen sie durch die Wand" (der Test prüft das).
+ */
+export function propBoxes(kind: PropKind, rect: Rect): Box[] {
   const w = u(rect.x1 - rect.x0);
   const d = u(rect.y1 - rect.y0);
+  const m = WALL_T / 2 + 1; // Abstand zur Raumkante
   switch (kind) {
     case 'bett':
-      return renderBoxes([
-        { x0: 1, y0: 1, z0: 0, x1: w - 1, y1: d - 1, z1: 4, mat: MAT.rahmen },
-        { x0: 2, y0: 3, z0: 4, x1: w - 2, y1: d - 2, z1: 6, mat: MAT.matratze },
-        { x0: 2, y0: 12, z0: 6, x1: w - 2, y1: d - 2, z1: 7, mat: MAT.decke },
-        { x0: 3, y0: 4, z0: 6, x1: w - 3, y1: 10, z1: 8, mat: MAT.kissen },
-        { x0: 1, y0: 1, z0: 4, x1: w - 1, y1: 3, z1: 10, mat: MAT.rahmen },
-      ]);
+      return [
+        { x0: m, y0: m, z0: 0, x1: w - m, y1: d - m, z1: 4, mat: MAT.rahmen },
+        { x0: m + 1, y0: m + 2, z0: 4, x1: w - m - 1, y1: d - m - 1, z1: 6, mat: MAT.matratze },
+        { x0: m + 1, y0: m + 11, z0: 6, x1: w - m - 1, y1: d - m - 1, z1: 7, mat: MAT.decke },
+        { x0: m + 2, y0: m + 3, z0: 6, x1: w - m - 2, y1: m + 9, z1: 8, mat: MAT.kissen },
+        { x0: m, y0: m, z0: 4, x1: w - m, y1: m + 2, z1: 10, mat: MAT.rahmen },
+      ];
     case 'klo':
-      return renderBoxes([
-        { x0: 4, y0: 2, z0: 0, x1: w - 4, y1: 6, z1: 12, mat: MAT.porzellan },
-        { x0: 4, y0: 6, z0: 0, x1: w - 4, y1: 13, z1: 7, mat: MAT.porzellan },
-      ]);
+      return [
+        { x0: m + 1, y0: m, z0: 0, x1: w - m - 1, y1: m + 4, z1: 12, mat: MAT.porzellan },
+        { x0: m + 1, y0: m + 4, z0: 0, x1: w - m - 1, y1: m + 10, z1: 7, mat: MAT.porzellan },
+      ];
     case 'tisch':
-      return renderBoxes([
+      return [
         { x0: 1, y0: 1, z0: 0, x1: w - 1, y1: d - 1, z1: 8, mat: MAT.holzDunkel },
         { x0: 0, y0: 0, z0: 8, x1: w, y1: d, z1: 10, mat: MAT.holz },
-      ]);
+      ];
     case 'schrank':
-      return renderBoxes([{ x0: 0, y0: 0, z0: 0, x1: w, y1: d, z1: 26, mat: MAT.holz }]);
+      return [{ x0: 0, y0: 0, z0: 0, x1: w, y1: d, z1: 26, mat: MAT.holz }];
     case 'tresen':
-      return renderBoxes([
+      return [
         { x0: 0, y0: 0, z0: 0, x1: w, y1: d, z1: 12, mat: MAT.beton },
         { x0: 0, y0: 0, z0: 12, x1: w, y1: d, z1: 14, mat: MAT.rahmen },
-      ]);
+      ];
   }
+}
+
+/** Möbelstück passend zu seiner Grundfläche (Kacheln). Bezugspunkt = obere Ecke der Grundfläche. */
+export function prop(kind: PropKind, rect: Rect): Art {
+  return renderBoxes(propBoxes(kind, rect));
 }
