@@ -3,7 +3,7 @@
  * Reiner Darstellungs-Test – liest nur den Grundriss, keine Simulation.
  */
 import * as THREE from 'three';
-import { Figur } from './figure3d';
+import { FigurAgent, kleidungFuer, ladeAgent } from './agent';
 import { baueZellenblock } from './zellenblock';
 import { BALANCE } from '../game/balance';
 import { setzeTageszeit, type Lichter } from './tageszeit';
@@ -86,12 +86,13 @@ function zeitSetzen(h: number) {
 zeitSetzen(festeZeit !== null ? Number(festeZeit) : spielStunde(0));
 
 // --- Figuren ------------------------------------------------------------------------------
-interface Laeufer { f: Figur; weg: [number, number][]; i: number; p: number; v: number; pause: number }
+interface Laeufer { f: FigurAgent; weg: [number, number][]; i: number; p: number; v: number; pause: number }
 const laeufer: Laeufer[] = [];
-const stehend: Figur[] = [];
-const alle: Figur[] = [];
+const stehend: FigurAgent[] = [];
+const vorlage = await ladeAgent();
+const alle: FigurAgent[] = [];
 const neu = (rolle: 'haeftling' | 'wache', n: number) => {
-  const f = new Figur({ rolle, haut: n % 4, haar: (n * 3) % 4, frisur: (['kurz', 'glatze', 'lang', 'kurz'] as const)[n % 4], bart: n % 3 === 0, tattoo: n % 2 === 1, bau: ((n * 7) % 10) / 10, outfit: rolle === 'haeftling' ? n % 5 : n % 3 });
+  const f = new FigurAgent(vorlage, kleidungFuer(rolle, n, rolle === 'haeftling' ? n % 5 : n % 3));
   scene.add(f.root);
   alle.push(f);
   return f;
@@ -105,6 +106,7 @@ layout.cells.forEach((c, k) => {
     f.setze(bed.x0 + 0.5, north ? bed.y1 - 0.18 : bed.y0 + 0.18, hoehe, 0);
     f.body.rotation.set(north ? -Math.PI / 2 : Math.PI / 2, north ? 0 : Math.PI, 0);
     f.body.position.set(0, 0.07, 0);
+    f.friere();
   };
   if (k % 3 === 0) liegen(0.93, k);
   else if (k % 3 === 1) {
@@ -188,3 +190,4 @@ function frame() {
 }
 frame();
 (window as unknown as Record<string, unknown>).__info = () => ({ drawCalls: renderer.info.render.calls, dreiecke: renderer.info.render.triangles, statischeDreiecke: dreiecke, zoom });
+document.title = 'bereit';
