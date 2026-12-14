@@ -117,11 +117,11 @@ Ziel: Der Prison-Twist – Profit gegen Sicherheit gegen Bedürfnisse.
 - **Spieluhr & Gehälter (3a):** Ein Spieltag dauert **12 Minuten** (Uhr in der Leiste). Personal kostet laufend Gehalt. Die Kasse geht **nie ins Minus**: Ist sie leer, **streikt** das Personal (keine Wirkung, kein Gehalt, kein Nachzahlen).
 - **Kantine & Hunger (3b):** Eine große Kantine für alle. Drei Mahlzeiten am Tag (7, 12, 18 Uhr). Köche (weiß, Kochmütze) kochen Portionen, Tische begrenzen den Platz (Upgrade „Kantine“, sichtbar bis 6 Tische). Ein Koch ist von Anfang an da.
 - **Zellenblöcke & Duschen (3c):** Max. **12 Zellen (24 Betten) je Block**, jeder Block hat eigene Duschen am Gangende. Neuer Block per Upgrade „Neuer Zellenblock“ (teuer, ×4). Dreck steigt, Duschen bauen ihn ab (Upgrade „Duschen“).
-- **Bequemere Zellen (3d):** Schlafmangel = Bequemlichkeit des Betts. 4 sichtbare Stufen (dickere Matratze, Wolldecke, Regal, Fernseher).
+- **Zellen-Ausstattung (3d, in 3f aufgeteilt):** Jeder Gegenstand einzeln: **Bessere Betten** (2 Stufen: dickere Matratze, Wolldecke) senken den Schlafmangel. **Regal** und **Fernseher** (braucht das Regal) geben **Zufriedenheit** (0–100 %), die Stress abzieht (bis −20). Alles sichtbar in jeder Zelle.
 - **Wachen, Unruhe, Riot, Alarm (3e):** Wachen (blau, Schirmmütze) im Wachraum an der Aufnahme einstellen, sie laufen Streife. Liegt der Stress über 50 %, füllt sich die **Unruhe**; bei 100 % gibt es einen **Riot**: keine Pauschale (ca. 20 Min., mit Wachen kürzer), danach **Reparatur** (ca. 5 Min. Einnahmen, nie ins Minus) und eine Ruhephase. Alarm: Desktop-Benachrichtigung (im Menü einschaltbar) + blinkender Tab-Titel + roter Rahmen und Banner im Spiel.
 - **Riots offline:** Während du weg bist, höchstens **ein** Riot (ab 5 Min. Abwesenheit). Das Willkommen-Fenster sagt, was passiert ist.
 - **Personal-Menü (3f):** Eigener Knopf „Personal“ in der Leiste mit allen Angestellten, Gehältern und ob es genug sind. Rotes „!“ am Knopf, wenn irgendwo Personal fehlt.
-- **Stress** = Hunger 50 % + Dreck 30 % + Schlafmangel 20 % + **bis zu 25 Punkte, wenn Wachen fehlen** (3f, siehe Balancing). Hoher Stress kürzt die Pauschale (bei 100 % um die Hälfte).
+- **Stress** = Hunger 50 % + Dreck 30 % + Schlafmangel 20 % + **bis zu 25 Punkte, wenn Wachen fehlen** (3f, siehe Balancing) − Zufriedenheit × 0,2. Hoher Stress kürzt die Pauschale (bei 100 % um die Hälfte).
 - **Simulation aggregiert:** Bedürfnisse sind Durchschnittswerte (0–100), die Männchen spielen sie nur nach (Sprechblasen für Hunger/Dreck/Wut).
 - Alle Zahlen in `src/game/balance.ts`, alte Spielstände laufen weiter.
 
@@ -136,6 +136,7 @@ Ziel: Der Prison-Twist – Profit gegen Sicherheit gegen Bedürfnisse.
 - Weitere Personaltypen: Hausmeister, Ärzte
 - Bauzeit für neue Räume
 - Zufällige Ereignisse (Inspektion, Schmuggel, Grippewelle …)
+- **Gefängnis-Bewertung** (Idee aus Phase 3): Das Gefängnis wird bewertet (z. B. Sterne/Inspektion). Dann zählt die Zufriedenheit auch, wenn der Stress schon bei 0 ist.
 
 ### Phase 6 – Prestige
 - Medium- und Maximum-Security als neue Standorte
@@ -181,4 +182,4 @@ Ziel: Der Prison-Twist – Profit gegen Sicherheit gegen Bedürfnisse.
   - Ohne Wachen-Stress waren Wachen nutzlos: Wer Duschen und Betten ausbaut, kam nie über 43 % Stress, also nie ein Riot. Deshalb macht **fehlende Bewachung jetzt selbst Stress** (`stressUnbewacht: 25`). Wachen lohnen sich so ab etwa 12 Häftlingen.
   - Wer Köche und Wachen ignoriert, bekommt jetzt etwa alle 30–45 Min. einen Riot; mit leerer Kasse streikt dann auch der Koch und es schaukelt sich hoch, bis der Riot vorbei ist. Hart, aber selbst verschuldet – beim Spielen beobachten.
   - Wer Personal mitzieht: kein Riot, ~50.000 €/Min. nach 2 Std., 5 Blöcke. Danach wird der nächste Block (640.000 €) zum langen Sparziel.
-  - „Bequemere Zellen“ ist nach ~15 Min. ausgebaut – evtl. teurer machen.
+  - „Bequemere Zellen“ war nach ~15 Min. ausgebaut → aufgeteilt in Betten (400/1.200 €), Regal (1.500 €), Fernseher (6.000 €).

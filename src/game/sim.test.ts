@@ -9,6 +9,7 @@ import {
   dirtTarget,
   maxBeds,
   guardCover,
+  happiness,
   prisonersInBlock,
   repairCost,
   riotDuration,
@@ -324,7 +325,7 @@ describe('Zellenblöcke & Duschen', () => {
   });
 });
 
-describe('Schlaf (Bequemere Zellen)', () => {
+describe('Schlaf & Zellen-Ausstattung', () => {
   it('die Stress-Gewichte ergeben zusammen 1', () => {
     const g = BALANCE.stressGewichte;
     expect(g.hunger + g.dreck + g.schlaf).toBeCloseTo(1);
@@ -345,6 +346,37 @@ describe('Schlaf (Bequemere Zellen)', () => {
     expect(sleepLack(s)).toBe(0);
     expect(upgradeBlocked(s, 'komfort')).toBe(true);
     expect(s.levels.komfort).toBe(Math.ceil(BALANCE.schlafMangelBasis / BALANCE.upgrades.komfort.wirkung));
+    expect(s.levels.komfort).toBe(BALANCE.upgrades.komfort.maxStufe);
+  });
+
+  it('Fernseher gibt es erst mit Regal, beides nur einmal', () => {
+    const s = newGame(0);
+    s.money = 1e12;
+    expect(upgradeBlocked(s, 'fernseher')).toBe(true);
+    expect(buyUpgrade(s, 'regal')).toBe(true);
+    expect(buyUpgrade(s, 'regal')).toBe(false);
+    expect(buyUpgrade(s, 'fernseher')).toBe(true);
+    expect(buyUpgrade(s, 'fernseher')).toBe(false);
+    expect(happiness(s)).toBe(100);
+  });
+
+  it('Zufriedenheit zieht Stress ab', () => {
+    const s = newGame(0);
+    const vorher = stress(s);
+    s.levels.regal = 1;
+    expect(stress(s)).toBeCloseTo(vorher - BALANCE.upgrades.regal.wirkung * BALANCE.zufriedenheitGegenStress);
+  });
+
+  it('alter Spielstand mit „Bequemere Zellen“ Stufe 4 bekommt Betten, Regal und Fernseher', () => {
+    const s = newGame(0);
+    s.levels.komfort = 4;
+    const t = importString(exportString(s), 0);
+    expect(t.levels.komfort).toBe(2);
+    expect(t.levels.regal).toBe(1);
+    expect(t.levels.fernseher).toBe(1);
+    s.levels.komfort = 3;
+    const u = importString(exportString(s), 0);
+    expect([u.levels.komfort, u.levels.regal, u.levels.fernseher]).toEqual([2, 1, 0]);
   });
 });
 

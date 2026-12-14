@@ -32,7 +32,8 @@ import {
 } from './figures';
 import { DIRS, TILE_W, UNITS, gridToWorld, worldToGrid } from './iso';
 import {
-  MAX_COMFORT,
+  ALL_FURNISH,
+  type Furnish,
   MAX_SHOWERS,
   MAX_TABLES,
   buildLayout,
@@ -76,7 +77,8 @@ export interface WorldState {
   /** Duschplätze je Block */
   showerPlaces: number;
   /** Stufe „Bequemere Zellen“ */
-  comfort: number;
+  /** Ausstattung der Zellen */
+  furnish: Furnish;
   /** Duschzeit */
   shower: boolean;
   /** Riot läuft */
@@ -200,7 +202,7 @@ export class World {
     items.wallY = this.artOffsets.wallY.grid;
     items.post = this.artOffsets.post.grid;
     // Möbel: alle Sorten stehen schon im Layout mit einem Zellenpaar (Nord- und Südzelle sind gespiegelt)
-    const allProps = [0, 1, 2, 3, 4].flatMap((comfort) => buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS, comfort }).props);
+    const allProps = ALL_FURNISH.flatMap((furnish) => buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS, furnish }).props);
     for (const p of allProps) {
       const k = this.propKey(p.kind, p.rect, p.flip, p.variant);
       if (!items[k]) {
@@ -327,11 +329,11 @@ export class World {
     const cells = cellsForBeds(s.beds);
     const tables = tablesForLevel(s.kantineLevel);
     const showers = Math.min(MAX_SHOWERS, s.showerPlaces);
-    const comfort = Math.min(MAX_COMFORT, s.comfort);
-    const key = `${cells}|${tables}|${s.blocks}|${showers}|${comfort}`;
+    const f = s.furnish;
+    const key = `${cells}|${tables}|${s.blocks}|${showers}|${f.bed}|${f.shelf}|${f.tv}`;
     if (key !== this.layoutKey) {
       this.layoutKey = key;
-      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers, comfort });
+      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers, furnish: f });
       this.rebuild();
     }
     // Beim Riot gibt es kein Essen, kein Duschen und keine Nachtruhe

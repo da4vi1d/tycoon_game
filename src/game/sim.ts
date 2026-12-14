@@ -74,8 +74,22 @@ export function maxBeds(s: GameState): number {
 /** Kann dieses Upgrade gerade gar nicht gekauft werden (unabhängig vom Geld)? */
 export function upgradeBlocked(s: GameState, id: UpgradeId): boolean {
   if (id === 'zellen') return capacity(s) + BALANCE.upgrades.zellen.wirkung > maxBeds(s);
-  if (id === 'komfort') return sleepLack(s) <= 0;
+  const u = BALANCE.upgrades[id] as { maxStufe?: number; braucht?: UpgradeId };
+  if (u.maxStufe !== undefined && s.levels[id] >= u.maxStufe) return true;
+  if (u.braucht && s.levels[u.braucht] <= 0) return true;
   return false;
+}
+
+/** Fehlt nur ein anderes Upgrade (z. B. Fernseher ohne Regal)? */
+export function upgradeNeeds(s: GameState, id: UpgradeId): UpgradeId | null {
+  const u = BALANCE.upgrades[id] as { braucht?: UpgradeId };
+  return u.braucht && s.levels[u.braucht] <= 0 ? u.braucht : null;
+}
+
+/** Zufriedenheit 0–100 aus der Zellen-Ausstattung */
+export function happiness(s: GameState): number {
+  const up = BALANCE.upgrades;
+  return Math.min(100, s.levels.regal * up.regal.wirkung + s.levels.fernseher * up.fernseher.wirkung);
 }
 
 export function intakePerSecond(s: GameState): number {
@@ -100,7 +114,8 @@ export function stress(s: GameState): number {
   const g = BALANCE.stressGewichte;
   const calm = s.calm > 0 ? BALANCE.ruheStressSenkung : 0;
   const unguarded = BALANCE.stressUnbewacht * (1 - guardCover(s));
-  return Math.min(100, Math.max(0, g.hunger * s.hunger + g.dreck * s.dirt + g.schlaf * sleepLack(s) + unguarded - calm));
+  const happy = happiness(s) * BALANCE.zufriedenheitGegenStress;
+  return Math.min(100, Math.max(0, g.hunger * s.hunger + g.dreck * s.dirt + g.schlaf * sleepLack(s) + unguarded - happy - calm));
 }
 
 // ---------- Wachen, Unruhe, Riot ----------
