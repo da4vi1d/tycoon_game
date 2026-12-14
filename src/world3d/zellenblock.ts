@@ -305,12 +305,43 @@ function baueAnkunft(s: Sammler, v: Vorlagen | undefined, layout: Layout) {
 export const tuerHoehe = (kind: string) => (kind === 'tor' ? 2.4 : kind === 'zelle' ? 1.25 : 1.1);
 
 /** Gittertür (Rahmen + Stäbe), eine Kachel breit entlang +x, Drehpunkt im Ursprung */
-export function baueTuer(hh: number): THREE.Mesh {
+export function baueTuer(hh: number, kind = 'zelle', v?: Vorlagen): THREE.Mesh {
+  const asset = v ? tuerAsset(kind, v) : null;
+  if (asset) return asset;
   const s = new Sammler();
   for (const x of [0.03, 0.97]) s.box(x, hh / 2, 0, 0.06, hh, 0.06, COL.tuerRahmen, 0, 0.015);
   s.box(0.5, hh - 0.03, 0, 0.98, 0.07, 0.07, COL.tuerRahmen, 0, 0.015);
   s.box(0.5, 0.05, 0, 0.98, 0.05, 0.05, COL.tuerRahmen, 0, 0.015);
   for (let i = 0; i < 5; i++) s.box(0.14 + i * 0.18, hh / 2 - 0.02, 0, 0.03, hh - 0.1, 0.03, COL.chrom, 0, 0.008);
+  return s.mesh();
+}
+
+/** Türblatt aus den Polyfork-Modellen (Drehpunkt = Scharnier bei x=0, Blatt reicht bis x≈1). */
+const TUER_ASSET: Record<string, { name: string; blatt: string }> = {
+  zelle: { name: 'barred-cell-door', blatt: 'door' },
+  schleuse: { name: 'fire-door-set', blatt: 'door-leaf' },
+  hof: { name: 'fire-door-set', blatt: 'door-leaf' },
+  kantine: { name: 'door-set-single', blatt: 'door-leaf' },
+  duschen: { name: 'door-set-single', blatt: 'door-leaf' },
+  bibliothek: { name: 'door-set-single', blatt: 'door-leaf' },
+};
+const TUER_MASS = 0.62;
+
+function tuerAsset(kind: string, v: Vorlagen): THREE.Mesh | null {
+  const def = TUER_ASSET[kind];
+  const g = def && v[def.name];
+  if (!g) return null;
+  let blatt: THREE.Object3D | undefined;
+  g.scene.traverse((o) => { if (o.name === def.blatt) blatt = o; });
+  if (!blatt) return null;
+  const b = blatt.clone();
+  if (def.name === 'fire-door-set') { b.matrix.identity(); b.matrix.decompose(b.position, b.quaternion, b.scale); } // im Modell steht das Blatt offen
+  b.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(b);
+  const breite = box.max.x - box.min.x;
+  const streck = 0.96 / (breite * TUER_MASS);
+  const s = new Sammler();
+  s.modell(b, 0.5, 0, 0, TUER_MASS, undefined, 0, streck);
   return s.mesh();
 }
 

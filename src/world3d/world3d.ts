@@ -80,7 +80,7 @@ export class World3D {
   // Türen: Gittertüren, die nach Tagesplan oder bei Annäherung aufschwingen
   private tueren: { door: Door; pivot: THREE.Group; p: number; ziel: number; basis: number }[] = [];
   private tuerTakt = 0;
-  private tuerMeshe = new Map<number, THREE.Mesh>();
+  private tuerMeshe = new Map<string, THREE.Mesh>();
 
   // Figuren und Fahrzeuge
   private personen = new Map<number, Ansicht>();
@@ -179,9 +179,9 @@ export class World3D {
     this.tueren = [];
     for (const d of L.doors) {
       const hh = tuerHoehe(d.kind);
-      const schluessel = d.kind === 'tor' ? -1 : hh;
+      const schluessel = d.kind === 'tor' ? '-1' : d.kind;
       let m = this.tuerMeshe.get(schluessel);
-      if (!m) { m = (d.kind === 'tor' ? baueTorFluegel(this.vorlage) : null) ?? baueTuer(hh); this.tuerMeshe.set(schluessel, m); }
+      if (!m) { m = (d.kind === 'tor' ? baueTorFluegel(this.vorlage) : null) ?? baueTuer(hh, d.kind, this.vorlage); this.tuerMeshe.set(schluessel, m); }
       const pivot = new THREE.Group();
       pivot.add(m.clone());
       pivot.position.set(d.gx, 0, d.gy);

@@ -27,6 +27,10 @@ Die Modelle wurden für „Prison Tycoon“ verändert: Kleidung, Haut-, Haar- u
 einzelne Teile (Taschen, Werkzeug, Rucksack, Mützen bei Häftlingen) werden ausgeblendet, die spitze Nase wurde zu einem Block
 abgeflacht. Die Dateien selbst sind unverändert.
 
+### Türen (14.12.)
+
+`barred-cell-door` (Zellentür), `fire-door-set` (Schleusen, Hof), `door-set-single` (Kantine, Duschen, Bibliothek): Polyfork, CC BY 4.0. Im Spiel wird nur das Türblatt verwendet, in der Breite gestreckt.
+
 ## Sichtbar im Spiel
 
 Die Namensnennung steht im 3D-Prototyp (`proto3d.html`) und im Hauptspiel im Burger-Menü unter „Credits“ (nur bei `?3d=1`).
