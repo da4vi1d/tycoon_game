@@ -13,7 +13,8 @@ Basis: [konzept.md](konzept.md). Dieses Dokument hält fest, was wir daraus **wi
 | Styleguide | ✅ steht ([styleguide.md](styleguide.md)) – 🟡-Punkte sind Arbeitsstand |
 | 2 – Die Pixelwelt | ✅ fertig, online |
 | 3 – Bedürfnisse & Konflikt | ✅ umgesetzt (3a–3e online, 3f Personal-Menü + Balancing im letzten PR) – Details unten |
-| 4 – Grafik & Spielgefühl | **als Nächstes** |
+| 3h – Strom & Wasser (vor Bewertung) | **als Nächstes** (noch zu planen) |
+| 4 – Grafik & Spielgefühl | danach |
 
 **Reihenfolge geändert:** Pixelwelt vorgezogen (vorher Phase 3), weil ich schnell etwas sehen will. Die Welt visualisiert zuerst den Phase-1-Stand; Bedürfnisse & Riots kommen danach direkt in die sichtbare Welt.
 
@@ -138,6 +139,7 @@ Ziel: Der Prison-Twist – Profit gegen Sicherheit gegen Bedürfnisse.
 - Bauzeit für neue Räume
 - Zufällige Ereignisse (Inspektion, Schmuggel, Grippewelle …)
 - **Wohlfühl-Räume** (Pausenraum für Wachen usw.): kosten laufend Geld und bringen nur über die Bewertung etwas – deshalb zusammen mit ihr bauen (Davids Idee).
+- **Strom & Wasser** (Davids Wunsch, kommt **vor** der Bewertung): Ohne Energie- und Wassersystem könnten Duschen und Räume gar nicht funktionieren. Noch nicht geplant, eigener Schritt/Thread.
 - **Gefängnis-Bewertung** (Idee aus Phase 3): Das Gefängnis wird bewertet (z. B. Sterne/Inspektion). Dann zählt die Zufriedenheit auch, wenn der Stress schon bei 0 ist.
 
 ### Phase 6 – Prestige
