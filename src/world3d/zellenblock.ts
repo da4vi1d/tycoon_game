@@ -113,22 +113,10 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     post(p1[0], p1[1], h);
     post(p2[0], p2[1], h);
   }
+  // Türen sind beweglich (World3D baut sie aus `baueTuer`); hier stehen nur die Pfosten
   for (const d of layout.doors) {
     if (!inside(A, d.cx, d.cy)) continue;
-    const tor = d.kind === 'tor';
-    // Zellentür: Gitterfüllung mit gelbem Rahmen, steht in der Öffnung
-    const quer = d.axis === 'y';
-    const cx = quer ? d.gx + 0.5 : d.gx;
-    const cz = quer ? d.gy : d.gy + 0.5;
-    const hh = tor ? 1.6 : d.kind === 'zelle' ? 1.25 : 1.1;
-    const seite = (o: number) => s.box(quer ? cx + o : cx, hh / 2, quer ? cz : cz + o, quer ? 0.06 : 0.06, hh, 0.06, COL.tuerRahmen, 0, 0.015);
-    seite(-0.47); seite(0.47);
-    s.box(cx, hh - 0.03, cz, quer ? 0.98 : 0.07, 0.07, quer ? 0.07 : 0.98, COL.tuerRahmen, 0, 0.015);
-    for (let i = 0; i < 5; i++) {
-      const o = -0.36 + i * 0.18;
-      s.box(quer ? cx + o : cx, hh / 2 - 0.02, quer ? cz : cz + o, 0.03, hh - 0.1, 0.03, COL.chrom, 0, 0.008);
-    }
-    post(quer ? d.gx : d.gx, quer ? d.gy : d.gy, 1.25);
+    post(d.gx, d.gy, 1.25);
   }
   for (const [k, h] of postH) {
     const [x, y] = k.split(',').map(Number);
@@ -201,9 +189,9 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     else zeichneProp(s, { kind: 'bus', rect: { x0: -22.4, y0: -9, x1: -20.6, y1: -4.5 }, room: 'aussen' });
     if (vorlagen?.['city-taxi']) s.modell(vorlagen['city-taxi'].scene.clone(), -22.2, -17, Math.PI, 0.62);
     if (vorlagen?.['garbage-truck']) s.modell(vorlagen['garbage-truck'].scene.clone(), -20.9, 19, 0, 0.62);
-    if (vorlagen?.['lifting-barrier-arm']) s.modell(vorlagen['lifting-barrier-arm'].scene.clone(), -19, 0.5, Math.PI / 2, 0.62);
-    if (vorlagen?.['walk-through-security-arch']) s.modell(vorlagen['walk-through-security-arch'].scene.clone(), 1, -11, 0, 0.62);
   }
+  if (ganz) baueAnkunft(s, vorlagen, layout);
+  if (ganz && vorlagen?.['walk-through-security-arch']) s.modell(vorlagen['walk-through-security-arch'].scene.clone(), 1, -11, 0, 0.62);
   if (ganz) zeichneZaun(s, layout.fenceEdges, layout.fencePosts, (x, y) => inside(A, x, y));
 
   // --- Sockel + Rasen ---------------------------------------------------------------------
@@ -278,4 +266,50 @@ function stacheldraht(s: Sammler, mx: number, my: number, quer: boolean, h: numb
     const o = -0.4 + i * 0.2;
     s.box(quer ? mx + o : mx, y - 0.05, quer ? my : my + o, 0.035, 0.035, 0.035, '#6e747a', 0.8, 0.001);
   }
+}
+
+/**
+ * Ankunftsbereich: Tor mit Schranke und Wachhaus, Warteschlangen-Absperrung bis zur Aufnahme,
+ * innerer Sicherheitszaun mit Flutlichtern, Sicherheitsbogen am Eingang der Aufnahme.
+ */
+function baueAnkunft(s: Sammler, v: Vorlagen | undefined, layout: Layout) {
+  const m = (name: string, x: number, z: number, dreh = 0, mass = 0.62) => {
+    if (v?.[name]) s.modell(v[name].scene.clone(), x, z, dreh, mass);
+  };
+  const M = layout.mauer;
+  const torX = M.x0;
+  // Schranke im Tor, Wachhaus daneben
+  m('lifting-barrier-arm', torX + 0.8, 0.5, Math.PI / 2);
+  m('security-gatehouse', torX + 1.8, -1.6, Math.PI / 2, 0.36);
+  // Absperrung entlang des Wegs vom Tor zur Aufnahme
+  m('queue-barrier-stanchion-run', -12.5, -0.2, Math.PI / 2);
+  m('queue-barrier-stanchion-run', -12.5, 1.2, Math.PI / 2);
+  // Sicherheitsbogen am Eingang der Aufnahme
+  m('walk-through-security-arch', GATE_X_3D - 1.2, 1, Math.PI / 2);
+  // Innerer Zaun um die Ankunftszone (Nord- und Südseite), geschlossen an der Aufnahme
+  const edges: { gx: number; gy: number; axis: 'x' | 'y' }[] = [];
+  const posts: { gx: number; gy: number }[] = [];
+  for (let gx = M.x0 + 1; gx < GATE_X_3D; gx++) {
+    edges.push({ gx, gy: -3, axis: 'y' }, { gx, gy: 4, axis: 'y' });
+  }
+  for (let gx = M.x0 + 1; gx <= GATE_X_3D; gx++) posts.push({ gx, gy: -3 }, { gx, gy: 4 });
+  zeichneZaun(s, edges, posts, () => true);
+  // Flutlichter an den Ecken der Zone und am Tor
+  for (const [x, z] of [[M.x0 + 1, -3.4], [M.x0 + 1, 4.4], [GATE_X_3D - 0.5, -3.4], [GATE_X_3D - 0.5, 4.4]] as const) m('floodlight-mast', x, z, 0, 0.22);
+  m('pa-horn-post', -10.5, -3.4, 0);
+  m('speed-limit-sign', M.x0 - 0.8, 3.2, Math.PI / 2, 0.5);
+}
+const GATE_X_3D = -8;
+
+/** Höhe der Gittertür je Türart */
+export const tuerHoehe = (kind: string) => (kind === 'tor' ? 1.6 : kind === 'zelle' ? 1.25 : 1.1);
+
+/** Gittertür (Rahmen + Stäbe), eine Kachel breit entlang +x, Drehpunkt im Ursprung */
+export function baueTuer(hh: number): THREE.Mesh {
+  const s = new Sammler();
+  for (const x of [0.03, 0.97]) s.box(x, hh / 2, 0, 0.06, hh, 0.06, COL.tuerRahmen, 0, 0.015);
+  s.box(0.5, hh - 0.03, 0, 0.98, 0.07, 0.07, COL.tuerRahmen, 0, 0.015);
+  s.box(0.5, 0.05, 0, 0.98, 0.05, 0.05, COL.tuerRahmen, 0, 0.015);
+  for (let i = 0; i < 5; i++) s.box(0.14 + i * 0.18, hh / 2 - 0.02, 0, 0.03, hh - 0.1, 0.03, COL.chrom, 0, 0.008);
+  return s.mesh();
 }

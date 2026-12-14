@@ -8,12 +8,12 @@
 import * as THREE from 'three';
 import { Crowd, Patrol } from '../world/crowd';
 import { Fleet, VEHICLE_LEN, vehicleKindFor } from '../world/vehicles';
-import { MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
+import { type Door, MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
 import type { WorldHooks, WorldState } from '../world/world';
 import { FigurAgent, kleidungFuer, ladeAgent, type Kleidung, type Vorlagen } from './agent';
 import { Sammler } from './model';
 import { setzeTageszeit, type Lichter } from './tageszeit';
-import { baueZellenblock } from './zellenblock';
+import { baueTuer, baueZellenblock, tuerHoehe } from './zellenblock';
 
 /** Mehr Häftlinge zeichnet die 3D-Welt nicht (jede Figur kostet viele Draw Calls) */
 export const MAX_FIGUREN_3D = 40;
@@ -73,6 +73,11 @@ export class World3D {
   private ziel = new THREE.Vector3();
   private stunde = -1;
   private letzteMinute = -1;
+
+  // Türen: Gittertüren, die nach Tagesplan oder bei Annäherung aufschwingen
+  private tueren: { door: Door; pivot: THREE.Group; p: number; ziel: number; basis: number }[] = [];
+  private tuerTakt = 0;
+  private tuerMeshe = new Map<number, THREE.Mesh>();
 
   // Figuren und Fahrzeuge
   private personen = new Map<number, Ansicht>();
@@ -167,6 +172,20 @@ export class World3D {
     const { mesh, lampen } = baueZellenblock({ x0: g.x0, y0: g.y0, x1: g.x1, y1: g.y1 }, true, this.vorlage, L, false);
     this.statisch = mesh;
     this.scene.add(mesh);
+    for (const d of this.tueren) this.scene.remove(d.pivot);
+    this.tueren = [];
+    for (const d of L.doors) {
+      const hh = tuerHoehe(d.kind);
+      let m = this.tuerMeshe.get(hh);
+      if (!m) { m = baueTuer(hh); this.tuerMeshe.set(hh, m); }
+      const pivot = new THREE.Group();
+      pivot.add(m.clone());
+      pivot.position.set(d.gx, 0, d.gy);
+      const basis = d.axis === 'x' ? -Math.PI / 2 : 0;
+      pivot.rotation.y = basis;
+      this.scene.add(pivot);
+      this.tueren.push({ door: d, pivot, p: 0, ziel: 0, basis });
+    }
 
     // warme Lampen in den Zellen (höchstens 8), kaltes Licht in den Gängen
     for (const l of lampen.slice(0, 8)) {
@@ -275,10 +294,43 @@ export class World3D {
     this.crowd.update(dt);
     this.patrol.update(dt);
     this.fahrzeugeAktualisieren(dt);
+    this.tuerenAktualisieren(dt);
     this.figurenAktualisieren(dt);
     for (const k of this.koeche) k.fig.animiere(dt, false);
     this.kameraSetzen();
     this.renderer.render(this.scene, this.kamera);
+  }
+
+  /** Soll die Tür offen sein? Wie in der Pixelwelt: nach Tagesphase, und solange jemand davor steht */
+  private tuerOffen(d: Door, s: WorldState): boolean {
+    if (s.riot) return true;
+    const ph = s.phase;
+    let byPhase = false;
+    switch (d.kind) {
+      case 'zelle': byPhase = ph !== 'einschluss' && ph !== 'nachtruhe'; break;
+      case 'kantine': byPhase = ph === 'essen'; break;
+      case 'duschen': byPhase = ph === 'duschen'; break;
+      case 'hof': byPhase = ph === 'freizeit' && s.hof.sitz; break;
+      case 'bibliothek': byPhase = (ph === 'freizeit' || ph === 'freizeitInnen') && s.bibliothek > 0; break;
+      case 'tor': byPhase = this.fleet.vehicles.some((v) => v.state === 'halt'); break;
+    }
+    if (byPhase) return true;
+    if (this.crowd.anyoneNear(d.cx, d.cy, 1.4)) return true;
+    return this.patrol.guards.some((g) => Math.abs(g.x - d.cx) <= 1.4 && Math.abs(g.y - d.cy) <= 1.4);
+  }
+
+  private tuerenAktualisieren(dt: number): void {
+    this.tuerTakt += dt;
+    const s = this.lastState;
+    if (s && this.tuerTakt >= 0.25) {
+      this.tuerTakt = 0;
+      for (const d of this.tueren) d.ziel = this.tuerOffen(d.door, s) ? 1 : 0;
+    }
+    for (const d of this.tueren) {
+      if (d.p === d.ziel) continue;
+      d.p += Math.sign(d.ziel - d.p) * Math.min(Math.abs(d.ziel - d.p), dt * 2.5);
+      d.pivot.rotation.y = d.basis + d.p * (Math.PI / 2) * 0.95;
+    }
   }
 
   private drehen(a: Ansicht, ziel: number, dt: number): void {
