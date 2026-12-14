@@ -119,6 +119,7 @@ Ziel: Der Prison-Twist – Profit gegen Sicherheit gegen Bedürfnisse.
 - **Zellenblöcke & Duschen (3c):** Max. **12 Zellen (24 Betten) je Block**, jeder Block hat eigene Duschen am Gangende. Neuer Block per Upgrade „Neuer Zellenblock“ (teuer, ×4). Dreck steigt, Duschen bauen ihn ab (Upgrade „Duschen“).
 - **Zellen-Ausstattung (3d, in 3f aufgeteilt):** Jeder Gegenstand einzeln: **Bessere Betten** (2 Stufen: dickere Matratze, Wolldecke) senken den Schlafmangel. **Regal** und **Fernseher** (braucht das Regal) geben **Zufriedenheit** (0–100 %), die Stress abzieht (bis −20). Alles sichtbar in jeder Zelle.
 - **Wachen, Unruhe, Riot, Alarm (3e):** Wachen (blau, Schirmmütze) im Wachraum an der Aufnahme einstellen, sie laufen Streife. Liegt der Stress über 50 %, füllt sich die **Unruhe**; bei 100 % gibt es einen **Riot**: keine Pauschale (ca. 20 Min., mit Wachen kürzer), danach **Reparatur** (ca. 5 Min. Einnahmen, nie ins Minus) und eine Ruhephase. Alarm: Desktop-Benachrichtigung (im Menü einschaltbar) + blinkender Tab-Titel + roter Rahmen und Banner im Spiel.
+- **Schutzausrüstung (3g):** Upgrade im Wachraum, 3 Stufen, in der Welt sichtbar: Weste, Helm, Schild. Jede Stufe macht Riots bei voller Bewachung kürzer (−4 %) und die Reparatur 20 % billiger.
 - **Riots offline:** Während du weg bist, höchstens **ein** Riot (ab 5 Min. Abwesenheit). Das Willkommen-Fenster sagt, was passiert ist.
 - **Personal-Menü (3f):** Eigener Knopf „Personal“ in der Leiste mit allen Angestellten, Gehältern und ob es genug sind. Rotes „!“ am Knopf, wenn irgendwo Personal fehlt.
 - **Stress** = Hunger 50 % + Dreck 30 % + Schlafmangel 20 % + **bis zu 25 Punkte, wenn Wachen fehlen** (3f, siehe Balancing) − Zufriedenheit × 0,2. Hoher Stress kürzt die Pauschale (bei 100 % um die Hälfte).
@@ -136,6 +137,7 @@ Ziel: Der Prison-Twist – Profit gegen Sicherheit gegen Bedürfnisse.
 - Weitere Personaltypen: Hausmeister, Ärzte
 - Bauzeit für neue Räume
 - Zufällige Ereignisse (Inspektion, Schmuggel, Grippewelle …)
+- **Wohlfühl-Räume** (Pausenraum für Wachen usw.): kosten laufend Geld und bringen nur über die Bewertung etwas – deshalb zusammen mit ihr bauen (Davids Idee).
 - **Gefängnis-Bewertung** (Idee aus Phase 3): Das Gefängnis wird bewertet (z. B. Sterne/Inspektion). Dann zählt die Zufriedenheit auch, wenn der Stress schon bei 0 ist.
 
 ### Phase 6 – Prestige
