@@ -3,7 +3,7 @@
  * Der Grundriss bleibt unverändert – hier wird nur anders gezeichnet.
  */
 import * as THREE from 'three';
-import { buildLayout, TOR_W, TOR_Y, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
+import { buildLayout, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_STAND_Y, SCHALTER_X0, TOR_W, TOR_Y, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
 import { COL, Sammler } from './model';
 import { zeichneProp, zeichneZaun } from './props';
 import type { Vorlagen } from './agent';
@@ -122,6 +122,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
   // Türen sind beweglich (World3D baut sie aus `baueTuer`); hier stehen nur die Pfosten
   for (const d of layout.doors) {
     if (!inside(A, d.cx, d.cy) || d.kind === 'tor') continue;
+    if (d.kind === 'schleuse' && d.gy % 2 !== 0) continue; // kein Mittelpfosten: die Schleuse ist ein durchgehendes Gitter
     post(d.gx, d.gy, 1.25);
   }
   for (const [k, h] of postH) {
@@ -136,8 +137,9 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     if (!inside(A, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)) continue;
     if (p.kind === 'hochbett') hochbett(s, p);
     else if (p.kind === 'klo') klo(s, r);
+    else if (p.kind === 'fernseher') fernseher(s, p);
     else if (p.kind === 'regal') regal(s, p);
-    else if (p.kind === 'dusche') dusche(s, r);
+    else if (p.kind === 'dusche') dusche(s, p);
     else zeichneProp(s, p, vorlagen);
   }
 
@@ -218,21 +220,57 @@ function hochbett(s: Sammler, p: Prop) {
   const r = p.rect;
   const cx = (r.x0 + r.x1) / 2;
   const cz = (r.y0 + r.y1) / 2;
-  const L = r.y1 - r.y0 - 0.1;
-  const B = r.x1 - r.x0 - 0.16;
+  const L = r.y1 - r.y0 - 0.08;
+  const B = r.x1 - r.x0 - 0.14;
   const kopfN = !p.flip; // Kopfende nach Norden (kleineres y)
-  const kz = kopfN ? r.y0 + 0.2 : r.y1 - 0.2;
-  const dicke = (p.variant ?? 0) >= 1 ? 0.13 : 0.08;
+  const kopfZ = kopfN ? -1 : 1;
   const decke = (p.variant ?? 0) >= 2 ? COL.decke2 : COL.decke1;
-  for (const px of [-1, 1]) for (const pz of [-1, 1]) s.box(cx + px * (B / 2 + 0.02), 0.4, cz + pz * (L / 2), 0.07, 0.8, 0.07, COL.bettRahmen, 0, 0.015);
-  for (const y of [0.3, 0.72]) {
-    s.box(cx, y - 0.03, cz, B + 0.08, 0.05, L + 0.05, COL.bettRahmen, 0, 0.012);
-    s.box(cx, y + dicke / 2 - 0.01, cz, B, dicke, L - 0.02, COL.matratze, 0, 0.04);
-    s.box(cx, y + dicke + 0.0, cz + (kopfN ? 0.12 : -0.12), B - 0.02, 0.035, L * 0.62, decke, 0, 0.015);
-    s.box(cx, y + dicke + 0.04, kz, B * 0.8, 0.07, 0.24, COL.kissen, 0, 0.03);
+  const stahl = '#2f3338';
+  const POSTEN = 1.45;
+  // vier Pfosten (Stahlrohr)
+  for (const px of [-1, 1]) for (const pz of [-1, 1]) s.box(cx + px * (B / 2 + 0.02), POSTEN / 2, cz + pz * (L / 2), 0.07, POSTEN, 0.07, stahl, 0, 0.01);
+  // zwei Liegeflächen: Stahlrahmen + Matratze (Oberkante unten 0,30 / oben 0,98), Stützen dazwischen
+  for (const y of [0.3, 0.98]) {
+    s.box(cx, y - 0.08, cz, B + 0.06, 0.05, L + 0.04, stahl, 0, 0.01);
+    s.box(cx, y - 0.04, cz, B, 0.08, L - 0.02, COL.matratze, 0, 0.03);
+    s.box(cx, y - 0.005, cz - kopfZ * 0.14, B - 0.04, 0.03, L * 0.58, decke, 0, 0.015);
+    s.box(cx, y + 0.03, cz + kopfZ * (L / 2 - 0.16), B * 0.78, 0.07, 0.24, COL.kissen, 0, 0.03);
   }
-  // Leiter an der Ostseite
-  for (let i = 0; i < 4; i++) s.box(r.x1 - 0.02, 0.16 + i * 0.17, cz + (kopfN ? -0.28 : 0.28) * -1 + (kopfN ? 0.2 : -0.2), 0.04, 0.035, 0.28, COL.holzHell, 0, 0.01);
+  // Absturzgitter an der Gangseite (Ost) der oberen Liege: Handlauf und Streben, Lücke fürs Aufsteigen am Fußende
+  const rx = r.x1 - 0.02;
+  s.box(rx, 1.25, cz + kopfZ * 0.15, 0.03, 0.03, L * 0.62, stahl, 0, 0.005);
+  s.box(rx, 1.12, cz + kopfZ * 0.15, 0.03, 0.03, L * 0.62, stahl, 0, 0.005);
+  for (const o of [-0.25, 0, 0.25]) s.box(rx, 1.12, cz + kopfZ * (0.15 + o * 1.0) , 0.03, 0.26, 0.03, stahl, 0, 0.005);
+  // Leiter: fest am Gestell, an der Ostseite am Fußende. Zwei Holme von Boden bis über die obere Liege,
+  // Sprossen dazwischen; ein Holm sitzt direkt am Fußpfosten.
+  const lx = r.x1 + 0.03;
+  const fussPfosten = cz - kopfZ * (L / 2);
+  const hol = [fussPfosten + kopfZ * 0.08, fussPfosten + kopfZ * 0.56]; // vom Fußende zum Kopf hin, also am Bett
+  for (const z of hol) s.box(lx, 0.6, z, 0.04, 1.2, 0.04, COL.holzHell, 0, 0.01);
+  for (let i = 0; i < 5; i++) s.box(lx, 0.17 + i * 0.2, (hol[0] + hol[1]) / 2, 0.035, 0.035, Math.abs(hol[0] - hol[1]), COL.holzHell, 0, 0.01);
+  // Haken, die die Leiter am Rahmen der oberen Liege halten
+  for (const z of hol) s.box(r.x1 + 0.01, 1.0, z, 0.06, 0.04, 0.04, stahl, 0, 0.01);
+}
+
+/** Fernseher: hängt hoch an der Wand, Bildschirm zeigt in den Raum. Rect ist der Wandstreifen; flip = Wand am größeren y/x */
+function fernseher(s: Sammler, p: Prop) {
+  const r = p.rect;
+  const waagrecht = r.x1 - r.x0 >= r.y1 - r.y0; // Wand läuft in x-Richtung
+  const cx = (r.x0 + r.x1) / 2;
+  const cz = (r.y0 + r.y1) / 2;
+  const rich = p.flip ? -1 : 1; // Blickrichtung weg von der Wand
+  const hoch = 1.05;
+  if (waagrecht) {
+    const wz = p.flip ? r.y1 : r.y0;
+    s.box(cx, hoch + 0.18, wz + rich * 0.05, 0.12, 0.05, 0.1, '#2f3338', 0, 0.01); // Halter
+    s.box(cx, hoch, wz + rich * 0.16, 0.5, 0.3, 0.2, COL.tv, 0, 0.02);
+    s.box(cx, hoch, wz + rich * 0.265, 0.44, 0.24, 0.012, COL.tvGlas, 0, 0.004);
+  } else {
+    const wx = p.flip ? r.x1 : r.x0;
+    s.box(wx + rich * 0.05, hoch + 0.18, cz, 0.1, 0.05, 0.12, '#2f3338', 0, 0.01);
+    s.box(wx + rich * 0.16, hoch, cz, 0.2, 0.3, 0.5, COL.tv, 0, 0.02);
+    s.box(wx + rich * 0.265, hoch, cz, 0.012, 0.24, 0.44, COL.tvGlas, 0, 0.004);
+  }
 }
 
 function klo(s: Sammler, r: Rect) {
@@ -250,19 +288,25 @@ function regal(s: Sammler, p: Prop) {
   s.box(cx, 0.28, z, 0.9, 0.56, 0.3, COL.holzHell, 0, 0.02);
   s.box(cx, 0.28, z + 0.01, 0.82, 0.46, 0.3, '#7b5530', 0, 0.01);
   for (let i = 0; i < 4; i++) s.box(cx - 0.3 + i * 0.12, 0.38, z + 0.08, 0.07, 0.2 + (i % 2) * 0.04, 0.16, ['#c9503a', '#4f8fc0', '#d8c15a', '#5d9b5a'][i], 0, 0.008);
-  if ((p.variant ?? 0) >= 1) {
-    s.box(cx, 0.72, z, 0.46, 0.26, 0.2, COL.tv, 0, 0.02);
-    s.box(cx, 0.73, z + 0.105, 0.4, 0.2, 0.012, COL.tvGlas, 0, 0.004);
-    s.box(cx, 0.57, z, 0.12, 0.04, 0.12, COL.tv, 0, 0.01);
-  }
 }
 
-function dusche(s: Sammler, r: Rect) {
+function dusche(s: Sammler, p: Prop) {
+  const r = p.rect;
   const cx = (r.x0 + r.x1) / 2;
-  const z = r.y0 + 0.1;
-  s.box(cx, 0.9, z, 0.04, 1.8, 0.04, COL.chrom, 0, 0.01);
-  s.box(cx, 1.55, z + 0.1, 0.22, 0.05, 0.22, COL.chrom, 0, 0.02);
-  s.box(cx, 0.01, z + 0.45, 0.8, 0.02, 0.8, '#78b9c0', 0, 0.005);
+  const sued = !!p.flip; // Reihe an der Südwand: Kopf zeigt nach Norden (zur Kamera hin sichtbar)
+  const w = sued ? r.y1 - 0.08 : r.y0 + 0.08;
+  const rich = sued ? -1 : 1; // Blick/Strahl in den Raum
+  // Fliesenwand dahinter
+  s.box(cx, 0.95, w - rich * 0.02, 0.94, 1.9, 0.05, '#c9d4d4', 0, 0.01);
+  s.box(cx, 1.9, w - rich * 0.02, 0.96, 0.05, 0.07, '#8f9a9a', 0, 0.01);
+  // Steigrohr, Bogen und Brausekopf an der Wand
+  s.box(cx, 0.8, w + rich * 0.05, 0.04, 1.6, 0.04, COL.chrom, 0, 0.01);
+  s.box(cx, 1.6, w + rich * 0.12, 0.04, 0.04, 0.2, COL.chrom, 0, 0.01);
+  s.box(cx, 1.55, w + rich * 0.24, 0.2, 0.05, 0.2, COL.chrom, 0, 0.02);
+  s.box(cx, 1.12, w + rich * 0.06, 0.1, 0.1, 0.05, COL.chrom, 0, 0.01); // Mischer
+  // Duschtasse mit Abfluss
+  s.box(cx, 0.015, w + rich * 0.45, 0.86, 0.03, 0.8, '#6c9ba0', 0, 0.005);
+  s.box(cx, 0.035, w + rich * 0.45, 0.14, 0.012, 0.14, '#23282b', 0, 0.002);
 }
 
 /** Stacheldraht: Draht mit Zacken und schrägen Pfosten oben auf der Mauer */
@@ -278,6 +322,44 @@ function stacheldraht(s: Sammler, mx: number, my: number, quer: boolean, h: numb
 }
 
 /**
+ * Schalterkabinen der Aufnahme (Richtung wie im Referenzbild): helle Trennwände zwischen den Plätzen,
+ * über dem Tresen eine Gitterscheibe mit Durchreiche, hinten Aktenschränke, davor Stuhl und Schreibtischplatte.
+ */
+function aufnahmeKabinen(s: Sammler) {
+  const wand = '#d9d4cc';
+  const stahl = '#2a2d30';
+  const tiefe = 3.1; // von der Kundenseite des Tresens (y -0,1) bis zur Rückwand
+  // Trennwände (5 Stück, zwischen und neben den vier Plätzen), Kappe oben
+  for (let i = 0; i <= MAX_SCHALTER; i++) {
+    const x = SCHALTER_X0 - SCHALTER_PITCH / 2 + i * SCHALTER_PITCH + (i === 0 ? 0.05 : i === MAX_SCHALTER ? -0.05 : 0);
+    s.box(x, 0.45, -0.1 - tiefe / 2, 0.08, 0.9, tiefe, wand, 0, 0.01);
+    s.box(x, 0.92, -0.1 - tiefe / 2, 0.12, 0.05, tiefe + 0.04, '#f0ece2', 0, 0.01);
+  }
+  for (let i = 0; i < MAX_SCHALTER; i++) {
+    const cx = SCHALTER_X0 + i * SCHALTER_PITCH;
+    // Gitterscheibe über dem Tresen: Rahmen, Stäbe, in der Mitte eine Durchreiche
+    s.box(cx, 1.32, -0.14, 1.3, 0.04, 0.05, stahl, 0, 0.01);
+    s.box(cx, 0.64, -0.14, 1.3, 0.04, 0.05, stahl, 0, 0.01);
+    for (let j = 0; j < 9; j++) {
+      const x = cx - 0.6 + j * 0.15;
+      if (Math.abs(x - cx) < 0.2) continue; // Durchreiche
+      s.box(x, 0.98, -0.14, 0.025, 0.68, 0.025, '#4a4f55', 0, 0.006);
+    }
+    // Metall-Aktenschrank an der Rückwand (grau, drei Schubladen mit Griffen, keine Bücher)
+    const x = cx + 0.45;
+    s.box(x, 0.55, -3.0, 0.5, 1.1, 0.5, '#7d858c', 0, 0.01);
+    for (let k = 0; k < 3; k++) {
+      s.box(x, 0.2 + k * 0.34, -2.74, 0.44, 0.28, 0.02, '#6a727a', 0, 0.004);
+      s.box(x, 0.28 + k * 0.34, -2.72, 0.16, 0.03, 0.02, '#1e2124', 0, 0.004);
+    }
+    // Stuhl des Angestellten
+    s.box(cx, 0.28, -2.1, 0.4, 0.05, 0.4, stahl, 0, 0.01);
+    s.box(cx, 0.15, -2.1, 0.06, 0.3, 0.06, stahl, 0, 0.01);
+    s.box(cx, 0.55, -2.3, 0.4, 0.5, 0.05, '#3a3f45', 0, 0.01);
+  }
+}
+
+/**
  * Ankunftsbereich: Wachhaus und Schranke am Tor, Absperrung und Sicherheitsbogen vom Haltepunkt des Busses
  * bis zur Aufnahme, Flutlichter und Lautsprecher im Fahrzeughof.
  */
@@ -286,6 +368,10 @@ function baueAnkunft(s: Sammler, v: Vorlagen | undefined, layout: Layout) {
     if (v?.[name]) s.modell(v[name].scene.clone(), x, z, dreh, mass);
   };
   const M = layout.mauer;
+  // Aufnahmehalle: Standmarken vor den Schaltern und Wartelinie (gelb) auf dem Boden
+  for (let i = 0; i < MAX_SCHALTER; i++) s.box(SCHALTER_X0 + i * SCHALTER_PITCH, 0.012, SCHALTER_STAND_Y, 0.7, 0.01, 0.7, '#c9a02c', 0, 0.001);
+  s.box(-5, 0.012, 1.3, 5.4, 0.01, 0.06, '#c9a02c', 0, 0.001);
+  aufnahmeKabinen(s);
   // Wachhaus neben dem Tor (innen)
   m('security-gatehouse', M.x0 + 2.2, -1.8, Math.PI / 2, 0.36);
   // Absperrung entlang des Gehwegs vom Bus zur Aufnahme und Sicherheitsbogen an der Tür
@@ -302,10 +388,11 @@ function baueAnkunft(s: Sammler, v: Vorlagen | undefined, layout: Layout) {
 }
 
 /** Höhe der Gittertür je Türart */
-export const tuerHoehe = (kind: string) => (kind === 'tor' ? 2.4 : kind === 'zelle' ? 1.25 : 1.1);
+export const tuerHoehe = (kind: string) => (kind === 'tor' ? 2.4 : kind === 'schleuse' ? SCHLEUSE_H : kind === 'zelle' ? 1.25 : 1.1);
 
 /** Gittertür (Rahmen + Stäbe), eine Kachel breit entlang +x, Drehpunkt im Ursprung */
 export function baueTuer(hh: number, kind = 'zelle', v?: Vorlagen): THREE.Mesh {
+  if (kind === 'schleuse' || kind === 'schleuse-fest') return schleusenGitter(kind === 'schleuse');
   const asset = v ? tuerAsset(kind, v) : null;
   if (asset) return asset;
   const s = new Sammler();
@@ -316,11 +403,39 @@ export function baueTuer(hh: number, kind = 'zelle', v?: Vorlagen): THREE.Mesh {
   return s.mesh();
 }
 
+/** Höhe der Schleusengitter (bis fast unter die Decke wie im Referenzfoto) */
+export const SCHLEUSE_H = 1.8;
+
+/**
+ * Schleusengitter wie im Referenzfoto: Stahlrahmen, dichte senkrechte Stäbe, drei Querriegel.
+ * Der bewegliche Flügel trägt zusätzlich einen dunklen Riegelbalken auf Hüfthöhe.
+ */
+function schleusenGitter(beweglich: boolean): THREE.Mesh {
+  const s = new Sammler();
+  const H = SCHLEUSE_H;
+  const stahl = '#25282c';
+  const hell = '#3a3f45';
+  // Rahmen: zwei Seitenholme, oben und unten ein Riegel
+  for (const x of [0.03, 0.97]) s.box(x, H / 2, 0, 0.06, H, 0.07, stahl, 0, 0.01);
+  s.box(0.5, H - 0.03, 0, 0.98, 0.06, 0.07, stahl, 0, 0.01);
+  s.box(0.5, 0.04, 0, 0.98, 0.05, 0.07, stahl, 0, 0.01);
+  // Querriegel
+  for (const y of [0.6, 1.15]) s.box(0.5, y, 0, 0.92, 0.04, 0.05, hell, 0, 0.01);
+  // senkrechte Stäbe
+  for (let i = 0; i < 8; i++) s.box(0.1 + i * 0.115, H / 2, 0, 0.03, H - 0.1, 0.03, hell, 0, 0.008);
+  if (beweglich) {
+    s.box(0.5, 0.88, 0.0, 0.94, 0.14, 0.06, '#141618', 0, 0.01); // Riegelbalken
+    s.box(0.5, 0.88, 0.04, 0.2, 0.2, 0.03, '#2a2d30', 0, 0.01);  // Schlosskasten
+  }
+  return s.mesh();
+}
+
 /** Türblatt aus den Polyfork-Modellen (Drehpunkt = Scharnier bei x=0, Blatt reicht bis x≈1). */
-const TUER_ASSET: Record<string, { name: string; blatt: string }> = {
+const TUER_ASSET: Record<string, { name: string; blatt: string; ohneSchloss?: boolean }> = {
   zelle: { name: 'barred-cell-door', blatt: 'door' },
-  schleuse: { name: 'fire-door-set', blatt: 'door-leaf' },
-  hof: { name: 'fire-door-set', blatt: 'door-leaf' },
+  schleuse: { name: 'barred-cell-door', blatt: 'door' },
+  'schleuse-fest': { name: 'barred-cell-door', blatt: 'door', ohneSchloss: true },
+  hof: { name: 'barred-cell-door', blatt: 'door' },
   kantine: { name: 'door-set-single', blatt: 'door-leaf' },
   duschen: { name: 'door-set-single', blatt: 'door-leaf' },
   bibliothek: { name: 'door-set-single', blatt: 'door-leaf' },
@@ -335,6 +450,7 @@ function tuerAsset(kind: string, v: Vorlagen): THREE.Mesh | null {
   g.scene.traverse((o) => { if (o.name === def.blatt) blatt = o; });
   if (!blatt) return null;
   const b = blatt.clone();
+  if (def.ohneSchloss) { const w: THREE.Object3D[] = []; b.traverse((o) => { if (o.name === 'lock-wheel') w.push(o); }); w.forEach((o) => o.parent?.remove(o)); }
   if (def.name === 'fire-door-set') { b.matrix.identity(); b.matrix.decompose(b.position, b.quaternion, b.scale); } // im Modell steht das Blatt offen
   b.updateWorldMatrix(true, true);
   const box = new THREE.Box3().setFromObject(b);

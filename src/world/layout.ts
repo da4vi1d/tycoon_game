@@ -45,21 +45,20 @@ export type Axis = 'x' | 'y';
  * Zellenpaare pro Zellengang. Ein Gang = ein Zellenblock mit 12 Zellen (BALANCE.bettenProBlock = 24 Betten);
  * am Ende des Gangs liegt der Duschraum des Blocks.
  */
+/**
+ * Zelle: 4 × 4 Kacheln (Etappe 2, vorher 3×3). Ein Stockbett (1×2) an der Westwand, die Tür
+ * in der zweiten Kachel der Vorderseite, das Klo vorne rechts, Regal und Fernseher an der Rückwand.
+ */
+export const CELL_W = 4;
+export const CELL_D = 4;
 export const PAIRS_PER_WING = 6;
 /** Gang-Länge eines fertigen Blocks in Kacheln – dahinter beginnt der Duschraum */
-export const WING_LEN = PAIRS_PER_WING * 3;
+export const WING_LEN = PAIRS_PER_WING * CELL_W;
 /** Duschraum: so breit (x) und so viele Duschen passen sichtbar hinein */
 export const SHOWER_W = 4;
 export const MAX_SHOWERS = 8;
-/** Abstand zwischen zwei Zellengängen in Kacheln (Zellen 3 + Gang 2 + Zellen 3) */
-export const WING_PITCH = 8;
-/**
- * Zelle: 3 × 3 Kacheln (Styleguide-Mindestgröße ist 2×3). Ein Hochbett (1×2) an der Westwand, die Tür
- * in der Mitte der Vorderseite, das Klo rechts neben der Tür. Die Ostseite hinten bleibt frei –
- * dort ist Platz für spätere, sichtbare Zellen-Upgrades.
- */
-export const CELL_W = 3;
-export const CELL_D = 3;
+/** Abstand zwischen zwei Zellengängen in Kacheln (Zelle + Gang 2 + Zelle) */
+export const WING_PITCH = 2 + 2 * CELL_D;
 /**
  * Betten pro gezeichneter Zelle. Folgt aus dem Raumdesign (ein Hochbett = zwei Schlafplätze, unten und oben),
  * ist also kein Balancing-Wert. Die Welt zeichnet Betten ÷ 2 Zellen.
@@ -69,12 +68,28 @@ export const BEDS_PER_CELL = 2;
 /** Wo Häftlinge von draußen auftauchen / das Tor steht */
 export const GATE_X = -8;
 /** Hier steigen Neuzugänge aus dem Fahrzeug (draußen auf der Straße, vor dem Tor in der Mauer) */
+/** Hierhin laufen Entlassene (draußen vor dem eigenen Ausgang), dort verschwinden sie */
+export const EXIT_SPOT = { x: -12.5, y: 2.5 };
 export const SPAWN = { x: -12.5, y: 2.6 };
+
+/** Aufnahmeschalter: bis zu 4 Stück an der Nordwand der Aufnahme, dahinter sitzen die Verwaltungsangestellten */
+export const MAX_SCHALTER = 4;
+export const SCHALTER_X0 = -7.25;
+export const SCHALTER_PITCH = 1.5;
+/** Hier steht der Häftling vor dem Schalter / hier sitzt der Angestellte dahinter */
+export const SCHALTER_STAND_Y = 0.45;
+export const SCHALTER_STAFF_Y = -1.55;
+/** Wartelinie vor den Schaltern: Plätze in zwei Reihen */
+export function queueSpot(k: number): { x: number; y: number } {
+  const row = Math.min(1, Math.floor(k / 5));
+  const col = k % 5;
+  return { x: -7.3 + col * 0.9 - (row ? 0.0 : 0), y: 1.7 + row * 0.9 };
+}
 
 /** Mauer um das Gelände: Westseite mit Tor (zwei Kacheln breit), Rest rundherum */
 export const MAUER_X0 = -26;
 export const MAUER_Y0 = -18;
-export const MAUER_X1 = 26;
+export const MAUER_X1 = 32;
 /** Einfahrtstor in der Westmauer (vier Kacheln breit: y 0 bis 3, ein Bus passt mit Platz zum Wenden durch) */
 export const TOR_Y = 0;
 export const TOR_W = 4;
@@ -95,7 +110,7 @@ export const HOF_RECTS: Rect[] = [
 export const SCHLEUSE: Rect = { x0: 0, y0: -12, x1: 2, y1: -10 };
 /** Weg zum Hof: Querlinie y der Schleuse */
 export const SCHLEUSE_Y = -11;
-export const BIBLIOTHEK: Rect = { x0: 0, y0: -8, x1: 7, y1: -3 };
+export const BIBLIOTHEK: Rect = { x0: 0, y0: -8, x1: 7, y1: -4 };
 /** y-Linie des Eingangs der Bibliothek (Westwand, zwei Kacheln hoch) */
 export const BIB_DOOR_Y = -5;
 /** Wege im Hof und in der Bibliothek laufen auf diesen freien Linien (zwischen den Möbeln) */
@@ -161,7 +176,7 @@ export interface CellGeom {
 }
 
 export type PropKind =
-  | 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen' | 'ausgabe' | 'dusche' | 'regal' | 'generator' | 'tank'
+  | 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen' | 'ausgabe' | 'dusche' | 'regal' | 'fernseher' | 'generator' | 'tank'
   // Hof, Bibliothek, Außenwelt, Ruinen, Fahrzeuge (Grafik: blocks.ts)
   | 'hantelbank' | 'klimmzug' | 'korb' | 'bank' | 'buecherregal' | 'schutt' | 'wachturm' | 'baum' | 'bus' | 'polizeiauto';
 
@@ -414,18 +429,23 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   // Tor (Westseite der Aufnahme), Aufnahme → Flur, Verwaltung → Aufnahme
   openings.add(edgeKey(GATE_X, 0, 'x'));
   openings.add(edgeKey(GATE_X, 1, 'x'));
+  // eigener Ausgang für Entlassene: eine Kachel südlich vom Einlass, damit sich Ein- und Ausgang nicht begegnen
+  openings.add(edgeKey(GATE_X, 2, 'x'));
   // Sicherheitsschleuse zwischen Verwaltungsflügel und Zellengang: zwei Gittertüren hintereinander (x = -2 und x = 0)
   for (const x of [-2, 0]) {
     addDoor(x, 0, 'x', 'schleuse');
     addDoor(x, 1, 'x', 'schleuse');
   }
-  openings.add(edgeKey(-5, -1, 'y'));
-  openings.add(edgeKey(-4, -1, 'y'));
+  // Schalterwand: die Nordwand der Aufnahme ist offen, die Tresen stehen davor
+  for (let gx = -8; gx < -2; gx++) openings.add(edgeKey(gx, -1, 'y'));
 
   // Einrichtung: Tresen der Aufnahme, Schreibtisch + Schrank der Verwaltung
   // (Maße in Vielfachen von 1/16 Kachel, damit alles pixelgenau auf dem Raster sitzt)
-  props.push({ kind: 'tresen', rect: { x0: -7, y0: -0.8125, x1: -5.25, y1: -0.1875 }, room: 'aufnahme' });
-  props.push({ kind: 'tisch', rect: { x0: -6.5, y0: -3.75, x1: -4.5, y1: -2.625 }, room: 'verwaltung' });
+  for (let i = 0; i < MAX_SCHALTER; i++) {
+    const cx = SCHALTER_X0 + i * SCHALTER_PITCH;
+    props.push({ kind: 'tresen', rect: { x0: cx - 0.6875, y0: -0.8125, x1: cx + 0.6875, y1: -0.1875 }, room: 'aufnahme' });
+  }
+  props.push({ kind: 'tisch', rect: { x0: -6.5, y0: -4.875, x1: -4.5, y1: -3.75 }, room: 'verwaltung' });
   props.push({ kind: 'schrank', rect: { x0: -3.625, y0: -4.875, x1: -2.375, y1: -3.625 }, room: 'verwaltung' });
 
   // Kantine: Essensausgabe an der Nordwand (die Köche stehen dahinter), Tische davor
@@ -468,7 +488,7 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
 
     // Hochbett (1×2) an der Westwand, Kopfende an der Rückwand. Davor die Türreihe:
     // Mitte = Tür, rechts das Klo. Rechts vom Hochbett bleibt Platz für spätere Upgrades.
-    const bedY0 = north ? wy - CELL_D : wy + 2 + 1;
+    const bedY0 = north ? wy - CELL_D : wy + 2 + CELL_D - 2;
     const bunk: Rect = { x0: col, y0: bedY0, x1: col + 1, y1: bedY0 + 2 };
     // Leiter am Fußende (zur Tür hin): dort steigt man hoch und runter
     const standY = north ? bedY0 + 1.5 : bedY0 + 0.5;
@@ -477,7 +497,7 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
       { x: col + 0.5, y: standY, z: BUNK_LIFT, rect: bunk },
     ];
     const freeRow = north ? wy - 1 : wy + 2;
-    const toilet: Rect = { x0: col + 2, y0: freeRow, x1: col + 3, y1: freeRow + 1 };
+    const toilet: Rect = { x0: col + CELL_W - 1, y0: freeRow, x1: col + CELL_W, y1: freeRow + 1 };
     cellGeoms.push({
       index: i,
       wing,
@@ -497,7 +517,13 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
     // Rückwand eine vordere Wand – das Regal ist deshalb höher als die Wand und schaut drüber.
     if (f.shelf) {
       const ry0 = north ? wy - CELL_D : wy + 2 + CELL_D - 0.5;
-      props.push({ kind: 'regal', rect: { x0: col + 1, y0: ry0, x1: col + 2, y1: ry0 + 0.5 }, room: id, flip: !north, variant: f.tv ? 1 : 0 });
+      props.push({ kind: 'regal', rect: { x0: col + 1, y0: ry0, x1: col + 2, y1: ry0 + 0.5 }, room: id, flip: !north, variant: 0 });
+    }
+    // Fernseher hängt hoch an einer sichtbaren Wand und zeigt in die Zelle:
+    // Nordzellen an der Rückwand, Südzellen an der Westwand (die Rückwand dort zeigt von der Kamera weg)
+    if (f.tv) {
+      if (north) props.push({ kind: 'fernseher', rect: { x0: col + 2.3, y0: wy - CELL_D, x1: col + 3.3, y1: wy - CELL_D + 0.5 }, room: id });
+      else props.push({ kind: 'fernseher', rect: { x0: col, y0: wy + 2.2, x1: col + 0.5, y1: wy + 3.2 }, room: id });
     }
   }
 
@@ -523,7 +549,7 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
       const x = WING_LEN + 0.5 + (i % 4);
       const y = row === 0 ? wy - CELL_D + 0.5 : wy + 2 + CELL_D - 0.5;
       spots.push({ x, y });
-      props.push({ kind: 'dusche', rect: { x0: x - 0.5, y0: y - 0.5, x1: x + 0.5, y1: y + 0.5 }, room: id });
+      props.push({ kind: 'dusche', rect: { x0: x - 0.5, y0: y - 0.5, x1: x + 0.5, y1: y + 0.5 }, room: id, flip: row === 1 });
     }
     showers.push(spots);
   }
@@ -624,8 +650,8 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
     props.push({ kind: 'tisch', rect: { x0: 3, y0: -5.5, x1: 5, y1: -4.5 }, room: 'bibliothek' });
     spots.lesen.push({ x: 3.5, y: -6 }, { x: 4.5, y: -6 }, { x: 2, y: -5 }, { x: 6, y: -5.9 }, { x: 5.5, y: -5.9 });
     if (bibLevel >= 2) {
-      props.push({ kind: 'buecherregal', rect: { x0: 1, y0: -4.5, x1: 3, y1: -3.5 }, room: 'bibliothek' });
-      props.push({ kind: 'buecherregal', rect: { x0: 4.5, y0: -4.5, x1: 6.5, y1: -3.5 }, room: 'bibliothek' });
+      props.push({ kind: 'buecherregal', rect: { x0: 1, y0: -4.8, x1: 3, y1: -4 }, room: 'bibliothek' });
+      props.push({ kind: 'buecherregal', rect: { x0: 5, y0: -4.8, x1: 7, y1: -4 }, room: 'bibliothek' });
       spots.lesen.push({ x: 2, y: -6 }, { x: 6.4, y: -6 });
     }
   }

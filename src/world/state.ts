@@ -20,6 +20,9 @@ export interface WorldState {
   kantineLevel: number;
   /** Angestellte Köche */
   cooks: number;
+  /** Aufnahme: besetzte Schalter und Sekunden pro Häftling */
+  counters?: number;
+  serviceSeconds?: number;
   /** Hunger im Block 0–100 (so viel Prozent der Figuren zeigen die Hunger-Blase) */
   hunger: number;
   /** Dreck 0–100 (so viel Prozent zeigen die Dreck-Blase, wenn sie keinen Hunger zeigen) */

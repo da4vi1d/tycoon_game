@@ -33,6 +33,8 @@ import {
   stressFactor,
   incomePerPrisoner,
   intakePerSecond,
+  counters,
+  serviceSeconds,
   netPerSecond,
   newGame,
   upgradeCost,
@@ -76,7 +78,9 @@ function effectText(id: UpgradeId): string {
     case 'zellen':
       return `Betten: ${capacity(state)}\u00a0» ${capacity(next)}`;
     case 'aufnahme':
-      return `Aufnahme: ${fmt.number(intakePerSecond(state) * 60)}\u00a0» ${fmt.number(intakePerSecond(next) * 60)} /Min.`;
+      return `Schalter: ${counters(state)}\u00a0» ${counters(next)} (${fmt.decimal(intakePerSecond(state) * 60)}\u00a0» ${fmt.decimal(intakePerSecond(next) * 60)} Neue/Min.)`;
+    case 'computer':
+      return `Pro Häftling: ${fmt.number(serviceSeconds(state))}\u00a0s\u00a0» ${fmt.number(serviceSeconds(next))}\u00a0s`;
     case 'vertrag':
       return `Pauschale: ${incomePerPrisoner(state).toFixed(2)}\u00a0» ${incomePerPrisoner(next).toFixed(2)} €/s je Häftling`;
     case 'kantine':
@@ -238,7 +242,7 @@ const GROUPS: Group[] = [
   { id: 'versorgung', title: 'Versorgung', icon: 'versorgung', upgrades: ['kantine', 'duschen', 'generator', 'pumpe'], cards: [] },
   { id: 'freizeit', title: 'Freizeit', icon: 'freizeit', upgrades: ['hof', 'basketball', 'gym', 'bibliothek'], cards: [] },
   { id: 'sicherheit', title: 'Sicherheit', icon: 'sicherheit', upgrades: ['ausruestung'], cards: [] },
-  { id: 'verwaltung', title: 'Verwaltung', icon: 'verwaltung', upgrades: ['aufnahme', 'vertrag'], cards: [] },
+  { id: 'verwaltung', title: 'Verwaltung', icon: 'verwaltung', upgrades: ['aufnahme', 'computer', 'vertrag'], cards: [] },
 ];
 
 const bar = $('btn-staff').parentElement!;
@@ -282,6 +286,8 @@ function syncWorld() {
     prisoners: wholePrisoners(state),
     kantineLevel: state.levels.kantine,
     cooks: state.staff.koch,
+    counters: counters(state),
+    serviceSeconds: serviceSeconds(state),
     hunger: state.hunger,
     dirt: state.dirt,
     blocks: blocks(state),
@@ -479,6 +485,7 @@ document.addEventListener('visibilitychange', () => {
         riots: state.riots - hiddenSnapshot.riots,
         repairs: 0,
         riotSeconds: 0,
+        freed: 0,
       });
       hiddenSnapshot = null;
     }
@@ -578,7 +585,7 @@ function roomInfoText(room: Room): string {
       return `Die Pumpen fördern ${fmt.number(waterSupply(state))} Einheiten/Min., gebraucht werden ${fmt.decimal(waterDemand(state))}. ` +
         (waterOk(state) ? 'Das Wasser fließt.' : powerOk(state) ? 'Ausfall: Es reicht nicht – Duschen aus, Küche nur halb.' : 'Ausfall: Die Pumpen haben keinen Strom.');
     case 'aufnahme':
-      return `Hier kommen die Neuen an: ${fmt.number(intakePerSecond(state) * 60)} pro Minute.`;
+      return `Hier kommen die Neuen an: ${counters(state)} Schalter, ${fmt.decimal(intakePerSecond(state) * 60)} pro Minute.`;
     case 'verwaltung': {
       const cut = 1 - stressFactor(state);
       return `Hier werden die Verträge verhandelt: ${incomePerPrisoner(state).toFixed(2)} € pro Häftling und Sekunde.` +

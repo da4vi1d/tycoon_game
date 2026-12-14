@@ -36,8 +36,20 @@ export const BALANCE = {
    */
   bettenProBlock: 24,
 
-  /** Wie viele Häftlinge pro Minute ankommen (ohne Upgrade) */
-  aufnahmeProMinute: 4,
+  /**
+   * Aufnahme: So lange braucht ein Schalter pro Häftling (Sekunden, ohne Computer).
+   * Am Anfang gibt es einen Schalter: 60 s pro Häftling = 1 Häftling pro Minute.
+   * Weitere Schalter kommen über das Upgrade „Schalter“, die Computer machen jeden Schalter schneller.
+   */
+  aufnahmeSekunden: 60,
+
+  /**
+   * Haftdauer: jeder Häftling bekommt bei der Aufnahme eine eigene, zufällige Strafe zwischen diesen
+   * beiden Werten (in Spieltagen, 1 Spieltag = tagInMinuten). Danach wird er entlassen,
+   * sein Bett wird frei und er bringt keine Pauschale mehr.
+   */
+  haftTageMin: 3,
+  haftTageMax: 9,
 
   /** Wie lange Offline-Fortschritt maximal zählt (Stunden) */
   offlineMaxStunden: 12,
@@ -286,12 +298,21 @@ export const BALANCE = {
       wirkung: 2,
     },
     aufnahme: {
-      name: 'Aufnahme',
-      beschreibung: 'Neue Häftlinge werden schneller eingecheckt.',
-      basisKosten: 60,
-      kostenFaktor: 1.25,
-      /** +X × Grundtempo pro Level (0.5 = +50 %) */
-      wirkung: 0.5,
+      name: 'Schalter',
+      beschreibung: 'Ein weiterer Schalter in der Aufnahme: Verwaltungsangestellte arbeiten gleichzeitig.',
+      basisKosten: 400,
+      kostenFaktor: 3,
+      /** Stufe 1 = 2 Schalter, 2 = 3, 3 = 4 (mehr passen nicht in die Halle) */
+      maxStufe: 3,
+    },
+    computer: {
+      name: 'Computer',
+      beschreibung: 'Computer an den Schaltern: jeder Schalter fertigt schneller ab.',
+      basisKosten: 250,
+      kostenFaktor: 1.9,
+      /** +X × Grundtempo pro Level (0.25 = +25 % schneller) */
+      wirkung: 0.25,
+      maxStufe: 4,
     },
     block: {
       name: 'Block',
