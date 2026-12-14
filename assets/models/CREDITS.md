@@ -18,7 +18,7 @@ Die Figuren-Modelle in diesem Ordner stammen von **Polyfork** (bezogen über cin
 | `lifting-barrier-arm`, `walk-through-security-arch`, `site-lighting-tower` | Schranke, Sicherheitsbogen, Lichtmast |
 | `lacquer-tree`, `village-elm`, `myrtle-bush`, `acanthus-clump` | Bäume und Büsche |
 | `task-chair`, `sit-stand-desk`, `tambour-storage-cupboard`, `mop-bucket-trolley`, `whiteboard`, `ball-bin`, `wall-clock` | Einrichtung |
-| `police-cruiser.glb` | Police Cruiser (Anbieter und Lizenz laut David wie die Figuren, noch zu bestätigen) |
+| `police-cruiser.glb` | Police Cruiser |
 
 ## Änderungen (laut CC BY 4.0 anzugeben)
 

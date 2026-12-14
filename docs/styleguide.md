@@ -25,7 +25,7 @@ Status-Legende: ✅ entschieden · 🟡 Vorschlag – gilt als Arbeitsstand, bis
 
 | | Regel | Status |
 |---|---|---|
-| Palette | **Resurrect 64** von Kerrie Lake (lospec.com/palette-list/resurrect-64). Es werden **nur** Farben aus dieser Palette verwendet – KI-Grafiken werden darauf heruntergerechnet (indizierte Farbe). Palettendatei: `assets/palette/resurrect-64.hex` | ✅ |
+| Palette | **Resurrect 64** von Kerrie Lake (lospec.com/palette-list/resurrect-64). Es werden **nur** Farben aus dieser Palette verwendet – KI-Grafiken werden darauf heruntergerechnet (indizierte Farbe). Palettendatei: `assets/palette/resurrect-64.hex`. **Ausnahme (David, 14.12.): Die 3D-Welt (`src/world3d/`, three.js) ist von der Palette befreit** und nutzt eigene Low-Poly-Farben (`COL` in `model.ts`). | ✅ |
 | Anzahl Farben | 64 (nicht jedes Asset muss alle nutzen) | ✅ |
 | Umgebung / Beton | Kühle, lila-graue Töne – dunkel, passt zum Gefängnis. Beton-Rampe von dunkel nach hell: `#2e222f` `#3e3546` `#625565` `#7f708a` `#9babb2` `#c7dcd0` | ✅ |
 | Große Flächen | Böden und Wände nur aus den dunklen/mittleren Tönen `#2e222f`–`#7f708a`. Die hellen Töne `#9babb2` `#c7dcd0` nur für Kanten und Glanzlichter – auf ihnen verschwinden Orange und Weiß (Kneif-Test) | ✅ |
