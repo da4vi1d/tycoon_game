@@ -441,7 +441,7 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
     const cx = SCHALTER_X0 + i * SCHALTER_PITCH;
     props.push({ kind: 'tresen', rect: { x0: cx - 0.6875, y0: -0.8125, x1: cx + 0.6875, y1: -0.1875 }, room: 'aufnahme' });
   }
-  props.push({ kind: 'tisch', rect: { x0: -6.5, y0: -3.75, x1: -4.5, y1: -2.625 }, room: 'verwaltung' });
+  props.push({ kind: 'tisch', rect: { x0: -6.5, y0: -4.875, x1: -4.5, y1: -3.75 }, room: 'verwaltung' });
   props.push({ kind: 'schrank', rect: { x0: -3.625, y0: -4.875, x1: -2.375, y1: -3.625 }, room: 'verwaltung' });
 
   // Kantine: Essensausgabe an der Nordwand (die Köche stehen dahinter), Tische davor

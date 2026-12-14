@@ -322,6 +322,47 @@ function stacheldraht(s: Sammler, mx: number, my: number, quer: boolean, h: numb
 }
 
 /**
+ * Schalterkabinen der Aufnahme (Richtung wie im Referenzbild): helle Trennwände zwischen den Plätzen,
+ * über dem Tresen eine Gitterscheibe mit Durchreiche, hinten Aktenschränke, davor Stuhl und Schreibtischplatte.
+ */
+function aufnahmeKabinen(s: Sammler) {
+  const wand = '#d9d4cc';
+  const holz = '#7a5a3a';
+  const holzDunkel = '#5d452d';
+  const stahl = '#2a2d30';
+  const tiefe = 2.2;
+  // Trennwände (5 Stück, zwischen und neben den vier Plätzen), Kappe oben
+  for (let i = 0; i <= MAX_SCHALTER; i++) {
+    const x = SCHALTER_X0 - SCHALTER_PITCH / 2 + i * SCHALTER_PITCH + (i === 0 ? 0.05 : i === MAX_SCHALTER ? -0.05 : 0);
+    s.box(x, 0.45, -1 - tiefe / 2, 0.08, 0.9, tiefe, wand, 0, 0.01);
+    s.box(x, 0.92, -1 - tiefe / 2, 0.12, 0.05, tiefe + 0.04, '#f0ece2', 0, 0.01);
+  }
+  for (let i = 0; i < MAX_SCHALTER; i++) {
+    const cx = SCHALTER_X0 + i * SCHALTER_PITCH;
+    // Gitterscheibe über dem Tresen: Rahmen, Stäbe, in der Mitte eine Durchreiche
+    s.box(cx, 1.27, -0.83, 1.3, 0.04, 0.05, stahl, 0, 0.01);
+    s.box(cx, 0.67, -0.83, 1.3, 0.04, 0.05, stahl, 0, 0.01);
+    for (let j = 0; j < 9; j++) {
+      const x = cx - 0.6 + j * 0.15;
+      if (Math.abs(x - cx) < 0.2) continue; // Durchreiche
+      s.box(x, 0.97, -0.83, 0.025, 0.6, 0.025, '#4a4f55', 0, 0.006);
+    }
+    // Aktenschrank an der Rückseite der Kabine (zwei Schränke mit Schubladen und Aktenordnern)
+    for (const dx of [-0.3, 0.3]) {
+      const x = cx + dx;
+      s.box(x, 0.5, -3.1, 0.55, 1.0, 0.45, holz, 0, 0.012);
+      s.box(x, 1.02, -3.1, 0.6, 0.05, 0.5, holzDunkel, 0, 0.01);
+      for (let k = 0; k < 3; k++) s.box(x, 0.18 + k * 0.3, -2.87, 0.4, 0.2, 0.02, holzDunkel, 0, 0.004);
+      for (let k = 0; k < 4; k++) s.box(x - 0.18 + k * 0.12, 1.14, -3.1, 0.08, 0.2, 0.28, ['#3e5568', '#8a3b2e', '#6f7a3a', '#b9b6a8'][(k + i) % 4], 0, 0.006);
+    }
+    // Stuhl des Angestellten
+    s.box(cx, 0.28, -2.1, 0.4, 0.05, 0.4, stahl, 0, 0.01);
+    s.box(cx, 0.15, -2.1, 0.06, 0.3, 0.06, stahl, 0, 0.01);
+    s.box(cx, 0.55, -2.3, 0.4, 0.5, 0.05, '#3a3f45', 0, 0.01);
+  }
+}
+
+/**
  * Ankunftsbereich: Wachhaus und Schranke am Tor, Absperrung und Sicherheitsbogen vom Haltepunkt des Busses
  * bis zur Aufnahme, Flutlichter und Lautsprecher im Fahrzeughof.
  */
@@ -333,6 +374,7 @@ function baueAnkunft(s: Sammler, v: Vorlagen | undefined, layout: Layout) {
   // Aufnahmehalle: Standmarken vor den Schaltern und Wartelinie (gelb) auf dem Boden
   for (let i = 0; i < MAX_SCHALTER; i++) s.box(SCHALTER_X0 + i * SCHALTER_PITCH, 0.012, SCHALTER_STAND_Y, 0.7, 0.01, 0.7, '#c9a02c', 0, 0.001);
   s.box(-5, 0.012, 1.3, 5.4, 0.01, 0.06, '#c9a02c', 0, 0.001);
+  aufnahmeKabinen(s);
   // Wachhaus neben dem Tor (innen)
   m('security-gatehouse', M.x0 + 2.2, -1.8, Math.PI / 2, 0.36);
   // Absperrung entlang des Gehwegs vom Bus zur Aufnahme und Sicherheitsbogen an der Tür
