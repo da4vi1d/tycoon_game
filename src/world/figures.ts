@@ -32,6 +32,8 @@ export interface Appearance {
   hairStyle: HairStyle;
   /** Index in HAIRS */
   hair: number;
+  /** Schutzausrüstung (nur Wachen): 1 = Weste, 2 = + Helm, 3 = + Schild */
+  gear?: number;
 }
 
 export type Anim = 'stand' | 'walk';
@@ -281,9 +283,46 @@ function drawFace(g: PixelGrid, a: Appearance, y0: number, s: number): void {
   g.rect(11 + fx, y0 + 13, 2, 1, skin.mouth);
 }
 
+/** Schutzausrüstung der Wachen: Stufe 1 Weste (hier), Stufe 3 Schild vor dem linken Arm. Der Helm (Stufe 2) steht in drawHat. */
+const GEAR_VEST: Ramp = { hi: C.b3, mid: C.b2, lo: C.b1 };
+const GEAR_SHIELD: Ramp = { hi: C.b5, mid: C.b4, lo: C.b3 };
+function drawGear(g: PixelGrid, a: Appearance, pose: Pose, front: boolean): void {
+  const gear = a.role === 'wache' ? a.gear ?? 0 : 0;
+  if (gear < 1) return;
+  const y = TORSO_Y + pose.bob;
+  shadeRect(g, 7, y + 1, 10, TORSO_H - 4, GEAR_VEST); // Weste über der Uniform
+  g.hline(7, 16, y + 4, C.b1); // Gurt
+  if (front) g.rect(9, y + 2, 2, 1, C.b4); // Funkgerät
+  if (gear >= 3) {
+    // Schild: hohes Rechteck vor dem Arm links, mit Sichtfenster
+    const sy = ARM_Y + pose.bob + 1;
+    shadeRect(g, 0, sy, 5, 13, GEAR_SHIELD);
+    g.rect(1, sy + 2, 3, 3, C.b1);
+    g.hline(0, 4, sy + 13, C.b2);
+  }
+}
+
 function drawHat(g: PixelGrid, a: Appearance, y0: number, front: boolean, s: number): void {
   const o = OUTFITS[a.role];
-  if (a.role === 'wache') {
+  if (a.role === 'wache' && (a.gear ?? 0) >= 2) {
+    // Einsatzhelm: dunkle Kuppel, die Stirn bleibt frei, Visier nach unten geklappt
+    const rows: [number, number][] = [
+      [7, 16],
+      [6, 17],
+      [4, 19],
+      [4, 19],
+      [4, 19],
+      [4, 19],
+    ];
+    rows.forEach(([x0, x1], i) => {
+      for (let x = x0; x <= x1; x++) g.set(x, y0 - 2 + i, x === x0 ? C.b3 : x >= x1 - 1 ? C.b0 : C.b1);
+    });
+    g.hline(5, 18, y0 + 4, C.b0);
+    if (front) {
+      g.hline(6 + s, 17 + s, y0 + 5, C.b2); // Visier
+      g.hline(7 + s, 9 + s, y0 + 5, C.b4); // Glanz
+    }
+  } else if (a.role === 'wache') {
     // Schirmmütze: Kappe leicht breiter als der Kopf, Band, Schirm nach vorn
     const rows: [number, number][] = [
       [7, 16],
@@ -330,6 +369,7 @@ export function drawFigure(a: Appearance, dir: Dir, anim: Anim, frame: number): 
   drawLegs(g, a, pose, s);
   drawArms(g, a, pose);
   drawTorso(g, a, pose, front, s);
+  drawGear(g, a, pose, front);
 
   // Kopf
   for (let r = 0; r < HEAD_ROWS; r++) {
@@ -372,7 +412,7 @@ export function randomAppearance(seed: number, role: Role): Appearance {
 }
 
 export function appearanceKey(a: Appearance): string {
-  return `${a.role}-${a.skin}-${a.hairStyle}-${a.hair}`;
+  return `${a.role}-${a.skin}-${a.hairStyle}-${a.hair}-${a.gear ?? 0}`;
 }
 
 /** Schlagschatten der Figuren: flache Ellipse (die einzige erlaubte Halbtransparenz: Sprite-Alpha 40 %) */

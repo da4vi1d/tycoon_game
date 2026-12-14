@@ -100,6 +100,14 @@ export const BALANCE = {
   riotDauerMinuten: 20,
   wachenRiotKuerzung: 0.8,
 
+  /**
+   * Schutzausrüstung der Wachen (Upgrade „Schutzausrüstung“, 3 Stufen: Weste, Helm, Schild):
+   * Je Stufe kürzt sie Riots bei voller Bewachung zusätzlich um diesen Anteil …
+   */
+  ausruestungRiotKuerzung: 0.04,
+  /** … und macht die Reparatur um diesen Anteil billiger (3 Stufen × 0.2 = 60 % billiger) */
+  ausruestungReparaturRabatt: 0.2,
+
   /** Reparatur nach einem Riot: so viele Minuten der normalen Einnahmen */
   reparaturMinutenEinnahmen: 5,
 
@@ -297,6 +305,14 @@ export const BALANCE = {
       maxStufe: 1,
       /** Steht auf dem Regal */
       braucht: 'regal',
+    },
+    ausruestung: {
+      name: 'Schutzausrüstung',
+      beschreibung: 'Weste, Helm, Schild: Die Wachen beenden Riots schneller, die Reparatur wird billiger.',
+      basisKosten: 800,
+      kostenFaktor: 3,
+      wirkung: 1,
+      maxStufe: 3,
     },
     kantine: {
       name: 'Kantine ausbauen',

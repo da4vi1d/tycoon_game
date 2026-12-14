@@ -10,6 +10,7 @@ import {
   FRAME_COUNT,
   SKIN_COUNT,
   BUBBLE,
+  appearanceKey,
   drawFigure,
   drawAngryBubble,
   drawDirtBubble,
@@ -108,6 +109,27 @@ describe('Männchen-Generator', () => {
     expect(used('koch').has(ORANGE)).toBe(false);
     expect(used('koch').has(BLUE)).toBe(false);
     expect(used('koch').has('#ffffff')).toBe(true);
+  });
+
+  it('Schutzausrüstung: jede Stufe sieht anders aus, bleibt in der Palette und im Maß', () => {
+    const keys = new Set<string>();
+    for (const gear of [0, 1, 2, 3]) {
+      const a = { ...sample('wache'), gear };
+      keys.add(allFrames(a).map(({ g }) => g.data.join()).join('|'));
+      for (const { g } of allFrames(a)) {
+        for (const c of g.usedColors()) {
+          expect(PALETTE).toContain(c);
+          expect(c).not.toBe(ORANGE);
+        }
+        expect(g.w).toBe(24);
+      }
+    }
+    expect(keys.size).toBe(4);
+    // Ausrüstung gibt es nur bei Wachen
+    const h0 = drawFigure(sample('haeftling'), 'SE', 'stand', 0).data.join();
+    const h3 = drawFigure({ ...sample('haeftling'), gear: 3 }, 'SE', 'stand', 0).data.join();
+    expect(h3).toBe(h0);
+    expect(appearanceKey({ ...sample('wache'), gear: 2 })).not.toBe(appearanceKey(sample('wache')));
   });
 
   it('Figur ist ca. 20 × 40 px (Kochmütze ragt darüber hinaus), Standpunkt liegt im Sprite', () => {

@@ -424,6 +424,21 @@ describe('Wachen, Unruhe & Riot', () => {
     expect(unrestPerMinute(mit)).toBeLessThan(unrestPerMinute(ohne));
   });
 
+  it('Schutzausrüstung kürzt Riots und macht die Reparatur billiger, nur bis Stufe 3', () => {
+    const s = hungrig(24);
+    s.staff.wache = 2;
+    const dauer0 = riotDuration(s);
+    const rep0 = repairCost(s);
+    s.money = 1e9;
+    expect(buyUpgrade(s, 'ausruestung')).toBe(true);
+    expect(riotDuration(s)).toBeLessThan(dauer0);
+    expect(repairCost(s)).toBeCloseTo(rep0 * (1 - BALANCE.ausruestungReparaturRabatt));
+    while (buyUpgrade(s, 'ausruestung'));
+    expect(s.levels.ausruestung).toBe(BALANCE.upgrades.ausruestung.maxStufe);
+    expect(upgradeBlocked(s, 'ausruestung')).toBe(true);
+    expect(repairCost(s)).toBeGreaterThan(0);
+  });
+
   it('ohne Wachen werden die Häftlinge nervös: Stress steigt um stressUnbewacht', () => {
     const s = full(24);
     s.levels.komfort = 99;

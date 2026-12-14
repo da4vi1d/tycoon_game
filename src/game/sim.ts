@@ -140,12 +140,14 @@ export function unrestPerMinute(s: GameState): number {
 
 /** So lange würde ein Riot jetzt dauern (Sekunden) */
 export function riotDuration(s: GameState): number {
-  return BALANCE.riotDauerMinuten * 60 * (1 - BALANCE.wachenRiotKuerzung * guardCover(s));
+  const cut = BALANCE.wachenRiotKuerzung + BALANCE.ausruestungRiotKuerzung * s.levels.ausruestung;
+  return BALANCE.riotDauerMinuten * 60 * (1 - cut * guardCover(s));
 }
 
 /** Reparaturkosten eines Riots: ein paar Minuten der normalen Einnahmen */
 export function repairCost(s: GameState): number {
-  return wholePrisoners(s) * incomePerPrisoner(s) * BALANCE.reparaturMinutenEinnahmen * 60;
+  const rabatt = 1 - BALANCE.ausruestungReparaturRabatt * s.levels.ausruestung;
+  return wholePrisoners(s) * incomePerPrisoner(s) * BALANCE.reparaturMinutenEinnahmen * 60 * rabatt;
 }
 
 /** Anteil der Pauschale, den der Staat bei diesem Stress noch zahlt (1 = voll) */

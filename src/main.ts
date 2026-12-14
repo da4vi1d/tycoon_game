@@ -21,6 +21,7 @@ import {
   dayPhase,
   guardCover,
   riotDuration,
+  repairCost,
   unrestPerMinute,
   fire,
   hire,
@@ -88,6 +89,8 @@ function effectText(id: UpgradeId): string {
       return `Strom: ${fmt.number(powerSupply(state))}\u00a0» ${fmt.number(powerSupply(next))} kW (Verbrauch jetzt ${fmt.decimal(powerDemand(state))} kW)`;
     case 'pumpe':
       return `Wasser: ${fmt.number(waterSupply(state))}\u00a0» ${fmt.number(waterSupply(next))} Einheiten/Min. (Pumpen brauchen +${fmt.decimal(BALANCE.stromProPumpenStufe)} kW)`;
+    case 'ausruestung':
+      return `Riot: ${fmt.decimal(riotDuration(state) / 60)}\u00a0» ${fmt.decimal(riotDuration(next) / 60)} Min. · Reparatur ${fmt.money(repairCost(state))}\u00a0» ${fmt.money(repairCost(next))}`;
     case 'regal':
     case 'fernseher':
       return `Zufriedenheit: ${happiness(state)}\u00a0» ${happiness(next)}\u00a0% · Stress −${fmt.decimal(happiness(next) * BALANCE.zufriedenheitGegenStress)}`;
@@ -237,6 +240,7 @@ function syncWorld() {
     tanks: 1 + state.levels.pumpe,
     riot: state.riot > 0,
     guards: state.staff.wache,
+    guardGear: state.levels.ausruestung,
     ...dayPhase(state),
   });
 }
@@ -477,6 +481,7 @@ function onRoomClick(room: Room | null) {
   openRoom = room;
   roomCards = room.upgrade ? [makeCard(room.upgrade)] : [];
   if (room.staff) roomCards.push(makeStaffCard(room.staff));
+  if (room.type === 'wachraum') roomCards.push(makeCard('ausruestung'));
   $('room-title').textContent = room.type === 'zelle' ? 'Zellenblock' : room.name;
   // Zellen: Neuer-Block-Karte gleich dazu (das ist das Upgrade, das man braucht, wenn der Block voll ist)
   if (room.type === 'zelle') roomCards.push(makeCard('komfort'), makeCard('regal'), makeCard('fernseher'), makeCard('block'));

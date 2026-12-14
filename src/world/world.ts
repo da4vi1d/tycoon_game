@@ -90,6 +90,8 @@ export interface WorldState {
   riot: boolean;
   /** Angestellte Wachen */
   guards: number;
+  /** Stufe der Schutzausrüstung der Wachen (0–3) */
+  guardGear: number;
   /** Essenszeit (und die Kantine gibt etwas aus) */
   meal: boolean;
   /** Nachtruhe */
@@ -130,6 +132,7 @@ export class World {
   private angryTex!: Texture;
   private patrol = new Patrol(this.layout);
   private guardViews: PersonView[] = [];
+  private guardGear = 0;
   /** Höchstens so viele Wachen laufen sichtbar herum */
   static readonly MAX_GUARD_FIGURES = 12;
   private bubbleTex!: Texture;
@@ -348,6 +351,13 @@ export class World {
     // Beim Riot gibt es kein Essen, kein Duschen und keine Nachtruhe
     this.crowd.setSchedule({ meal: s.meal && !s.riot, night: s.night && !s.riot, shower: s.shower && !s.riot, riot: s.riot });
     this.patrol.sync(Math.min(s.guards, World.MAX_GUARD_FIGURES));
+    const gear = Math.max(0, Math.min(3, Math.floor(s.guardGear)));
+    if (gear !== this.guardGear) {
+      // Ausrüstung geändert: alle Wachen bekommen neue Figuren
+      this.guardGear = gear;
+      for (const v of this.guardViews) v.root.destroy({ children: true });
+      this.guardViews = [];
+    }
     this.crowd.sync(Math.min(s.prisoners, MAX_FIGURES), this.firstState);
     this.firstState = false;
     this.syncCooks(Math.min(s.cooks, MAX_COOK_FIGURES));
@@ -435,7 +445,7 @@ export class World {
     const guards = this.patrol.guards;
     while (this.guardViews.length > guards.length) this.guardViews.pop()!.root.destroy({ children: true });
     for (let i = 0; i < guards.length; i++) {
-      if (!this.guardViews[i]) this.guardViews[i] = this.makeView(randomAppearance(2000 + i * 11, 'wache'));
+      if (!this.guardViews[i]) this.guardViews[i] = this.makeView({ ...randomAppearance(2000 + i * 11, 'wache'), gear: this.guardGear });
       this.placeFigure(this.guardViews[i], guards[i]);
     }
     // Köche: nur atmen (blicken Richtung Tische)
