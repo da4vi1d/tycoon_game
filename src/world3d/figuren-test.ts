@@ -26,25 +26,20 @@ const w = innerWidth / zoom, h = innerHeight / zoom;
 cam.left = -w / 2; cam.right = w / 2; cam.top = h / 2; cam.bottom = -h / 2; cam.updateProjectionMatrix();
 const E = THREE.MathUtils.degToRad(35.264);
 cam.position.set(20 * Math.cos(E) * Math.SQRT1_2 + 0, 20 * Math.sin(E), 20 * Math.cos(E) * Math.SQRT1_2);
-cam.lookAt(0, 0.7, 0);
+cam.lookAt(0, 0.7, 0.5);
 
-const haut = ['#f1c9a0', '#d9a273', '#a9714a', '#6e4529'];
-const O = '#e8761f', Oh = '#c9601a';
-const varianten: Kleidung[] = [
-  { oberteil: O, hose: Oh, schuhe: '#2b2624', mantel: null, haut: haut[0], hals: null, haar: '#17110e', kopf: 'kurz', kopfFarbe: '#17110e' },
-  { oberteil: '#e6e1d4', hose: Oh, schuhe: '#2b2624', mantel: null, haut: haut[1], hals: null, haar: '#3f2a1b', kopf: 'beanie', kopfFarbe: '#5d6670' },
-  { oberteil: O, hose: '#5a5f66', schuhe: '#2b2624', mantel: null, haut: haut[2], hals: null, haar: null, kopf: 'tuch', kopfFarbe: '#a8322d' },
-  { oberteil: '#c9c3b0', hose: '#c9c3b0', schuhe: '#3a3330', mantel: null, haut: haut[3], hals: null, haar: '#6e7176', kopf: 'lang', kopfFarbe: '#6e7176' },
-  { oberteil: '#3f82c8', hose: '#232c3a', schuhe: '#15181c', mantel: null, haut: haut[1], hals: null, haar: '#8a6a35', kopf: 'kurz', kopfFarbe: '#8a6a35' },
-  { oberteil: '#27456b', hose: '#232c3a', schuhe: '#15181c', mantel: '#1f252e', haut: haut[0], hals: null, haar: '#17110e', kopf: 'muetze', kopfFarbe: '#1b2535' },
-];
+import { kleidungFuer } from './agent';
+// Reihe 1: Häftlinge (verschiedene Modelle und Outfits), Reihe 2: Wachen
+const reihen: { k: Kleidung; x: number; z: number }[] = [];
+for (let i = 0; i < 8; i++) reihen.push({ k: kleidungFuer('haeftling', i * 2 + 1, i), x: (i - 3.5) * 0.7, z: 0 });
+for (let i = 0; i < 3; i++) reihen.push({ k: kleidungFuer('wache', i + 2, i), x: (i - 1) * 0.7, z: 1.1 });
 const figuren: AgentFigur[] = [];
 ladeAgent().then((v) => {
-  varianten.forEach((k, i) => {
+  reihen.forEach(({ k, x, z }, i) => {
     const f = new AgentFigur(v, k);
-    f.root.position.set((i - 2.5) * 0.55, 0, (i - 2.5) * -0.55);
+    f.root.position.set(x - z * 0.2, 0, z - x * 0.0);
     f.root.rotation.y = Math.PI / 4;
-    if (i % 2) f.spiele('Walk');
+    if (i % 3 === 2) f.spiele('Walk');
     scene.add(f.root);
     figuren.push(f);
   });

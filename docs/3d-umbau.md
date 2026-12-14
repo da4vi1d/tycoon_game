@@ -8,6 +8,9 @@ David: Richtung stimmt, aber kantiger, Figuren nicht wie Minecraft, und es soll 
 ## Tageszeit
 `src/world3d/tageszeit.ts`: Sonne wandert (6 Uhr tief von links, mittags hoch, 18 Uhr tief von rechts), nachts Mond. Himmel, Gras, Lampen und Vignette blenden weich über. Die Stunde kommt aus der Spieluhr (`clock(state).hour`, Takt `tagInMinuten`, Start `startUhrzeit` in balance.ts), kein Regler. Im Prototyp läuft dieselbe Uhr alleine, `?zeit=12` hält sie an (für Screenshots). Später können die Tagesphasen (Wecken, Essen, Freizeit …) das Licht zusätzlich färben.
 
+## Figuren und Lizenz
+Figuren sind geriggte GLB-Modelle von Polyfork (CC BY 4.0), Details und Namensnennung in `assets/models/CREDITS.md`. Outfits, Haut, Haare werden per Teil-Einfärbung erzeugt (`src/world3d/agent.ts`), Häftlinge nutzen mehrere Modelle, Wachen die Polizisten-Modelle. **Pflicht beim Einbau ins Hauptspiel:** Credits im Burger-Menü mit Namensnennung, Lizenzlink und Hinweis auf Änderungen.
+
 ## Architektur
 - **Simulation bleibt unverändert** (`sim.ts`, `balance.ts`, `save.ts`). Kein Spielstand geht kaputt.
 - **`layout.ts` bleibt** (reine Geometrie: Räume, Wände, Türen, Möbel). Der Prototyp liest es unverändert.

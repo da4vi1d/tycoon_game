@@ -9,12 +9,14 @@
       canvas { display: block; width: 100vw; height: 100vh; }
       #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%); }
       #zeitleiste { position: fixed; right: 14px; top: 12px; display: flex; gap: 12px; align-items: center; color: #fff; font: 14px system-ui, sans-serif; background: rgba(0,0,0,.45); padding: 6px 14px; border-radius: 6px; }
+      #credits { position: fixed; right: 12px; bottom: 10px; color: #dfe8e0; font: 12px system-ui, sans-serif; opacity: .7; }
       #hinweis { position: fixed; left: 12px; bottom: 10px; color: #dfe8e0; font: 13px system-ui, sans-serif; opacity: .75; }
     </style>
   </head>
   <body>
     <div id="vignette"></div>
     <div id="zeitleiste"><span id="zeitanzeige"></span></div>
+    <div id="credits">Figuren: Polyfork, CC BY 4.0 (creativecommons.org/licenses/by/4.0), umgefärbt und angepasst</div>
     <div id="hinweis">Prototyp · ziehen = verschieben · Mausrad = Zoom · Uhr läuft wie im Spiel (?zeit=12 hält sie an)</div>
     <script type="module" src="/src/world3d/proto.ts"></script>
   </body>
