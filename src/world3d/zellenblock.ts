@@ -327,8 +327,6 @@ function stacheldraht(s: Sammler, mx: number, my: number, quer: boolean, h: numb
  */
 function aufnahmeKabinen(s: Sammler) {
   const wand = '#d9d4cc';
-  const holz = '#7a5a3a';
-  const holzDunkel = '#5d452d';
   const stahl = '#2a2d30';
   const tiefe = 3.1; // von der Kundenseite des Tresens (y -0,1) bis zur Rückwand
   // Trennwände (5 Stück, zwischen und neben den vier Plätzen), Kappe oben
