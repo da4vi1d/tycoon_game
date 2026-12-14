@@ -352,7 +352,8 @@ export class World3D {
     const s = this.lastState;
     if (s && this.tuerTakt >= 0.25) {
       this.tuerTakt = 0;
-      for (const d of this.tueren) d.ziel = this.tuerOffen(d.door, s) ? 1 : 0;
+      // Schleuse: nur ein Flügel (ungerade Kachel) gleitet auf, der andere ist festes Gitter
+      for (const d of this.tueren) d.ziel = (d.door.kind === 'schleuse' && d.door.gy % 2 === 0) ? 0 : this.tuerOffen(d.door, s) ? 1 : 0;
     }
     for (const d of this.tueren) {
       if (d.p === d.ziel) continue;
@@ -362,6 +363,14 @@ export class World3D {
         const nord = d.door.gy < TOR_Y + TOR_W / 2;
         d.pivot.position.z = d.door.gy + (nord ? -1 : 1) * 2 * d.p;
         d.pivot.position.x = d.door.gx + 0.5 * d.p;
+      } else if (d.door.kind === 'schleuse') {
+        // Schiebetür: das Gitterblatt gleitet seitlich neben die Wand (gerade Kachel nach vorn, ungerade zurück)
+        const richtung = 1;
+        if (d.door.axis === 'x') {
+          d.pivot.position.set(d.door.gx + 0.2 * d.p, 0, d.door.gy + richtung * d.p);
+        } else {
+          d.pivot.position.set(d.door.gx + richtung * d.p, 0, d.door.gy + 0.2 * d.p);
+        }
       } else d.pivot.rotation.y = d.basis + d.p * (Math.PI / 2) * 0.95;
     }
   }
