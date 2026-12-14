@@ -151,6 +151,29 @@ button svg { display: block; width: calc(var(--px) * var(--w, 10)); height: calc
 }
 .world-error[hidden] { display: none; }
 
+/* Riot: roter Rahmen um die Welt und ein Banner oben (Alarm im Spiel, auch ohne Benachrichtigung) */
+.riot-banner {
+  position: absolute;
+  top: var(--gap);
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: calc(var(--px) * 4) calc(var(--px) * 10);
+  background: var(--red);
+  color: var(--white);
+  border: var(--px) solid var(--b0);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.riot-banner[hidden] { display: none; }
+body.riot #world::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 calc(var(--px) * 3) var(--red);
+  pointer-events: none;
+}
+
 /* ---------- Untere Leiste ---------- */
 #bar {
   background: var(--c-bar);

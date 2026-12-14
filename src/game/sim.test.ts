@@ -8,7 +8,12 @@ import {
   capacity,
   dirtTarget,
   maxBeds,
+  guardCover,
   prisonersInBlock,
+  repairCost,
+  riotDuration,
+  unrestPerMinute,
+  sleepLack,
   upgradeBlocked,
   clock,
   cookOutput,
@@ -220,12 +225,16 @@ describe('Kantine & Hunger', () => {
   it('Stress kürzt die Pauschale', () => {
     const s = full(10);
     const voll = incomePerSecond(s);
+    s.levels.komfort = 99; // Schlaf außen vor
+    const satt = incomePerSecond(s);
     s.hunger = 100;
     s.dirt = 100;
-    expect(stress(s)).toBe(100);
-    expect(incomePerSecond(s)).toBeCloseTo(voll * (1 - BALANCE.stressPauschaleAbzug));
+    const g = BALANCE.stressGewichte;
+    expect(stress(s)).toBeCloseTo(100 * (g.hunger + g.dreck));
+    expect(incomePerSecond(s)).toBeCloseTo(satt * (1 - BALANCE.stressPauschaleAbzug * (g.hunger + g.dreck)));
     s.dirt = 0;
     expect(stress(s)).toBeCloseTo(100 * BALANCE.stressGewichte.hunger);
+    expect(voll).toBeLessThan(satt); // ohne Komfort: etwas Grundstress durch Schlafmangel
   });
 
   it('Streik: die Köche kochen nicht, der Hunger steigt', () => {
@@ -311,5 +320,112 @@ describe('Zellenblöcke & Duschen', () => {
     s.levels.duschen = 0;
     simulate(s, 60);
     expect(s.dirt).toBeCloseTo(Math.min(dirtTarget(s), BALANCE.dreckTempoProMinute));
+  });
+});
+
+describe('Schlaf (Bequemere Zellen)', () => {
+  it('die Stress-Gewichte ergeben zusammen 1', () => {
+    const g = BALANCE.stressGewichte;
+    expect(g.hunger + g.dreck + g.schlaf).toBeCloseTo(1);
+  });
+
+  it('ohne Ausbau gibt es Grund-Stress durch Schlafmangel, jede Stufe senkt ihn', () => {
+    const s = newGame(0);
+    expect(sleepLack(s)).toBe(BALANCE.schlafMangelBasis);
+    expect(stress(s)).toBeCloseTo(BALANCE.stressGewichte.schlaf * BALANCE.schlafMangelBasis);
+    s.levels.komfort = 1;
+    expect(sleepLack(s)).toBe(BALANCE.schlafMangelBasis - BALANCE.upgrades.komfort.wirkung);
+  });
+
+  it('ist der Schlafmangel weg, lässt sich nicht weiter ausbauen', () => {
+    const s = newGame(0);
+    s.money = 1e12;
+    while (buyUpgrade(s, 'komfort'));
+    expect(sleepLack(s)).toBe(0);
+    expect(upgradeBlocked(s, 'komfort')).toBe(true);
+    expect(s.levels.komfort).toBe(Math.ceil(BALANCE.schlafMangelBasis / BALANCE.upgrades.komfort.wirkung));
+  });
+});
+
+describe('Wachen, Unruhe & Riot', () => {
+  /** Volles Gefängnis, das ohne Essen dasteht → Stress hoch */
+  function hungrig(n = 24) {
+    const s = full(n);
+    s.staff.koch = 0;
+    s.hunger = 100;
+    s.dirt = 100;
+    return s;
+  }
+
+  it('unter der Schwelle baut sich Unruhe ab, darüber füllt sie sich', () => {
+    const ruhig = full(10);
+    ruhig.levels.komfort = 9;
+    expect(stress(ruhig)).toBeLessThan(BALANCE.riotSchwelle);
+    expect(unrestPerMinute(ruhig)).toBeLessThan(0);
+    const s = hungrig();
+    expect(stress(s)).toBeGreaterThan(BALANCE.riotSchwelle);
+    expect(unrestPerMinute(s)).toBeGreaterThan(0);
+  });
+
+  it('Wachen bremsen die Unruhe, voll bewacht um wachenBremse', () => {
+    const ohne = hungrig(24);
+    const mit = hungrig(24);
+    mit.staff.wache = Math.ceil(24 / BALANCE.haeftlingeProWache);
+    expect(guardCover(mit)).toBe(1);
+    expect(unrestPerMinute(mit)).toBeCloseTo(unrestPerMinute(ohne) * (1 - BALANCE.wachenBremse));
+  });
+
+  it('bei 100 Unruhe bricht ein Riot aus: Pauschale steht, Reparatur wird fällig, danach Ruhe', () => {
+    const s = hungrig(24);
+    s.money = 1e6;
+    s.unrest = 99.99;
+    const vorher = repairCost(s);
+    const r = simulate(s, 1);
+    expect(r.riots).toBe(1);
+    expect(s.riot).toBeGreaterThan(0);
+    expect(r.repairs).toBeCloseTo(vorher);
+    expect(incomePerSecond(s)).toBe(0);
+    simulate(s, BALANCE.riotDauerMinuten * 60 + 1);
+    expect(s.riot).toBe(0);
+    expect(s.calm).toBeGreaterThan(0);
+    expect(incomePerSecond(s)).toBeGreaterThan(0);
+  });
+
+  it('Reparatur macht die Kasse nie negativ', () => {
+    const s = hungrig(24);
+    s.money = 3;
+    s.unrest = 99.99;
+    simulate(s, 1);
+    expect(s.money).toBeGreaterThanOrEqual(0);
+  });
+
+  it('Wachen beenden Riots schneller', () => {
+    const ohne = hungrig(24);
+    const mit = hungrig(24);
+    mit.staff.wache = 2;
+    expect(riotDuration(mit)).toBeCloseTo(riotDuration(ohne) * (1 - BALANCE.wachenRiotKuerzung));
+  });
+
+  it('lange weg: höchstens ein Riot, egal wie lange', () => {
+    const s = hungrig(24);
+    s.money = 1e6;
+    s.lastTick = 0;
+    const r = advanceTo(s, 8 * 3600 * 1000);
+    expect(r.riots).toBe(BALANCE.maxRiotsAbwesend);
+    expect(r.riotSeconds).toBeLessThanOrEqual(30 * 60);
+    // online (viele kleine Schritte) kann es mehrere geben – man sieht und hört sie ja kommen
+    const t = hungrig(24);
+    t.money = 1e6;
+    let n = 0;
+    for (let i = 0; i < 8 * 60; i++) n += simulate(t, 60).riots;
+    expect(n).toBeGreaterThan(1);
+  });
+
+  it('alter Spielstand: keine Wachen, keine Unruhe', () => {
+    const alt = { version: 1, money: 5, prisoners: 4, levels: { zellen: 0, aufnahme: 0, vertrag: 0 }, totalEarned: 0, lastTick: 0 };
+    const s = importString(btoa(JSON.stringify(alt)), 0);
+    expect(s.staff.wache).toBe(0);
+    expect(s.unrest).toBe(0);
+    expect(s.riot).toBe(0);
   });
 });

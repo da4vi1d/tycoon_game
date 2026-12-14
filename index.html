@@ -17,6 +17,7 @@
         </div>
         <div id="world-tip" class="world-tip" hidden></div>
         <p id="world-error" class="world-error" hidden></p>
+        <p id="riot-banner" class="riot-banner" hidden></p>
       </main>
 
       <section id="room-panel" class="popover popover-left" hidden aria-label="Raum">
@@ -31,6 +32,7 @@
       </section>
 
       <nav id="menu" class="popover popover-right" hidden aria-label="Menü">
+        <button data-action="alarm">Riot-Alarm: aus</button>
         <button data-action="export">Spielstand exportieren</button>
         <button data-action="import">Spielstand importieren</button>
         <button data-action="reset" class="danger">Neues Spiel</button>
@@ -59,9 +61,13 @@
             <span class="label">Aufnahme</span>
             <span class="value" id="intake"></span>
           </div>
-          <div class="stat" title="Stress der Häftlinge (aus Hunger und Dreck). Hoher Stress: der Staat kürzt die Pauschale">
+          <div class="stat" title="Stress der Häftlinge (aus Hunger, Dreck und Schlafmangel). Hoher Stress: der Staat kürzt die Pauschale">
             <span class="label">Stress</span>
             <span class="value" id="stress"></span>
+          </div>
+          <div class="stat" title="Unruhe: füllt sich, wenn der Stress über 50 % liegt (Wachen bremsen). Bei 100 % gibt es einen Riot">
+            <span class="label">Unruhe</span>
+            <span class="value" id="unrest"></span>
           </div>
         </div>
         <div class="actions">
@@ -76,6 +82,7 @@
         <ul>
           <li>Pauschalen kassiert: <strong id="away-money"></strong></li>
           <li>Neuzugänge: <strong id="away-prisoners"></strong></li>
+          <li id="away-riot" class="error" hidden></li>
         </ul>
         <form method="dialog"><button class="primary">Weiter</button></form>
       </dialog>

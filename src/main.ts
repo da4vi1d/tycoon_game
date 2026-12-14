@@ -12,10 +12,14 @@ import {
   maxBeds,
   showerPlaces,
   showerStats,
+  sleepLack,
   upgradeBlocked,
   clock,
   cookOutput,
   dayPhase,
+  guardCover,
+  riotDuration,
+  unrestPerMinute,
   fire,
   hire,
   mealsNeeded,
@@ -34,6 +38,7 @@ import {
 import * as saves from './game/save';
 import * as fmt from './ui/format';
 import { bindUiScale } from './ui/scale';
+import { alarmEnabled, alarmPermission, notify, setTitleAlarm, toggleAlarm } from './ui/alarm';
 import { World } from './world/world';
 import type { Room } from './world/layout';
 
@@ -65,6 +70,8 @@ function effectText(id: UpgradeId): string {
       return `Blöcke: ${blocks(state)} » ${blocks(next)} · Platz für ${maxBeds(next)} Betten`;
     case 'duschen':
       return `Duschplätze je Block: ${showerPlaces(state)} » ${showerPlaces(next)}`;
+    case 'komfort':
+      return `Schlafmangel: ${sleepLack(state)} » ${sleepLack(next)} %`;
   }
 }
 
@@ -135,8 +142,13 @@ function makeCard(id: UpgradeId): { el: HTMLElement; update: () => void } {
     update() {
       level.textContent = `Stufe ${state.levels[id]}`;
       const blocked = upgradeBlocked(state, id);
-      effect.textContent = blocked ? `Block voll (${maxBeds(state)} Betten). Erst einen neuen Zellenblock bauen.` : effectText(id);
-      button.textContent = blocked ? 'Block voll' : fmt.money(upgradeCost(state, id));
+      const full = id === 'zellen';
+      effect.textContent = !blocked
+        ? effectText(id)
+        : full
+          ? `Block voll (${maxBeds(state)} Betten). Erst einen neuen Zellenblock bauen.`
+          : 'Ganz ausgebaut.';
+      button.textContent = blocked ? (full ? 'Block voll' : 'Fertig') : fmt.money(upgradeCost(state, id));
       button.disabled = !canAfford(state, id);
     },
   };
@@ -163,6 +175,9 @@ function syncWorld() {
     dirt: state.dirt,
     blocks: blocks(state),
     showerPlaces: showerPlaces(state),
+    comfort: state.levels.komfort,
+    riot: state.riot > 0,
+    guards: state.staff.wache,
     ...dayPhase(state),
   });
 }
@@ -183,6 +198,7 @@ function render() {
   const stressEl = $('stress');
   stressEl.textContent = `${Math.round(st)} %`;
   stressEl.classList.toggle('negative', st >= 50);
+  renderRiot();
   $('income-label').textContent = state.strike ? 'Streik!' : 'Einnahmen';
   $('income-label').classList.toggle('negative', state.strike);
   $('stat-total').textContent = fmt.money(state.totalEarned);
@@ -196,6 +212,39 @@ function render() {
 
   updateRoomPanel();
   syncWorld();
+}
+
+// ---------- Unruhe, Riot & Alarm ----------
+
+/** Warnung bei hoher Unruhe nur einmal, bis sie wieder deutlich gesunken ist */
+let unrestWarned = false;
+let riotAnnounced = false;
+
+function renderRiot() {
+  const u = state.unrest;
+  const rate = unrestPerMinute(state);
+  const el = $('unrest');
+  el.textContent = state.riot > 0 ? 'RIOT' : `${Math.round(u)} %${rate > 0 && u > 0 ? ' ▲' : ''}`;
+  el.classList.toggle('negative', state.riot > 0 || u >= 75);
+  const riot = state.riot > 0;
+  document.body.classList.toggle('riot', riot);
+  const banner = $('riot-banner');
+  banner.hidden = !riot;
+  if (riot) {
+    banner.textContent = `RIOT! Keine Pauschale, bis die Wachen alles im Griff haben – noch ca. ${fmt.duration(state.riot)}`;
+  }
+  // Alarm: einmal pro Riot, Warnung einmal pro Anstieg über 75 %
+  if (riot && !riotAnnounced) {
+    riotAnnounced = true;
+    notify('RIOT im Gefängnis!', `Die Häftlinge randalieren. Noch ca. ${fmt.duration(state.riot)} ohne Pauschale.`);
+  }
+  if (!riot) riotAnnounced = false;
+  if (!riot && u >= 75 && !unrestWarned) {
+    unrestWarned = true;
+    notify('Es brodelt …', `Unruhe ${Math.round(u)} %. Bei 100 % bricht ein Riot aus.`);
+  }
+  if (u < 60) unrestWarned = false;
+  setTitleAlarm(riot ? '⚠ RIOT!' : null);
 }
 
 // ---------- Spielschleife ----------
@@ -212,12 +261,12 @@ setInterval(() => saves.save(state), AUTOSAVE_MS);
 addEventListener('beforeunload', () => saves.save(state));
 
 // Rückkehr in den Tab nach längerer Zeit: Zusammenfassung zeigen
-let hiddenSnapshot: { time: number; money: number; prisoners: number } | null = null;
+let hiddenSnapshot: { time: number; money: number; prisoners: number; riots: number } | null = null;
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     saves.save(state);
-    hiddenSnapshot = { time: Date.now(), money: state.money, prisoners: wholePrisoners(state) };
+    hiddenSnapshot = { time: Date.now(), money: state.money, prisoners: wholePrisoners(state), riots: state.riots };
   } else {
     tick();
     if (hiddenSnapshot) {
@@ -225,6 +274,9 @@ document.addEventListener('visibilitychange', () => {
         seconds: (Date.now() - hiddenSnapshot.time) / 1000,
         earned: state.money - hiddenSnapshot.money,
         newPrisoners: wholePrisoners(state) - hiddenSnapshot.prisoners,
+        riots: state.riots - hiddenSnapshot.riots,
+        repairs: 0,
+        riotSeconds: 0,
       });
       hiddenSnapshot = null;
     }
@@ -232,9 +284,16 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function showWelcome(r: StepResult) {
-  if (r.seconds < BALANCE.rueckkehrMeldungAbSekunden || r.earned <= 0) return;
+  if (r.seconds < BALANCE.rueckkehrMeldungAbSekunden || (r.earned <= 0 && r.riots === 0)) return;
   $('away-time').textContent = fmt.duration(r.seconds);
-  $('away-money').textContent = '+' + fmt.money(r.earned);
+  $('away-money').textContent = (r.earned < 0 ? '−' : '+') + fmt.money(Math.abs(r.earned));
+  const riot = $('away-riot');
+  riot.hidden = r.riots === 0;
+  riot.textContent =
+    r.riots === 0
+      ? ''
+      : `Riot! ${r.riotSeconds > 0 ? fmt.duration(r.riotSeconds) + ' Stillstand' : 'Es gab Krawall'}` +
+        (r.repairs > 0 ? `, Reparatur ${fmt.money(r.repairs)}.` : '.');
   $('away-prisoners').textContent = '+' + fmt.number(r.newPrisoners);
   const d = $<HTMLDialogElement>('welcome');
   if (!d.open) d.showModal();
@@ -272,13 +331,13 @@ let roomCards: { el: HTMLElement; update: () => void }[] = [];
 function onRoomClick(room: Room | null) {
   closePanels();
   tip.hidden = true;
-  if (!room?.upgrade) return;
+  if (!room?.upgrade && !room?.staff) return;
   openRoom = room;
-  roomCards = [makeCard(room.upgrade)];
+  roomCards = room.upgrade ? [makeCard(room.upgrade)] : [];
   if (room.staff) roomCards.push(makeStaffCard(room.staff));
   $('room-title').textContent = room.type === 'zelle' ? 'Zellenblock' : room.name;
   // Zellen: Neuer-Block-Karte gleich dazu (das ist das Upgrade, das man braucht, wenn der Block voll ist)
-  if (room.type === 'zelle') roomCards.push(makeCard('block'));
+  if (room.type === 'zelle') roomCards.push(makeCard('komfort'), makeCard('block'));
   $('room-upgrade').replaceChildren(...roomCards.map((c) => c.el));
   roomPanel.hidden = false;
   updateRoomPanel();
@@ -299,7 +358,7 @@ function onHover(room: Room | null, x: number, y: number) {
 function roomInfoText(room: Room): string {
   switch (room.type) {
     case 'zelle':
-      return `${blocks(state)} ${blocks(state) === 1 ? 'Block' : 'Blöcke'} · ${world?.info.cells ?? 0} Zellen · ${capacity(state)} von max. ${maxBeds(state)} Betten · ${wholePrisoners(state)} belegt`;
+      return `${blocks(state)} ${blocks(state) === 1 ? 'Block' : 'Blöcke'} · ${world?.info.cells ?? 0} Zellen · ${capacity(state)} von max. ${maxBeds(state)} Betten · ${wholePrisoners(state)} belegt. Schlafmangel ${sleepLack(state)} %.`;
     case 'duschen': {
       const sh = showerStats(state);
       return `${showerPlaces(state)} Duschplätze je Block · Bedarf ${fmt.decimal(sh.need)} Duschgänge/Min., geschafft ${fmt.decimal(sh.served)}. ` +
@@ -311,6 +370,11 @@ function roomInfoText(room: Room): string {
       const cut = 1 - stressFactor(state);
       return `Hier werden die Verträge verhandelt: ${incomePerPrisoner(state).toFixed(2)} € pro Häftling und Sekunde.` +
         (cut > 0.005 ? ` Wegen Stress kürzt der Staat gerade um ${Math.round(cut * 100)} %.` : '');
+    }
+    case 'wachraum': {
+      const cover = Math.round(guardCover(state) * 100);
+      return `Bewacht: ${cover} % (eine Wache für ${BALANCE.haeftlingeProWache} Häftlinge). ` +
+        `Unruhe ${Math.round(state.unrest)} %, ein Riot würde jetzt ca. ${fmt.duration(riotDuration(state))} dauern.`;
     }
     case 'kantine': {
       const need = mealsNeeded(state);
@@ -394,6 +458,7 @@ $('io-confirm').addEventListener('click', async () => {
 
 menu.addEventListener('click', (e) => {
   const action = (e.target as HTMLElement).closest('button')?.dataset.action;
+  if (action === 'alarm') void toggleAlarm().then(updateAlarmButton);
   if (action === 'export') openIo('export');
   if (action === 'import') openIo('import');
   if (action === 'reset' && confirm('Wirklich neu anfangen? Der aktuelle Spielstand ist dann weg (außer du hast ihn exportiert).')) {
@@ -403,6 +468,13 @@ menu.addEventListener('click', (e) => {
     render();
   }
 });
+
+function updateAlarmButton() {
+  const p = alarmPermission();
+  const btn = document.querySelector<HTMLButtonElement>('[data-action="alarm"]')!;
+  btn.textContent = `Riot-Alarm: ${alarmEnabled() ? 'an' : 'aus'}` + (alarmEnabled() && p === 'denied' ? ' (vom Browser blockiert – nur Tab-Titel)' : '');
+}
+updateAlarmButton();
 
 // ---------- Start ----------
 

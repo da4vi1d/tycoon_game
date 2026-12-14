@@ -10,9 +10,9 @@
  */
 import { Application, Container, Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
 import { packAtlas, framesFromGrid, type Frames } from './atlas';
-import { FLOOR_VARIANTS, floorTile, post, prop, wallAlongX, wallAlongY, type Art, type FloorKind } from './blocks';
+import { FLOOR_KINDS, FLOOR_VARIANTS, floorTile, post, prop, wallAlongX, wallAlongY, type Art, type FloorKind } from './blocks';
 import { Camera, defaultZoom } from './camera';
-import { Crowd, type Person } from './crowd';
+import { Crowd, Patrol, type Guard, type Person } from './crowd';
 import {
   BUBBLE,
   FIG_ANCHOR,
@@ -22,6 +22,7 @@ import {
   SHADOW,
   SHEET_COLS,
   appearanceKey,
+  drawAngryBubble,
   drawDirtBubble,
   drawHungerBubble,
   drawShadow,
@@ -31,6 +32,7 @@ import {
 } from './figures';
 import { DIRS, TILE_W, UNITS, gridToWorld, worldToGrid } from './iso';
 import {
+  MAX_COMFORT,
   MAX_SHOWERS,
   MAX_TABLES,
   buildLayout,
@@ -73,8 +75,14 @@ export interface WorldState {
   blocks: number;
   /** Duschplätze je Block */
   showerPlaces: number;
+  /** Stufe „Bequemere Zellen“ */
+  comfort: number;
   /** Duschzeit */
   shower: boolean;
+  /** Riot läuft */
+  riot: boolean;
+  /** Angestellte Wachen */
+  guards: number;
   /** Essenszeit (und die Kantine gibt etwas aus) */
   meal: boolean;
   /** Nachtruhe */
@@ -95,7 +103,6 @@ interface PersonView {
   frames: Texture[][];
 }
 
-const FLOOR_KINDS: FloorKind[] = ['draussen', 'flur', 'zelle', 'aufnahme', 'verwaltung', 'kantine', 'duschen'];
 
 export class World {
   readonly cam = new Camera();
@@ -113,6 +120,11 @@ export class World {
   private cookViews: PersonView[] = [];
   private layoutKey = '';
   private dirtTex!: Texture;
+  private angryTex!: Texture;
+  private patrol = new Patrol(this.layout);
+  private guardViews: PersonView[] = [];
+  /** Höchstens so viele Wachen laufen sichtbar herum */
+  static readonly MAX_GUARD_FIGURES = 12;
   private bubbleTex!: Texture;
   private sheets = new Map<string, Texture[][]>();
   private shadowTex!: Texture;
@@ -188,10 +200,11 @@ export class World {
     items.wallY = this.artOffsets.wallY.grid;
     items.post = this.artOffsets.post.grid;
     // Möbel: alle Sorten stehen schon im Layout mit einem Zellenpaar (Nord- und Südzelle sind gespiegelt)
-    for (const p of buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS }).props) {
-      const k = this.propKey(p.kind, p.rect, p.flip);
+    const allProps = [0, 1, 2, 3, 4].flatMap((comfort) => buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS, comfort }).props);
+    for (const p of allProps) {
+      const k = this.propKey(p.kind, p.rect, p.flip, p.variant);
       if (!items[k]) {
-        const art = prop(p.kind, p.rect, p.flip);
+        const art = prop(p.kind, p.rect, p.flip, p.variant);
         this.artOffsets[k] = art;
         items[k] = art.grid;
       }
@@ -200,12 +213,13 @@ export class World {
     this.shadowTex = framesFromGrid(drawShadow(), { s: new Rectangle(0, 0, SHADOW.w, SHADOW.h) }).s;
     this.bubbleTex = framesFromGrid(drawHungerBubble(), { b: new Rectangle(0, 0, BUBBLE.w, BUBBLE.h) }).b;
     this.dirtTex = framesFromGrid(drawDirtBubble(), { b: new Rectangle(0, 0, BUBBLE.w, BUBBLE.h) }).b;
+    this.angryTex = framesFromGrid(drawAngryBubble(), { b: new Rectangle(0, 0, BUBBLE.w, BUBBLE.h) }).b;
   }
 
   private artOffsets: Record<string, Art> = {};
 
-  private propKey(kind: string, r: { x0: number; y0: number; x1: number; y1: number }, flip = false): string {
-    return `prop:${kind}${flip ? ':flip' : ''}:${Math.round((r.x1 - r.x0) * UNITS)}x${Math.round((r.y1 - r.y0) * UNITS)}`;
+  private propKey(kind: string, r: { x0: number; y0: number; x1: number; y1: number }, flip = false, variant = 0): string {
+    return `prop:${kind}${flip ? ':flip' : ''}:v${variant}:${Math.round((r.x1 - r.x0) * UNITS)}x${Math.round((r.y1 - r.y0) * UNITS)}`;
   }
 
   /** Alle Frames einer Erscheinung (Zeilen = Richtungen, Spalten = Stehen 0–1, Laufen 0–3) */
@@ -278,12 +292,13 @@ export class World {
     }
     // Möbel
     for (const p of L.props) {
-      const k = this.propKey(p.kind, p.rect, p.flip);
+      const k = this.propKey(p.kind, p.rect, p.flip, p.variant);
       const art = this.artOffsets[k];
       place(art, k, p.rect.x0 * UNITS, p.rect.y0 * UNITS, propDepth(p));
     }
 
     this.crowd.setLayout(L);
+    this.patrol.setLayout(L);
     this.setLimits();
   }
 
@@ -312,13 +327,16 @@ export class World {
     const cells = cellsForBeds(s.beds);
     const tables = tablesForLevel(s.kantineLevel);
     const showers = Math.min(MAX_SHOWERS, s.showerPlaces);
-    const key = `${cells}|${tables}|${s.blocks}|${showers}`;
+    const comfort = Math.min(MAX_COMFORT, s.comfort);
+    const key = `${cells}|${tables}|${s.blocks}|${showers}|${comfort}`;
     if (key !== this.layoutKey) {
       this.layoutKey = key;
-      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers });
+      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers, comfort });
       this.rebuild();
     }
-    this.crowd.setSchedule({ meal: s.meal, night: s.night, shower: s.shower });
+    // Beim Riot gibt es kein Essen, kein Duschen und keine Nachtruhe
+    this.crowd.setSchedule({ meal: s.meal && !s.riot, night: s.night && !s.riot, shower: s.shower && !s.riot, riot: s.riot });
+    this.patrol.sync(Math.min(s.guards, World.MAX_GUARD_FIGURES));
     this.crowd.sync(Math.min(s.prisoners, MAX_FIGURES), this.firstState);
     this.firstState = false;
     this.syncCooks(Math.min(s.cooks, MAX_COOK_FIGURES));
@@ -352,6 +370,7 @@ export class World {
     this.clockS += dt;
     this.keyboardPan(dt);
     this.crowd.update(dt);
+    this.patrol.update(dt);
     this.updateViews();
     this.applyCamera();
   }
@@ -388,23 +407,42 @@ export class World {
       v.root.zIndex = this.depthOf(p);
       // Stimmungs-Blasen: ein fester Teil der Figuren (je nach Hunger/Dreck), nicht beim Essen/Duschen
       const s = this.lastState;
-      const hungry = !!s && s.hunger >= HUNGER_BUBBLE_MIN && (p.id * 37) % 100 < s.hunger && p.loc.kind !== 'kantine' && p.dest?.kind !== 'kantine';
+      const angry = !!s && s.riot;
+      const hungry = !angry && !!s && s.hunger >= HUNGER_BUBBLE_MIN && (p.id * 37) % 100 < s.hunger && p.loc.kind !== 'kantine' && p.dest?.kind !== 'kantine';
       const dirty = !hungry && !!s && s.dirt >= HUNGER_BUBBLE_MIN && (p.id * 53 + 17) % 100 < s.dirt && p.loc.kind !== 'dusche' && p.dest?.kind !== 'dusche';
-      if ((hungry || dirty) && !v.bubble) {
+      if ((angry || hungry || dirty) && !v.bubble) {
         v.bubble = new Sprite(this.bubbleTex);
         v.root.addChild(v.bubble);
       }
       if (v.bubble) {
-        v.bubble.visible = hungry || dirty;
-        v.bubble.texture = dirty ? this.dirtTex : this.bubbleTex;
+        v.bubble.visible = angry || hungry || dirty;
+        v.bubble.texture = angry ? this.angryTex : dirty ? this.dirtTex : this.bubbleTex;
         v.bubble.position.set(px - 2, py - 42 - BUBBLE.h);
       }
+    }
+    // Wachen: laufen ihre Runde
+    const guards = this.patrol.guards;
+    while (this.guardViews.length > guards.length) this.guardViews.pop()!.root.destroy({ children: true });
+    for (let i = 0; i < guards.length; i++) {
+      if (!this.guardViews[i]) this.guardViews[i] = this.makeView(randomAppearance(2000 + i * 11, 'wache'));
+      this.placeFigure(this.guardViews[i], guards[i]);
     }
     // Köche: nur atmen (blicken Richtung Tische)
     for (let i = 0; i < this.cookViews.length; i++) {
       const v = this.cookViews[i];
       v.body.texture = v.frames[DIRS.indexOf('SW')][Math.floor((this.clockS + i * 0.4) / 0.9) % FRAME_COUNT.stand];
     }
+  }
+
+  private placeFigure(v: PersonView, g: Guard): void {
+    const w = gridToWorld(g.x, g.y);
+    const px = Math.round(w.x);
+    const py = Math.round(w.y);
+    v.body.position.set(px - FIG_ANCHOR.x, py - FIG_ANCHOR.y);
+    v.shadow.position.set(px - SHADOW.w / 2, py - SHADOW.h / 2 - 1);
+    const col = g.moving ? FRAME_COUNT.stand + (Math.floor(g.anim * 8) % FRAME_COUNT.walk) : Math.floor(g.anim / 0.9) % FRAME_COUNT.stand;
+    v.body.texture = v.frames[DIRS.indexOf(g.dir)][col];
+    v.root.zIndex = (g.x + g.y) * UNITS + 0.5;
   }
 
   private appearanceOf(p: Person): Appearance {
@@ -576,7 +614,7 @@ export class World {
     // Wände haben Höhe: Zeiger auf einer Wand zählt zur Kachel dahinter → ein paar Pixel nach unten schätzen
     const g = worldToGrid(w.x, w.y + 8);
     const room = this.layout.roomAt(g.gx, g.gy);
-    return room && room.upgrade ? room : null;
+    return room && (room.upgrade || room.staff) ? room : null;
   }
 
   private setHover(room: Room | null): void {

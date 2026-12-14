@@ -55,6 +55,10 @@ function parse(json: string, now: number): GameState {
   }
   base.hunger = Math.min(100, Math.max(0, num(data.hunger, 0)));
   base.dirt = Math.min(100, Math.max(0, num(data.dirt, 0)));
+  base.unrest = Math.min(100, Math.max(0, num(data.unrest, 0)));
+  base.riot = Math.max(0, num(data.riot, 0));
+  base.calm = Math.max(0, num(data.calm, 0));
+  base.riots = Math.max(0, Math.floor(num(data.riots, 0)));
   // Seit den Zellenblöcken passen nur 32 Betten in einen Block. Wer schon mehr Zellen hat,
   // bekommt die nötigen Blöcke geschenkt – niemand verliert Zellen.
   const beds = BALANCE.startBetten + base.levels.zellen * BALANCE.upgrades.zellen.wirkung;

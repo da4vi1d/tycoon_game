@@ -412,6 +412,20 @@ export function drawDirtBubble(): PixelGrid {
   return g;
 }
 
+/** Stimmungssymbol „wütend“ (Styleguide: Wut in Rot #e83b3b): rote Blase mit Ärger-Zeichen */
+export function drawAngryBubble(): PixelGrid {
+  const g = new PixelGrid(BUBBLE.w, BUBBLE.h);
+  g.rect(1, 0, 10, 11, '#ae2334');
+  g.rect(0, 1, 12, 9, '#ae2334');
+  g.rect(1, 1, 10, 9, '#e83b3b');
+  g.rect(5, 11, 3, 1, '#ae2334');
+  g.set(6, 11, '#e83b3b');
+  g.set(6, 12, '#ae2334');
+  // Ärger-Zeichen: vier kleine Haken um eine Mitte
+  for (const [x, y] of [[3, 3], [4, 3], [3, 4], [8, 3], [7, 3], [8, 4], [3, 7], [3, 6], [4, 7], [8, 7], [8, 6], [7, 7]]) g.set(x, y, C.weiss);
+  return g;
+}
+
 export function drawHungerBubble(): PixelGrid {
   const g = bubble();
   // Dampf

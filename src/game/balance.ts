@@ -7,7 +7,7 @@
  * Kostenformel für alle Upgrades:  Kosten = basisKosten × kostenFaktor ^ Level
  */
 
-export type StaffId = 'koch';
+export type StaffId = 'koch' | 'wache';
 
 export interface StaffDef {
   name: string;
@@ -67,10 +67,49 @@ export const BALANCE = {
       gehaltProMinute: 60,
       einstellKosten: 100,
     },
+    wache: {
+      name: 'Wache',
+      mehrzahl: 'Wachen',
+      beschreibung: 'Patrouilliert, bremst die Unruhe und beendet Riots schneller.',
+      gehaltProMinute: 90,
+      einstellKosten: 200,
+    },
   } as Record<StaffId, StaffDef>,
 
   /** Personal, mit dem ein neues Spiel startet (auch alte Spielstände bekommen es) */
-  startPersonal: { koch: 1 } as Record<StaffId, number>,
+  startPersonal: { koch: 1, wache: 0 } as Record<StaffId, number>,
+
+  // ---------- Unruhe & Riot ----------
+
+  /** Ab diesem Stress (%) füllt sich die Unruhe; darunter baut sie sich ab */
+  riotSchwelle: 50,
+
+  /** Unruhe-Punkte pro Minute je Stress-Punkt über der Schwelle (60 % Stress → 10 Punkte drüber → 10/Min.) */
+  unruheProStresspunktProMinute: 1,
+
+  /** So schnell baut sich Unruhe unter der Schwelle ab (Punkte pro Minute) */
+  unruheAbbauProMinute: 10,
+
+  /** Eine Wache hat so viele Häftlinge im Blick. „Voll bewacht“ = genug Wachen für alle */
+  haeftlingeProWache: 12,
+
+  /** Voll bewacht bremst die Unruhe um diesen Anteil (0.75 = steigt nur noch ein Viertel so schnell) */
+  wachenBremse: 0.75,
+
+  /** So lange dauert ein Riot ohne Wachen (echte Minuten). Voll bewacht: um `wachenRiotKuerzung` kürzer */
+  riotDauerMinuten: 20,
+  wachenRiotKuerzung: 0.8,
+
+  /** Reparatur nach einem Riot: so viele Minuten der normalen Einnahmen */
+  reparaturMinutenEinnahmen: 5,
+
+  /** Nach einem Riot ist erst mal Ruhe: so viele Minuten lang ist der Stress um so viele Punkte niedriger */
+  ruheNachRiotMinuten: 10,
+  ruheStressSenkung: 20,
+
+  /** Abwesenheit (ab so vielen Sekunden am Stück): höchstens 1 Riot, nichts geht dauerhaft kaputt */
+  abwesendAbSekunden: 300,
+  maxRiotsAbwesend: 1,
 
   // ---------- Bedürfnisse & Stress ----------
 
@@ -103,9 +142,15 @@ export const BALANCE = {
 
   /**
    * Wie stark jedes Bedürfnis in den Stress eingeht (Summe = 1).
-   * Hunger 100 + Dreck 0 → Stress 60.
+   * Hunger 100, Rest 0 → Stress 50.
    */
-  stressGewichte: { hunger: 0.6, dreck: 0.4 },
+  stressGewichte: { hunger: 0.5, dreck: 0.3, schlaf: 0.2 },
+
+  /**
+   * Schlafmangel 0–100 durch unbequeme Zellen. Ohne Ausbau liegen alle auf blankem Metall-Hochbett.
+   * Jede Stufe „Bequemere Zellen“ zieht `upgrades.komfort.wirkung` ab (nie unter 0).
+   */
+  schlafMangelBasis: 40,
 
   /**
    * Bei 100 % Stress kürzt der Staat die Pauschale um diesen Anteil (0.5 = halbe Pauschale).
@@ -156,6 +201,14 @@ export const BALANCE = {
       kostenFaktor: 1.35,
       /** + Duschplätze pro Block und Level */
       wirkung: 1,
+    },
+    komfort: {
+      name: 'Bequemere Zellen',
+      beschreibung: 'Bessere Betten und etwas Wohnlichkeit – in allen Zellen. Gut geschlafen = weniger Stress.',
+      basisKosten: 300,
+      kostenFaktor: 2.2,
+      /** − Punkte Schlafmangel pro Level */
+      wirkung: 10,
     },
     kantine: {
       name: 'Kantine ausbauen',
