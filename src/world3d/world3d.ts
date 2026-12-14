@@ -182,12 +182,13 @@ export class World3D {
     this.tueren = [];
     for (const d of L.doors) {
       const hh = tuerHoehe(d.kind);
-      const schluessel = d.kind === 'tor' ? '-1' : d.kind;
+      const feste = d.kind === 'schleuse' && d.gy % 2 === 0;
+      const schluessel = d.kind === 'tor' ? '-1' : feste ? 'schleuse-fest' : d.kind;
       let m = this.tuerMeshe.get(schluessel);
-      if (!m) { m = (d.kind === 'tor' ? baueTorFluegel(this.vorlage) : null) ?? baueTuer(hh, d.kind, this.vorlage); this.tuerMeshe.set(schluessel, m); }
+      if (!m) { m = (d.kind === 'tor' ? baueTorFluegel(this.vorlage) : null) ?? baueTuer(hh, schluessel, this.vorlage); this.tuerMeshe.set(schluessel, m); }
       const pivot = new THREE.Group();
       pivot.add(m.clone());
-      pivot.position.set(d.gx, 0, d.gy);
+      pivot.position.set(d.gx + (d.kind === 'schleuse' && !feste ? 0.1 : 0), 0, d.gy);
       const basis = d.axis === 'x' ? -Math.PI / 2 : 0;
       pivot.rotation.y = basis;
       this.scene.add(pivot);
@@ -365,12 +366,8 @@ export class World3D {
         d.pivot.position.x = d.door.gx + 0.5 * d.p;
       } else if (d.door.kind === 'schleuse') {
         // Schiebetür: das Gitterblatt gleitet seitlich neben die Wand (gerade Kachel nach vorn, ungerade zurück)
-        const richtung = 1;
-        if (d.door.axis === 'x') {
-          d.pivot.position.set(d.door.gx + 0.2 * d.p, 0, d.door.gy + richtung * d.p);
-        } else {
-          d.pivot.position.set(d.door.gx + richtung * d.p, 0, d.door.gy + 0.2 * d.p);
-        }
+        // Das bewegliche Gitter gleitet vor dem festen Gitter entlang (Doppeltür aus einem Stück)
+        d.pivot.position.set(d.door.gx + 0.1, 0, d.door.gy - d.p);
       } else d.pivot.rotation.y = d.basis + d.p * (Math.PI / 2) * 0.95;
     }
   }

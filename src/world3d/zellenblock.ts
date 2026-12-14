@@ -122,6 +122,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
   // Türen sind beweglich (World3D baut sie aus `baueTuer`); hier stehen nur die Pfosten
   for (const d of layout.doors) {
     if (!inside(A, d.cx, d.cy) || d.kind === 'tor') continue;
+    if (d.kind === 'schleuse' && d.gy % 2 !== 0) continue; // kein Mittelpfosten: die Schleuse ist ein durchgehendes Gitter
     post(d.gx, d.gy, 1.25);
   }
   for (const [k, h] of postH) {
@@ -244,7 +245,7 @@ function hochbett(s: Sammler, p: Prop) {
   // Sprossen dazwischen; ein Holm sitzt direkt am Fußpfosten.
   const lx = r.x1 + 0.03;
   const fussPfosten = cz - kopfZ * (L / 2);
-  const hol = [fussPfosten - kopfZ * 0.05, fussPfosten - kopfZ * 0.5];
+  const hol = [fussPfosten + kopfZ * 0.08, fussPfosten + kopfZ * 0.56]; // vom Fußende zum Kopf hin, also am Bett
   for (const z of hol) s.box(lx, 0.6, z, 0.04, 1.2, 0.04, COL.holzHell, 0, 0.01);
   for (let i = 0; i < 5; i++) s.box(lx, 0.17 + i * 0.2, (hol[0] + hol[1]) / 2, 0.035, 0.035, Math.abs(hol[0] - hol[1]), COL.holzHell, 0, 0.01);
   // Haken, die die Leiter am Rahmen der oberen Liege halten
@@ -360,9 +361,10 @@ export function baueTuer(hh: number, kind = 'zelle', v?: Vorlagen): THREE.Mesh {
 }
 
 /** Türblatt aus den Polyfork-Modellen (Drehpunkt = Scharnier bei x=0, Blatt reicht bis x≈1). */
-const TUER_ASSET: Record<string, { name: string; blatt: string }> = {
+const TUER_ASSET: Record<string, { name: string; blatt: string; ohneSchloss?: boolean }> = {
   zelle: { name: 'barred-cell-door', blatt: 'door' },
   schleuse: { name: 'barred-cell-door', blatt: 'door' },
+  'schleuse-fest': { name: 'barred-cell-door', blatt: 'door', ohneSchloss: true },
   hof: { name: 'barred-cell-door', blatt: 'door' },
   kantine: { name: 'door-set-single', blatt: 'door-leaf' },
   duschen: { name: 'door-set-single', blatt: 'door-leaf' },
@@ -378,6 +380,7 @@ function tuerAsset(kind: string, v: Vorlagen): THREE.Mesh | null {
   g.scene.traverse((o) => { if (o.name === def.blatt) blatt = o; });
   if (!blatt) return null;
   const b = blatt.clone();
+  if (def.ohneSchloss) { const w: THREE.Object3D[] = []; b.traverse((o) => { if (o.name === 'lock-wheel') w.push(o); }); w.forEach((o) => o.parent?.remove(o)); }
   if (def.name === 'fire-door-set') { b.matrix.identity(); b.matrix.decompose(b.position, b.quaternion, b.scale); } // im Modell steht das Blatt offen
   b.updateWorldMatrix(true, true);
   const box = new THREE.Box3().setFromObject(b);
