@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Crowd, ARRIVAL_LEAD, MAX_WALK_IN } from './crowd';
-import { buildLayout, SPAWN } from './layout';
-import { BUS_AB, Fleet, HALT_SECONDS, stopY, vehicleKindFor, VEHICLE_LEN } from './vehicles';
+import { buildLayout, MAUER_X0, TOR_W, TOR_Y } from './layout';
+import { BUS_AB, Fleet, HALT_POINT, HALT_SECONDS, vehicleKindFor } from './vehicles';
 
 const run = (f: Fleet, seconds: number) => {
   for (let t = 0; t < seconds; t += 0.1) f.update(0.1);
@@ -13,15 +13,31 @@ describe('Fahrzeuge', () => {
     expect(vehicleKindFor(BUS_AB - 1)).toBe('polizeiauto');
   });
 
-  it('fährt an, hält vor der Aussteigestelle und fährt wieder weg', () => {
+  it('fährt durchs Tor in den Hof, hält vor der Aufnahme, wendet und fährt wieder weg', () => {
     const f = new Fleet();
     const v = f.spawn('bus');
     run(f, 20);
     expect(v.state === 'halt' || v.state === 'abfahrt').toBe(true);
-    // die Mitte des Fahrzeugs steht genau auf Höhe der Aussteigestelle
-    expect(stopY('bus') + VEHICLE_LEN.bus / 2).toBeCloseTo(SPAWN.y, 5);
-    run(f, HALT_SECONDS + 30);
+    // beim Halt steht der Bus im Hof, östlich vom Tor und westlich der Aufnahme
+    expect(HALT_POINT.x).toBeGreaterThan(MAUER_X0);
+    expect(HALT_POINT.x).toBeLessThan(-8);
+    // fährt nach Osten (+x) in den Hof
+    expect(HALT_POINT.heading).toBeCloseTo(Math.PI / 2, 0);
+    run(f, HALT_SECONDS + 40);
     expect(f.vehicles).toHaveLength(0);
+  });
+
+  it('der Bus bleibt auf der Straße und im Hof und fährt nie durch die Mauer', () => {
+    const f = new Fleet();
+    const v = f.spawn('bus');
+    for (let t = 0; t < 70; t += 0.1) {
+      f.update(0.1);
+      if (v.x > MAUER_X0 - 1 && v.x < MAUER_X0 + 1) {
+        // am Tor: nur zwischen den Torpfosten (Bus ist zwei Kacheln breit)
+        expect(v.y).toBeGreaterThanOrEqual(TOR_Y);
+        expect(v.y).toBeLessThanOrEqual(TOR_Y + TOR_W);
+      }
+    }
   });
 
   it('kommt rechtzeitig an: der erste steigt erst aus, wenn das Fahrzeug steht', () => {

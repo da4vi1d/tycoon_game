@@ -147,12 +147,12 @@ function bus(s: Sammler, cx: number, cz: number, w: number, d: number) {
 }
 
 /** Maschendrahtzaun mit Pfosten, Querstangen und Stacheldraht */
-export function zeichneZaun(s: Sammler, edges: { gx: number; gy: number; axis: 'x' | 'y' }[], posts: { gx: number; gy: number }[], inside: (x: number, y: number) => boolean) {
-  const H = 1.6;
+export function zeichneZaun(s: Sammler, edges: { gx: number; gy: number; axis: 'x' | 'y' }[], posts: { gx: number; gy: number }[], inside: (x: number, y: number) => boolean, H = 1.6, stacheldraht = false) {
   for (const p of posts) {
     if (!inside(p.gx, p.gy)) continue;
     s.box(p.gx, H / 2, p.gy, 0.1, H, 0.1, '#6b7078', 0, 0.01);
     s.box(p.gx, H + 0.04, p.gy, 0.14, 0.06, 0.14, '#3a3f44', 0, 0.01);
+    if (stacheldraht) s.box(p.gx, H + 0.2, p.gy, 0.05, 0.3, 0.05, '#4a4f55', 0, 0.005);
   }
   for (const e of edges) {
     const x = e.axis === 'x' ? e.gx : e.gx + 0.5, z = e.axis === 'x' ? e.gy + 0.5 : e.gy;
@@ -164,6 +164,7 @@ export function zeichneZaun(s: Sammler, edges: { gx: number; gy: number; axis: '
       const o = -0.44 + i * 0.125;
       s.box(quer ? x + o : x, H / 2, quer ? z : z + o, 0.015, H - 0.1, 0.015, '#59616b', 0, 0.003);
     }
-    for (const y of [H + 0.12, H + 0.22]) s.box(x, y, z, quer ? l : 0.015, 0.015, quer ? 0.015 : l, '#1e2023', 0, 0.002);
+    for (const y of stacheldraht ? [H + 0.1, H + 0.2, H + 0.3] : [H + 0.12, H + 0.22]) s.box(x, y, z, quer ? l : 0.015, 0.015, quer ? 0.015 : l, '#1e2023', 0, 0.002);
+    if (stacheldraht) for (let i = 0; i < 4; i++) { const o = -0.375 + i * 0.25; s.box(quer ? x + o : x, H + 0.2, quer ? z : z + o, 0.03, 0.2, 0.03, '#1e2023', 0, 0.002); }
   }
 }

@@ -3,7 +3,7 @@
  * Der Grundriss bleibt unverändert – hier wird nur anders gezeichnet.
  */
 import * as THREE from 'three';
-import { buildLayout, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
+import { buildLayout, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
 import { COL, Sammler } from './model';
 import { zeichneProp, zeichneZaun } from './props';
 import type { Vorlagen } from './agent';
@@ -57,8 +57,15 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
       s.cyl(10.5, 0.004, -11, 0.9, 0.9, 0.01, '#e6e1d4', 18);
       s.cyl(10.5, 0.006, -11, 0.84, 0.84, 0.012, '#7d7a6e', 18);
     }
-    s.box(-21.5, -0.1, 0, 3, 0.1, 80, '#2c2f33', 0, 0.01);
-    for (let y = -38; y < 40; y += 3) s.box(-21.5, -0.04, y, 0.1, 0.02, 1.4, '#c9a02c', 0, 0.002);
+    const sx = (STRASSE.x0 + STRASSE.x1) / 2, sl = STRASSE.y1 - STRASSE.y0;
+    s.box(sx, -0.1, (STRASSE.y0 + STRASSE.y1) / 2, STRASSE.x1 - STRASSE.x0, 0.1, sl, '#2c2f33', 0, 0.01);
+    for (let y = STRASSE.y0 + 2; y < STRASSE.y1; y += 3) s.box(sx, -0.04, y, 0.1, 0.02, 1.4, '#c9a02c', 0, 0.002);
+    // Fahrzeughof: Asphalt mit Fahrspuren, Haltelinie und Wendemarkierung
+    const F = FAHRZEUGHOF;
+    s.box((F.x0 + F.x1) / 2, -0.015, (F.y0 + F.y1) / 2, F.x1 - F.x0, 0.05, F.y1 - F.y0, '#3a3d42', 0, 0.01);
+    s.box(-12.4, 0.015, 6.5, 0.1, 0.01, 12.5, '#d8d4c8', 0, 0.002); // Haltelinie / Bordstein vor der Aufnahme
+    for (let x = F.x0 + 1; x < -15; x += 2.5) s.box(x, 0.015, 2, 1.2, 0.01, 0.08, '#d8d4c8', 0, 0.002);
+    s.cyl(-10.5, 0.018, 8, 2.6, 2.6, 0.006, '#4a4e54', 24); // Wendekreis
   }
   // gelbe Leitlinie im Flur
   for (let gx = Math.max(A.x0, -2); gx < Math.min(A.x1, 18); gx++) s.box(gx + 0.5, 0.005, 1.0, 0.98, 0.012, 0.05, COL.gelb, 0, 0.002);
@@ -192,7 +199,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
   }
   if (ganz) baueAnkunft(s, vorlagen, layout);
   if (ganz && vorlagen?.['walk-through-security-arch']) s.modell(vorlagen['walk-through-security-arch'].scene.clone(), 1, -11, 0, 0.62);
-  if (ganz) zeichneZaun(s, layout.fenceEdges, layout.fencePosts, (x, y) => inside(A, x, y));
+  if (ganz) zeichneZaun(s, layout.fenceEdges, layout.fencePosts, (x, y) => inside(A, x, y), 2.4, true);
 
   // --- Sockel + Rasen ---------------------------------------------------------------------
   const rooms = layout.rooms.filter((r) => ['zelle', 'duschen'].includes(r.type) || r.id === 'flur');
@@ -269,40 +276,30 @@ function stacheldraht(s: Sammler, mx: number, my: number, quer: boolean, h: numb
 }
 
 /**
- * Ankunftsbereich: Tor mit Schranke und Wachhaus, Warteschlangen-Absperrung bis zur Aufnahme,
- * innerer Sicherheitszaun mit Flutlichtern, Sicherheitsbogen am Eingang der Aufnahme.
+ * Ankunftsbereich: Wachhaus und Schranke am Tor, Absperrung und Sicherheitsbogen vom Haltepunkt des Busses
+ * bis zur Aufnahme, Flutlichter und Lautsprecher im Fahrzeughof.
  */
 function baueAnkunft(s: Sammler, v: Vorlagen | undefined, layout: Layout) {
   const m = (name: string, x: number, z: number, dreh = 0, mass = 0.62) => {
     if (v?.[name]) s.modell(v[name].scene.clone(), x, z, dreh, mass);
   };
   const M = layout.mauer;
-  const torX = M.x0;
-  // Schranke im Tor, Wachhaus daneben
-  m('lifting-barrier-arm', torX + 0.8, 0.5, Math.PI / 2);
-  m('security-gatehouse', torX + 1.8, -1.6, Math.PI / 2, 0.36);
-  // Absperrung entlang des Wegs vom Tor zur Aufnahme
-  m('queue-barrier-stanchion-run', -12.5, -0.2, Math.PI / 2);
-  m('queue-barrier-stanchion-run', -12.5, 1.2, Math.PI / 2);
-  // Sicherheitsbogen am Eingang der Aufnahme
-  m('walk-through-security-arch', GATE_X_3D - 1.2, 1, Math.PI / 2);
-  // Innerer Zaun um die Ankunftszone (Nord- und Südseite), geschlossen an der Aufnahme
-  const edges: { gx: number; gy: number; axis: 'x' | 'y' }[] = [];
-  const posts: { gx: number; gy: number }[] = [];
-  for (let gx = M.x0 + 1; gx < GATE_X_3D; gx++) {
-    edges.push({ gx, gy: -3, axis: 'y' }, { gx, gy: 4, axis: 'y' });
-  }
-  for (let gx = M.x0 + 1; gx <= GATE_X_3D; gx++) posts.push({ gx, gy: -3 }, { gx, gy: 4 });
-  zeichneZaun(s, edges, posts, () => true);
-  // Flutlichter an den Ecken der Zone und am Tor
-  for (const [x, z] of [[M.x0 + 1, -3.4], [M.x0 + 1, 4.4], [GATE_X_3D - 0.5, -3.4], [GATE_X_3D - 0.5, 4.4]] as const) m('floodlight-mast', x, z, 0, 0.22);
-  m('pa-horn-post', -10.5, -3.4, 0);
-  m('speed-limit-sign', M.x0 - 0.8, 3.2, Math.PI / 2, 0.5);
+  const F = FAHRZEUGHOF;
+  // Wachhaus neben dem Tor (innen), Schranke vor der Einfahrtsspur
+  m('security-gatehouse', M.x0 + 2.2, -1.8, Math.PI / 2, 0.36);
+  m('lifting-barrier-arm', M.x0 + 1.2, 1.0, Math.PI / 2);
+  // Absperrung entlang des Gehwegs vom Bus zur Aufnahme und Sicherheitsbogen an der Tür
+  m('queue-barrier-stanchion-run', -10.2, -0.5, 0);
+  m('queue-barrier-stanchion-run', -10.2, 2.6, 0);
+  m('walk-through-security-arch', GATE_X + 0.5, 1, Math.PI / 2);
+  // Flutlichter an den Ecken des Hofs, Lautsprecher und Tempo-Schild
+  for (const [x, z] of [[F.x0 + 1, F.y0 + 0.5], [F.x0 + 1, F.y1 - 0.5], [F.x1 - 0.8, F.y1 - 0.5]] as const) m('floodlight-mast', x, z, 0, 0.22);
+  m('pa-horn-post', -9.4, F.y1 - 1.5, 0);
+  m('speed-limit-sign', STRASSE_SPUR_X + 1.4, -4, Math.PI / 2, 0.5);
 }
-const GATE_X_3D = -8;
 
 /** Höhe der Gittertür je Türart */
-export const tuerHoehe = (kind: string) => (kind === 'tor' ? 1.6 : kind === 'zelle' ? 1.25 : 1.1);
+export const tuerHoehe = (kind: string) => (kind === 'tor' ? 2.4 : kind === 'zelle' ? 1.25 : 1.1);
 
 /** Gittertür (Rahmen + Stäbe), eine Kachel breit entlang +x, Drehpunkt im Ursprung */
 export function baueTuer(hh: number): THREE.Mesh {

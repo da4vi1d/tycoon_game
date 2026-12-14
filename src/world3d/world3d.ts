@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { Crowd, Patrol } from '../world/crowd';
-import { Fleet, VEHICLE_LEN, vehicleKindFor } from '../world/vehicles';
+import { Fleet, nearGate, vehicleKindFor } from '../world/vehicles';
 import { type Door, MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
 import type { WorldHooks, WorldState } from './../world/state';
 import { FigurAgent, kleidungFuer, ladeAgent, type Kleidung, type Vorlagen } from './agent';
@@ -312,7 +312,7 @@ export class World3D {
       case 'duschen': byPhase = ph === 'duschen'; break;
       case 'hof': byPhase = ph === 'freizeit' && s.hof.sitz; break;
       case 'bibliothek': byPhase = (ph === 'freizeit' || ph === 'freizeitInnen') && s.bibliothek > 0; break;
-      case 'tor': byPhase = this.fleet.vehicles.some((v) => v.state === 'halt'); break;
+      case 'tor': byPhase = this.fleet.vehicles.some(nearGate); break;
     }
     if (byPhase) return true;
     if (this.crowd.anyoneNear(d.cx, d.cy, 1.4)) return true;
@@ -329,7 +329,8 @@ export class World3D {
     for (const d of this.tueren) {
       if (d.p === d.ziel) continue;
       d.p += Math.sign(d.ziel - d.p) * Math.min(Math.abs(d.ziel - d.p), dt * 2.5);
-      d.pivot.rotation.y = d.basis + d.p * (Math.PI / 2) * 0.95;
+      if (d.door.kind === 'tor') d.pivot.scale.x = 1 - 0.9 * d.p; // Schiebetor: Flügel schiebt sich zusammen
+      else d.pivot.rotation.y = d.basis + d.p * (Math.PI / 2) * 0.95;
     }
   }
 
@@ -389,7 +390,8 @@ export class World3D {
         this.scene.add(o);
         this.fahrzeuge.set(v.id, o);
       }
-      o.position.set(v.x + 1, 0.0, v.y + VEHICLE_LEN[v.kind] / 2);
+      o.position.set(v.x, 0, v.y);
+      o.rotation.y = v.heading;
     }
     for (const [id, o] of this.fahrzeuge) {
       if (!this.fleet.vehicles.some((v) => v.id === id)) { this.scene.remove(o); this.fahrzeuge.delete(id); }
@@ -401,7 +403,7 @@ export class World3D {
     if (!this.fahrzeugTypen.has(kind)) {
       const gelb = (c: THREE.Color) => (c.r > 0.55 && c.g > 0.3 && c.b < 0.12 ? new THREE.Color('#cfd3d4') : c);
       const m = kind === 'bus'
-        ? fahrzeugMesh(this.vorlage, 'yellow-school-bus', 0.62, Math.PI / 2 + Math.PI, gelb)
+        ? fahrzeugMesh(this.vorlage, 'yellow-school-bus', 0.62, 0, gelb)
         : fahrzeugMesh(this.vorlage, 'police-cruiser', 0.5, 0);
       this.fahrzeugTypen.set(kind, m);
     }

@@ -12,6 +12,7 @@ import { dirFromGrid } from './iso';
 import {
   BEDS_PER_CELL,
   BIB_LANE_Y,
+  GATE_X,
   HOF_LANE_Y,
   KANTINE_AISLE_X,
   KANTINE_DOOR_Y,
@@ -404,7 +405,7 @@ export class Crowd {
     p.dir = 'SE';
     p.delay = delay;
     p.loc = { kind: 'draussen' };
-    p.path = [{ x: -1, y: SPAWN.y }];
+    p.path = [{ x: GATE_X - 1.5, y: 1 }, { x: -1, y: 1 }];
     const wy = c.wing * WING_PITCH;
     if (wy > 0) p.path.push({ x: -1, y: c.laneY });
     p.path.push(this.nodePos(c, 0));

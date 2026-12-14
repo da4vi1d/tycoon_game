@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLayout, edgeKey, GATE_X, MAUER_X0, SCHLEUSE_Y, SPAWN, STRASSE, TOR_Y, WING_LEN } from './layout';
+import { buildLayout, edgeKey, FAHRZEUGHOF, GATE_X, MAUER_X0, SCHLEUSE_Y, SPAWN, STRASSE, TOR_W, TOR_Y, WING_LEN } from './layout';
 
 describe('Außenwelt: Mauer, Tor, Türen', () => {
   const L = buildLayout(30, 6, { blocks: 3 });
@@ -18,7 +18,7 @@ describe('Außenwelt: Mauer, Tor, Türen', () => {
     expect(L.mauer.y1).toBeGreaterThan(buildLayout(2).mauer.y1);
   });
 
-  it('der Zaun ist rundherum geschlossen – nur am Tor fehlen zwei Kanten', () => {
+  it('der Zaun ist rundherum geschlossen – nur am Tor fehlen vier Kanten', () => {
     const fence = new Set(L.fenceEdges.map((e) => edgeKey(e.gx, e.gy, e.axis)));
     const m = L.mauer;
     for (let gx = m.x0; gx < m.x1; gx++) {
@@ -27,19 +27,19 @@ describe('Außenwelt: Mauer, Tor, Türen', () => {
     }
     for (let gy = m.y0; gy < m.y1; gy++) {
       expect(fence.has(edgeKey(m.x1, gy, 'x'))).toBe(true);
-      expect(fence.has(edgeKey(m.x0, gy, 'x'))).toBe(gy !== TOR_Y && gy !== TOR_Y + 1);
+      expect(fence.has(edgeKey(m.x0, gy, 'x'))).toBe(gy < TOR_Y || gy >= TOR_Y + TOR_W);
     }
-    // ... und dort steht das Tor mit zwei Gittertüren
+    // ... und dort steht das Tor mit vier Flügeln (vier Kacheln breit, ein Bus passt hindurch)
     const tor = L.doors.filter((d) => d.kind === 'tor');
-    expect(tor.map((d) => d.gy).sort()).toEqual([TOR_Y, TOR_Y + 1]);
+    expect(tor.map((d) => d.gy).sort()).toEqual([TOR_Y, TOR_Y + 1, TOR_Y + 2, TOR_Y + 3]);
     for (const d of tor) expect(d.gx).toBe(MAUER_X0);
   });
 
-  it('Neuzugänge steigen draußen vor dem Tor aus (auf der Straße), nicht innerhalb der Mauer', () => {
-    expect(SPAWN.x).toBeLessThan(L.mauer.x0);
-    expect(SPAWN.x).toBeGreaterThanOrEqual(STRASSE.x0);
-    expect(SPAWN.y).toBeGreaterThanOrEqual(TOR_Y);
-    expect(SPAWN.y).toBeLessThanOrEqual(TOR_Y + 2);
+  it('Neuzugänge steigen im Fahrzeughof aus, nicht auf der Straße, zwischen Tor und Aufnahme', () => {
+    expect(SPAWN.x).toBeGreaterThan(L.mauer.x0);
+    expect(SPAWN.x).toBeLessThan(GATE_X);
+    expect(SPAWN.y).toBeGreaterThanOrEqual(FAHRZEUGHOF.y0);
+    expect(SPAWN.y).toBeLessThanOrEqual(FAHRZEUGHOF.y1);
   });
 
   it('jede Zelle, jeder Duschraum, die Kantine, die Schleuse und die Bibliothek haben Gittertüren', () => {
