@@ -13,8 +13,8 @@ Basis: [konzept.md](konzept.md). Dieses Dokument hält fest, was wir daraus **wi
 | Styleguide | ✅ steht ([styleguide.md](styleguide.md)) – 🟡-Punkte sind Arbeitsstand |
 | 2 – Die Pixelwelt | ✅ fertig, online |
 | 3 – Bedürfnisse & Konflikt | ✅ umgesetzt (3a–3e online, 3f Personal-Menü + Balancing im letzten PR) – Details unten |
-| 3h – Strom & Wasser (vor Bewertung) | **als Nächstes** (noch zu planen) |
-| 4 – Grafik & Spielgefühl | danach |
+| 3h – Strom & Wasser | ✅ umgesetzt (vor der Gefängnis-Bewertung) |
+| 4 – Grafik & Spielgefühl | **als Nächstes** |
 
 **Reihenfolge geändert:** Pixelwelt vorgezogen (vorher Phase 3), weil ich schnell etwas sehen will. Die Welt visualisiert zuerst den Phase-1-Stand; Bedürfnisse & Riots kommen danach direkt in die sichtbare Welt.
 
@@ -124,6 +124,7 @@ Ziel: Der Prison-Twist – Profit gegen Sicherheit gegen Bedürfnisse.
 - **Riots offline:** Während du weg bist, höchstens **ein** Riot (ab 5 Min. Abwesenheit). Das Willkommen-Fenster sagt, was passiert ist.
 - **Personal-Menü (3f):** Eigener Knopf „Personal“ in der Leiste mit allen Angestellten, Gehältern und ob es genug sind. Rotes „!“ am Knopf, wenn irgendwo Personal fehlt.
 - **Stress** = Hunger 50 % + Dreck 30 % + Schlafmangel 20 % + **bis zu 25 Punkte, wenn Wachen fehlen** (3f, siehe Balancing) − Zufriedenheit × 0,2. Hoher Stress kürzt die Pauschale (bei 100 % um die Hälfte).
+- **Strom & Wasser (3h):** Zwei neue Räume südlich des Wachraums: **Stromraum** (Generatoren, Upgrade „Generator ausbauen“) und **Wasserwerk** (Pumpen/Tanks, Upgrade „Pumpen ausbauen“), beide sichtbar bis 4 Stück. Eigenes Menü **„Versorgung“** mit zwei Balken (Verbrauch gegen Leistung). **Hart:** Reicht die Leistung nicht, fällt das ganze System aus, kein halber Strom. **Die Pumpen hängen am Strom:** Stromausfall = auch kein Wasser. Stromausfall gibt +15 Stress; ohne Wasser fallen die Duschen ganz aus und die Küche läuft nur halb. Betriebskosten laufen wie Gehälter; ist die Kasse leer, wird der Strom abgestellt. Ältere Spielstände bekommen genug Generatoren/Pumpen geschenkt. Alle Zahlen in `balance.ts` (Abschnitt „Strom & Wasser“).
 - **Simulation aggregiert:** Bedürfnisse sind Durchschnittswerte (0–100), die Männchen spielen sie nur nach (Sprechblasen für Hunger/Dreck/Wut).
 - Alle Zahlen in `src/game/balance.ts`, alte Spielstände laufen weiter.
 
@@ -139,7 +140,6 @@ Ziel: Der Prison-Twist – Profit gegen Sicherheit gegen Bedürfnisse.
 - Bauzeit für neue Räume
 - Zufällige Ereignisse (Inspektion, Schmuggel, Grippewelle …)
 - **Wohlfühl-Räume** (Pausenraum für Wachen usw.): kosten laufend Geld und bringen nur über die Bewertung etwas – deshalb zusammen mit ihr bauen (Davids Idee).
-- **Strom & Wasser** (Davids Wunsch, kommt **vor** der Bewertung): Ohne Energie- und Wassersystem könnten Duschen und Räume gar nicht funktionieren. Noch nicht geplant, eigener Schritt/Thread.
 - **Gefängnis-Bewertung** (Idee aus Phase 3): Das Gefängnis wird bewertet (z. B. Sterne/Inspektion). Dann zählt die Zufriedenheit auch, wenn der Stress schon bei 0 ist.
 
 ### Phase 6 – Prestige

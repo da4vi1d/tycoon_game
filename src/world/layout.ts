@@ -24,7 +24,7 @@ export interface Rect {
   y1: number;
 }
 
-export type RoomType = 'zelle' | 'flur' | 'aufnahme' | 'verwaltung' | 'kantine' | 'duschen' | 'wachraum';
+export type RoomType = 'zelle' | 'flur' | 'aufnahme' | 'verwaltung' | 'kantine' | 'duschen' | 'wachraum' | 'strom' | 'wasser';
 
 export interface Room {
   id: string;
@@ -83,6 +83,12 @@ export const KANTINE_DOOR_Y = -6.5;
 export const KANTINE_AISLE_X = -3.25;
 /** Wachraum südlich der Aufnahme: hier starten die Wachen ihre Runde */
 export const WACHRAUM: Rect = { x0: -8, y0: 3, x1: -2, y1: 7 };
+/** Stromraum südlich des Wachraums (Generatoren) und Wasserwerk daneben (Pumpen und Tanks) */
+export const STROMRAUM: Rect = { x0: -8, y0: 7, x1: -2, y1: 11 };
+export const WASSERWERK: Rect = { x0: -14, y0: 7, x1: -8, y1: 11 };
+/** So viele Generatoren/Tanks passen sichtbar in die Räume (der Ausbau darüber hinaus zählt trotzdem) */
+export const MAX_GENERATORS = 4;
+export const MAX_TANKS = 4;
 export const WACHRAUM_SPOT = { x: -4.5, y: 5 };
 /** Querflur-Linie, auf der alle zwischen Zellen, Tor und Kantine laufen */
 export const SPINE_X = -1;
@@ -120,7 +126,7 @@ export interface CellGeom {
   toilet: Rect;
 }
 
-export type PropKind = 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen' | 'ausgabe' | 'dusche' | 'regal';
+export type PropKind = 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen' | 'ausgabe' | 'dusche' | 'regal' | 'generator' | 'tank';
 
 /**
  * Zellen-Ausstattung, sichtbar in jeder Zelle:
@@ -210,6 +216,10 @@ export interface LayoutOptions {
   showers?: number;
   /** Ausstattung der Zellen */
   furnish?: Furnish;
+  /** Sichtbare Generatoren im Stromraum (mindestens 1, höchstens MAX_GENERATORS) */
+  generators?: number;
+  /** Sichtbare Tanks im Wasserwerk (mindestens 1, höchstens MAX_TANKS) */
+  tanks?: number;
 }
 
 export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOptions = {}): Layout {
@@ -271,7 +281,39 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
     rects: [WACHRAUM],
     group: 'wachraum',
   };
-  rooms.push(aufnahme, verwaltung, kantine, wachraum);
+  const stromraum: Room = {
+    id: 'stromraum',
+    type: 'strom',
+    name: 'Stromraum',
+    upgrade: 'generator',
+    rects: [STROMRAUM],
+    group: 'stromraum',
+  };
+  const wasserwerk: Room = {
+    id: 'wasserwerk',
+    type: 'wasser',
+    name: 'Wasserwerk',
+    upgrade: 'pumpe',
+    rects: [WASSERWERK],
+    group: 'wasserwerk',
+  };
+  rooms.push(aufnahme, verwaltung, kantine, wachraum, stromraum, wasserwerk);
+  // Wachraum ↔ Stromraum, Stromraum ↔ Wasserwerk (die Pumpen hängen am Strom)
+  openings.add(edgeKey(-5, 7, 'y'));
+  openings.add(edgeKey(-4, 7, 'y'));
+  openings.add(edgeKey(-8, 8, 'x'));
+  openings.add(edgeKey(-8, 9, 'x'));
+  // Generatoren an der Nordwand des Stromraums, Tanks an der Nordwand des Wasserwerks
+  const gens = Math.max(1, Math.min(MAX_GENERATORS, Math.floor(opts.generators ?? 1)));
+  for (let i = 0; i < gens; i++) {
+    const x0 = -7.5 + i * 1.25;
+    props.push({ kind: 'generator', rect: { x0, y0: 7.5, x1: x0 + 1, y1: 9 }, room: 'stromraum' });
+  }
+  const tankCount = Math.max(1, Math.min(MAX_TANKS, Math.floor(opts.tanks ?? 1)));
+  for (let i = 0; i < tankCount; i++) {
+    const x0 = -13.5 + i * 1.25;
+    props.push({ kind: 'tank', rect: { x0, y0: 7.5, x1: x0 + 1, y1: 8.5 }, room: 'wasserwerk' });
+  }
   // Wachraum ↔ Aufnahme (Südwand der Aufnahme)
   openings.add(edgeKey(-5, 3, 'y'));
   openings.add(edgeKey(-4, 3, 'y'));

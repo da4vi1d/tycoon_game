@@ -18,6 +18,7 @@
         <div id="world-tip" class="world-tip" hidden></div>
         <p id="world-error" class="world-error" hidden></p>
         <p id="riot-banner" class="riot-banner" hidden></p>
+        <p id="supply-banner" class="riot-banner supply-banner" hidden></p>
       </main>
 
       <section id="room-panel" class="popover popover-left" hidden aria-label="Raum">
@@ -29,6 +30,22 @@
       <section id="build-panel" class="popover" hidden aria-label="Bauen">
         <h2>Bauen &amp; Verbessern</h2>
         <div id="upgrades" class="upgrades"></div>
+      </section>
+
+      <section id="supply-panel" class="popover popover-wide" hidden aria-label="Versorgung">
+        <h2>Versorgung</h2>
+        <div class="meter" id="meter-power">
+          <div class="meter-head"><span>Strom</span><span class="meter-val"></span></div>
+          <div class="meter-bar"><i></i></div>
+          <p class="meter-note"></p>
+        </div>
+        <div class="meter" id="meter-water">
+          <div class="meter-head"><span>Wasser</span><span class="meter-val"></span></div>
+          <div class="meter-bar"><i></i></div>
+          <p class="meter-note"></p>
+        </div>
+        <p id="supply-info" class="room-info"></p>
+        <div id="supply-cards" class="upgrades"></div>
       </section>
 
       <section id="staff-panel" class="popover popover-wide" hidden aria-label="Personal">
@@ -77,6 +94,7 @@
           </div>
         </div>
         <div class="actions">
+          <button id="btn-supply">Versorgung <span id="supply-badge" class="badge badge-alert" hidden>!</span></button>
           <button id="btn-staff">Personal <span id="staff-badge" class="badge badge-alert" hidden>!</span></button>
           <button id="btn-build" class="primary">Bauen <span id="build-badge" class="badge" hidden></span></button>
           <button id="btn-menu" class="icon" aria-label="Menü"><svg viewBox="0 0 10 8" aria-hidden="true"><path d="M0 0h10v2h-10zM0 3h10v2h-10zM0 6h10v2h-10z"/></svg></button>

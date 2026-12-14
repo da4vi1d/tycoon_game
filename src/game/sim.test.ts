@@ -29,6 +29,16 @@ import {
   stress,
   upgradeCost,
   wagesPerSecond,
+  ensureSupply,
+  payUtilities,
+  powerDemand,
+  powerOk,
+  powerSupply,
+  supplyProblem,
+  utilitiesPerSecond,
+  waterDemand,
+  waterOk,
+  waterSupply,
 } from './sim';
 import { exportString, importString } from './save';
 
@@ -124,6 +134,7 @@ function full(n: number) {
   s.levels.duschen = 50;
   s.prisoners = n;
   s.money = 1e9;
+  ensureSupply(s); // Strom und Wasser reichen, damit nur das Getestete zählt
   return s;
 }
 
@@ -138,7 +149,8 @@ describe('Gehälter & Streik', () => {
     simulate(s, 10); // in den ersten Sekunden ist noch kein Häftling da → keine Einnahmen
     expect(wagesPerSecond(s)).toBeCloseTo(2 * kochProSek);
     expect(s.strike).toBe(false);
-    expect(s.money).toBeCloseTo(100 - 20 * kochProSek);
+    // dazu laufen die Betriebskosten für Strom und Wasser
+    expect(s.money).toBeCloseTo(100 - 10 * (2 * kochProSek + utilitiesPerSecond(s)));
   });
 
   it('leere Kasse: Personal streikt, Kasse geht nie ins Minus', () => {
@@ -313,6 +325,7 @@ describe('Zellenblöcke & Duschen', () => {
     s.levels.duschen = 0;
     const vorher = dirtTarget(s);
     s.levels.block = 3;
+    ensureSupply(s); // neue Blöcke brauchen Strom – hier soll nur die Dusch-Rechnung zählen
     expect(dirtTarget(s)).toBeCloseTo(vorher);
   });
 
@@ -490,5 +503,144 @@ describe('Wachen, Unruhe & Riot', () => {
     expect(s.staff.wache).toBe(0);
     expect(s.unrest).toBe(0);
     expect(s.riot).toBe(0);
+  });
+});
+
+describe('Strom & Wasser', () => {
+  /** Spielstand mit n Häftlingen, aber ohne geschenkte Versorgung */
+  function bare(n: number) {
+    const s = newGame(0);
+    s.prisoners = n;
+    s.money = 1e9;
+    return s;
+  }
+  /** Mehr Häftlinge, bis der Strom (bzw. das Wasser) gerade nicht mehr reicht */
+  function nextToLimit(check: (s: ReturnType<typeof newGame>) => boolean) {
+    const s = newGame(0);
+    s.money = 1e9;
+    s.levels.zellen = 0;
+    let n = 0;
+    for (; n < 500; n++) {
+      s.prisoners = n;
+      if (!check(s)) break;
+    }
+    return n;
+  }
+
+  it('ein neues Spiel läuft: Strom und Wasser reichen für den Anfang', () => {
+    const s = newGame(0);
+    expect(powerOk(s)).toBe(true);
+    expect(waterOk(s)).toBe(true);
+    expect(supplyProblem(s)).toBeNull();
+    expect(powerSupply(s)).toBeGreaterThanOrEqual(powerDemand(s));
+  });
+
+  it('Strom ist hart: reicht er nicht, fällt er ganz aus – nicht nur ein bisschen', () => {
+    const grenze = nextToLimit(powerOk);
+    const s = bare(grenze - 1);
+    expect(powerOk(s)).toBe(true);
+    s.prisoners = grenze;
+    expect(powerOk(s)).toBe(false);
+    expect(supplyProblem(s)).toBe('strom');
+    s.levels.generator += 1;
+    expect(powerOk(s)).toBe(true);
+  });
+
+  it('Stromausfall: ohne Strom keine Pumpen, also auch kein Wasser', () => {
+    const s = bare(nextToLimit(powerOk));
+    s.levels.pumpe = 5; // Wasser selbst wäre mehr als genug …
+    expect(waterSupply(s)).toBeGreaterThan(waterDemand(s));
+    s.levels.generator = 0; // … aber die Pumpen laufen nicht ohne Strom
+    expect(powerOk(s)).toBe(false);
+    expect(waterOk(s)).toBe(false);
+  });
+
+  it('Wasser ist hart: zu wenig Förderung, obwohl Strom da ist', () => {
+    const s = bare(nextToLimit(waterOk));
+    s.levels.generator = 50;
+    expect(powerOk(s)).toBe(true);
+    expect(waterOk(s)).toBe(false);
+    expect(supplyProblem(s)).toBe('wasser');
+    s.levels.pumpe += 1;
+    s.levels.generator += 1;
+    expect(waterOk(s)).toBe(true);
+  });
+
+  it('Pumpen ausbauen kostet Strom', () => {
+    const s = newGame(0);
+    const vorher = powerDemand(s);
+    s.levels.pumpe = 2;
+    expect(powerDemand(s)).toBeCloseTo(vorher + 2 * BALANCE.stromProPumpenStufe);
+  });
+
+  it('ohne Wasser: Duschen fallen ganz aus, die Küche läuft nur halb', () => {
+    const s = full(24);
+    s.staff.koch = 10;
+    s.levels.kantine = 10;
+    s.levels.generator = 50;
+    expect(dirtTarget(s)).toBe(0);
+    expect(mealsServed(s)).toBeGreaterThan(0);
+    const voll = mealsServed(s);
+    s.levels.pumpe = 0; // zu wenig Wasser für 24 Häftlinge
+    expect(waterOk(s)).toBe(false);
+    expect(dirtTarget(s)).toBe(100);
+    expect(mealsServed(s)).toBeCloseTo(voll * BALANCE.wasserKuecheAnteil);
+  });
+
+  it('Stromausfall macht Stress', () => {
+    const s = full(24);
+    s.staff.wache = 2;
+    s.levels.komfort = 99;
+    s.hunger = 0;
+    s.dirt = 0;
+    expect(stress(s)).toBe(0);
+    s.levels.generator = 0;
+    s.levels.pumpe = 99; // viel Wasser, aber die Pumpen brauchen Strom → Ausfall
+    expect(powerOk(s)).toBe(false);
+    expect(stress(s)).toBeCloseTo(BALANCE.stressStromausfall);
+  });
+
+  it('Betriebskosten laufen mit und gehen in die Bilanz ein', () => {
+    const s = full(24);
+    expect(utilitiesPerSecond(s)).toBeGreaterThan(0);
+    expect(netPerSecond(s)).toBeCloseTo(incomePerSecond(s) - wagesPerSecond(s) - utilitiesPerSecond(s));
+    const m = s.money;
+    simulate(s, 10);
+    expect(s.money).toBeLessThan(m + incomePerSecond(s) * 10 + 1);
+  });
+
+  it('leere Kasse: Rechnung offen, Strom wird abgestellt – und kommt zurück, sobald wieder gezahlt wird', () => {
+    const s = full(24);
+    s.money = 0;
+    payUtilities(s, 1);
+    expect(s.unpaid).toBe(true);
+    expect(powerOk(s)).toBe(false);
+    expect(supplyProblem(s)).toBe('rechnung');
+    s.money = 1000;
+    payUtilities(s, 1);
+    expect(s.unpaid).toBe(false);
+    expect(powerOk(s)).toBe(true);
+  });
+
+  it('ältere Spielstände bekommen genug Strom und Wasser geschenkt und stehen nicht im Dunkeln', () => {
+    const alt = full(120); // viele Häftlinge, ensureSupply hat schon geholfen
+    const json = JSON.parse(JSON.stringify(alt));
+    delete json.levels.generator;
+    delete json.levels.pumpe;
+    delete json.unpaid;
+    const geladen = importString(btoa(unescape(encodeURIComponent(JSON.stringify(json)))), 0);
+    expect(geladen.levels.generator).toBeGreaterThan(0);
+    expect(geladen.levels.pumpe).toBeGreaterThan(0);
+    expect(powerOk(geladen)).toBe(true);
+    expect(waterOk(geladen)).toBe(true);
+  });
+
+  it('neuer Spielstand ohne Ausbau bleibt unverändert, gespeicherte Stufen bleiben erhalten', () => {
+    const s = full(24);
+    s.levels.generator = 7;
+    s.levels.pumpe = 3;
+    const geladen = importString(exportString(s), 0);
+    expect(geladen.levels.generator).toBe(7);
+    expect(geladen.levels.pumpe).toBe(3);
   });
 });

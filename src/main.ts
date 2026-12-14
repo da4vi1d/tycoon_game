@@ -37,6 +37,14 @@ import {
   wholePrisoners,
   wagesPerSecond,
   incomePerSecond,
+  powerDemand,
+  powerOk,
+  powerSupply,
+  supplyProblem,
+  utilitiesPerSecond,
+  waterDemand,
+  waterOk,
+  waterSupply,
   type GameState,
   type StepResult,
 } from './game/sim';
@@ -77,6 +85,10 @@ function effectText(id: UpgradeId): string {
       return `Duschplätze je Block: ${showerPlaces(state)}\u00a0» ${showerPlaces(next)}`;
     case 'komfort':
       return `Schlafmangel: ${sleepLack(state)}\u00a0» ${sleepLack(next)}\u00a0%`;
+    case 'generator':
+      return `Strom: ${fmt.number(powerSupply(state))}\u00a0» ${fmt.number(powerSupply(next))} kW (Verbrauch jetzt ${fmt.decimal(powerDemand(state))} kW)`;
+    case 'pumpe':
+      return `Wasser: ${fmt.number(waterSupply(state))}\u00a0» ${fmt.number(waterSupply(next))} Einheiten/Min. (Pumpen brauchen +${fmt.decimal(BALANCE.stromProPumpenStufe)} kW)`;
     case 'ausruestung':
       return `Riot: ${fmt.decimal(riotDuration(state) / 60)}\u00a0» ${fmt.decimal(riotDuration(next) / 60)} Min. · Reparatur ${fmt.money(repairCost(state))}\u00a0» ${fmt.money(repairCost(next))}`;
     case 'regal':
@@ -203,6 +215,9 @@ for (const id of UPGRADE_IDS) {
   $('upgrades').append(card.el);
 }
 
+const supplyCards = (['generator', 'pumpe'] as UpgradeId[]).map((id) => makeCard(id));
+$('supply-cards').append(...supplyCards.map((c) => c.el));
+
 const staffCards = STAFF_IDS.map((id) => makeStaffCard(id));
 $('staff-cards').append(...staffCards.map((c) => c.el));
 
@@ -221,6 +236,8 @@ function syncWorld() {
     blocks: blocks(state),
     showerPlaces: showerPlaces(state),
     furnish: { bed: state.levels.komfort, shelf: state.levels.regal > 0, tv: state.levels.fernseher > 0 },
+    generators: 1 + state.levels.generator,
+    tanks: 1 + state.levels.pumpe,
     riot: state.riot > 0,
     guards: state.staff.wache,
     guardGear: state.levels.ausruestung,
@@ -261,8 +278,80 @@ function render() {
     `Gehälter zusammen ${fmt.money(wagesPerSecond(state) * 60)}/Min. bei ${fmt.money(incomePerSecond(state) * 60)}/Min. Pauschalen.`;
   $('staff-badge').hidden = !STAFF_IDS.some((id) => staffStatus(id).short);
 
+  renderSupply();
   updateRoomPanel();
   syncWorld();
+}
+
+// ---------- Strom & Wasser ----------
+
+let supplyAnnounced: ReturnType<typeof supplyProblem> = null;
+let supplyTitle: string | null = null;
+
+/** Ein Balken: Verbrauch gegen Leistung. Rot, wenn es nicht reicht; Warnfarbe, wenn es knapp wird. */
+function setMeter(id: string, demand: number, supply: number, unit: string, broken: boolean, note: string) {
+  const el = $(id);
+  const ratio = supply > 0 ? demand / supply : 1;
+  el.classList.toggle('out', broken);
+  el.classList.toggle('warn', !broken && ratio >= BALANCE.versorgungWarnung);
+  el.querySelector<HTMLElement>('.meter-val')!.textContent =
+    `${fmt.decimal(demand)} von ${fmt.decimal(supply)} ${unit}`;
+  el.querySelector<HTMLElement>('i')!.style.width = `${Math.min(100, Math.round(ratio * 100))}%`;
+  el.querySelector<HTMLElement>('.meter-note')!.textContent = note;
+}
+
+function renderSupply() {
+  const problem = supplyProblem(state);
+  const pRatio = powerDemand(state) / powerSupply(state);
+  const wRatio = waterDemand(state) / waterSupply(state);
+  const tight = pRatio >= BALANCE.versorgungWarnung || wRatio >= BALANCE.versorgungWarnung;
+  setMeter(
+    'meter-power',
+    powerDemand(state),
+    powerSupply(state),
+    'kW',
+    !powerOk(state),
+    state.unpaid
+      ? 'Rechnung offen: Die Kasse ist leer, der Strom ist abgestellt.'
+      : !powerOk(state)
+        ? 'AUSFALL: zu wenig Leistung. Kein Licht, keine Pumpen, mehr Stress.'
+        : pRatio >= BALANCE.versorgungWarnung
+          ? 'Wird knapp – bald einen Generator ausbauen.'
+          : 'Läuft.',
+  );
+  setMeter(
+    'meter-water',
+    waterDemand(state),
+    waterSupply(state),
+    'Einh./Min.',
+    !waterOk(state),
+    !powerOk(state)
+      ? 'Aus: Die Pumpen haben keinen Strom.'
+      : !waterOk(state)
+        ? 'AUSFALL: zu wenig Förderung. Duschen aus, Küche nur halb.'
+        : wRatio >= BALANCE.versorgungWarnung
+          ? 'Wird knapp – bald Pumpen ausbauen.'
+          : 'Läuft.',
+  );
+  for (const c of supplyCards) c.update();
+  $('supply-info').textContent =
+    `Betriebskosten ${fmt.money(utilitiesPerSecond(state) * 60)}/Min. Pumpen brauchen Strom: Fällt er aus, fließt auch kein Wasser.`;
+  const badge = $('supply-badge');
+  badge.hidden = !(problem || tight);
+  badge.textContent = '!';
+  // Banner und Alarm
+  const banner = $('supply-banner');
+  banner.hidden = !problem;
+  const text = {
+    rechnung: 'STROM ABGESTELLT! Die Kasse ist leer – die Rechnung ist offen.',
+    strom: 'STROMAUSFALL! Kein Licht, keine Pumpen – bitte Generator ausbauen.',
+    wasser: 'KEIN WASSER! Duschen aus, Küche nur halb – bitte Pumpen ausbauen.',
+  };
+  if (problem) banner.textContent = text[problem];
+  if (problem && problem !== supplyAnnounced) notify('Versorgung ausgefallen', text[problem]);
+  supplyAnnounced = problem;
+  supplyTitle = problem ? '⚠ AUSFALL!' : null;
+  if (state.riot <= 0) setTitleAlarm(supplyTitle);
 }
 
 // ---------- Unruhe, Riot & Alarm ----------
@@ -295,7 +384,7 @@ function renderRiot() {
     notify('Es brodelt …', `Unruhe ${Math.round(u)}\u00a0%. Bei 100 % bricht ein Riot aus.`);
   }
   if (u < 60) unrestWarned = false;
-  setTitleAlarm(riot ? '⚠ RIOT!' : null);
+  setTitleAlarm(riot ? '⚠ RIOT!' : supplyTitle);
 }
 
 // ---------- Spielschleife ----------
@@ -354,12 +443,14 @@ function showWelcome(r: StepResult) {
 
 const buildPanel = $('build-panel');
 const staffPanel = $('staff-panel');
+const supplyPanel = $('supply-panel');
 const menu = $('menu');
 const roomPanel = $('room-panel');
 
 function closePanels() {
   buildPanel.hidden = true;
   staffPanel.hidden = true;
+  supplyPanel.hidden = true;
   menu.hidden = true;
   roomPanel.hidden = true;
 }
@@ -371,6 +462,7 @@ function toggle(el: HTMLElement) {
 }
 
 $('btn-build').addEventListener('click', () => toggle(buildPanel));
+$('btn-supply').addEventListener('click', () => toggle(supplyPanel));
 $('btn-staff').addEventListener('click', () => toggle(staffPanel));
 $('btn-menu').addEventListener('click', () => toggle(menu));
 addEventListener('keydown', (e) => {
@@ -419,6 +511,12 @@ function roomInfoText(room: Room): string {
       return `${showerPlaces(state)} Duschplätze je Block · Bedarf ${fmt.decimal(sh.need)} Duschgänge/Min., geschafft ${fmt.decimal(sh.served)}. ` +
         `Dreck ${Math.round(state.dirt)}\u00a0%. ${dirtTarget(state) < 0.5 ? 'Alle werden sauber.' : 'Engpass: zu wenig Duschplätze.'}`;
     }
+    case 'strom':
+      return `Die Generatoren liefern ${fmt.number(powerSupply(state))} kW, gebraucht werden ${fmt.decimal(powerDemand(state))} kW. ` +
+        (powerOk(state) ? 'Der Strom läuft.' : 'Ausfall: Es reicht nicht – Licht und Pumpen sind aus.');
+    case 'wasser':
+      return `Die Pumpen fördern ${fmt.number(waterSupply(state))} Einheiten/Min., gebraucht werden ${fmt.decimal(waterDemand(state))}. ` +
+        (waterOk(state) ? 'Das Wasser fließt.' : powerOk(state) ? 'Ausfall: Es reicht nicht – Duschen aus, Küche nur halb.' : 'Ausfall: Die Pumpen haben keinen Strom.');
     case 'aufnahme':
       return `Hier kommen die Neuen an: ${fmt.number(intakePerSecond(state) * 60)} pro Minute.`;
     case 'verwaltung': {

@@ -30,6 +30,8 @@ export interface GameState {
   riots: number;
   /** Streikt das Personal gerade, weil die Kasse die Gehälter nicht deckt? */
   strike: boolean;
+  /** Ist die Strom-/Wasserrechnung offen, weil die Kasse sie nicht deckt? Dann wird der Strom abgestellt */
+  unpaid: boolean;
   /** Zeitstempel (ms) bis zu dem simuliert wurde */
   lastTick: number;
 }
@@ -51,6 +53,7 @@ export function newGame(now: number): GameState {
     calm: 0,
     riots: 0,
     strike: false,
+    unpaid: false,
     lastTick: now,
   };
 }
@@ -115,7 +118,8 @@ export function stress(s: GameState): number {
   const calm = s.calm > 0 ? BALANCE.ruheStressSenkung : 0;
   const unguarded = BALANCE.stressUnbewacht * (1 - guardCover(s));
   const happy = happiness(s) * BALANCE.zufriedenheitGegenStress;
-  return Math.min(100, Math.max(0, g.hunger * s.hunger + g.dreck * s.dirt + g.schlaf * sleepLack(s) + unguarded - happy - calm));
+  const dark = powerOk(s) ? 0 : BALANCE.stressStromausfall;
+  return Math.min(100, Math.max(0, g.hunger * s.hunger + g.dreck * s.dirt + g.schlaf * sleepLack(s) + unguarded + dark - happy - calm));
 }
 
 // ---------- Wachen, Unruhe, Riot ----------
@@ -176,7 +180,8 @@ export function cookOutput(s: GameState): number {
 
 /** Tatsächlich ausgegebene Portionen pro Minute: das Kleinere von Kantine und Köchen */
 export function mealsServed(s: GameState): number {
-  return Math.min(canteenCapacity(s), cookOutput(s));
+  const dry = waterOk(s) ? 1 : BALANCE.wasserKuecheAnteil;
+  return Math.min(canteenCapacity(s), cookOutput(s)) * dry;
 }
 
 /** Bedarf aller Häftlinge, Portionen pro Minute */
@@ -211,7 +216,8 @@ export function showerStats(s: GameState): { need: number; served: number; perBl
   for (let b = 0; b < blocks(s); b++) {
     const n = (prisonersInBlock(s, b) * BALANCE.duschenProTag) / BALANCE.tagInMinuten;
     need += n;
-    served += Math.min(n, perBlock); // jede Dusche hilft nur ihrem eigenen Block
+    // jede Dusche hilft nur ihrem eigenen Block; ohne Wasser läuft keine
+    served += waterOk(s) ? Math.min(n, perBlock) : 0;
   }
   return { need, served, perBlock };
 }
@@ -220,6 +226,85 @@ export function showerStats(s: GameState): { need: number; served: number; perBl
 export function dirtTarget(s: GameState): number {
   const { need, served } = showerStats(s);
   return need <= 0 ? 0 : 100 * (1 - served / need);
+}
+
+// ---------- Strom & Wasser ----------
+
+/** Was die Generatoren liefern, kW */
+export function powerSupply(s: GameState): number {
+  return BALANCE.stromBasis + s.levels.generator * BALANCE.upgrades.generator.wirkung;
+}
+
+/** Strom, den die Pumpen selbst brauchen, kW */
+export function pumpPower(s: GameState): number {
+  return BALANCE.stromPumpeBasis + s.levels.pumpe * BALANCE.stromProPumpenStufe;
+}
+
+/** Was das Gefängnis gerade an Strom braucht, kW (inklusive der Pumpen) */
+export function powerDemand(s: GameState): number {
+  return (
+    BALANCE.stromGrund +
+    blocks(s) * BALANCE.stromProBlock +
+    wholePrisoners(s) * BALANCE.stromProHaeftling +
+    pumpPower(s)
+  );
+}
+
+/** Läuft der Strom? Nur wenn die Generatoren reichen UND die Rechnung bezahlt ist. Hart: kein halber Strom. */
+export function powerOk(s: GameState): boolean {
+  return !s.unpaid && powerSupply(s) + 1e-9 >= powerDemand(s);
+}
+
+/** Was die Pumpen fördern (Einheiten/Min.) – ohne Strom nichts */
+export function waterSupply(s: GameState): number {
+  return BALANCE.wasserBasis + s.levels.pumpe * BALANCE.upgrades.pumpe.wirkung;
+}
+
+/** Wasserbedarf aller Häftlinge (Einheiten/Min.) */
+export function waterDemand(s: GameState): number {
+  return wholePrisoners(s) * BALANCE.wasserProHaeftling;
+}
+
+/** Fließt das Wasser? Braucht Strom für die Pumpen und genug Förderleistung. Hart: ganz oder gar nicht. */
+export function waterOk(s: GameState): boolean {
+  return powerOk(s) && waterSupply(s) + 1e-9 >= waterDemand(s);
+}
+
+/** Warum läuft etwas nicht? Für Anzeige und Meldungen */
+export type SupplyProblem = 'rechnung' | 'strom' | 'wasser' | null;
+export function supplyProblem(s: GameState): SupplyProblem {
+  if (s.unpaid) return 'rechnung';
+  if (!powerOk(s)) return 'strom';
+  if (!waterOk(s)) return 'wasser';
+  return null;
+}
+
+/** Betriebskosten für Strom und Wasser in € pro Sekunde */
+export function utilitiesPerSecond(s: GameState): number {
+  return (powerDemand(s) * BALANCE.stromPreisProMinute + waterDemand(s) * BALANCE.wasserPreisProMinute) / 60;
+}
+
+/** Rechnung für `dt` Sekunden zahlen. Alles oder nichts: Wer nicht zahlen kann, sitzt im Dunkeln. */
+export function payUtilities(s: GameState, dt: number): void {
+  const due = utilitiesPerSecond(s) * dt;
+  if (s.money >= due) {
+    s.money -= due;
+    s.unpaid = false;
+  } else {
+    s.unpaid = true;
+  }
+}
+
+/**
+ * Für ältere Spielstände ohne Strom und Wasser: Generatoren und Pumpen werden so weit
+ * geschenkt, dass nichts sofort ausfällt (niemand soll beim Laden im Dunkeln stehen).
+ */
+export function ensureSupply(s: GameState): void {
+  for (let i = 0; i < 1000 && powerSupply(s) < powerDemand(s); i++) s.levels.generator += 1;
+  for (let i = 0; i < 1000 && waterSupply(s) < waterDemand(s); i++) {
+    s.levels.pumpe += 1;
+    for (let j = 0; j < 1000 && powerSupply(s) < powerDemand(s); j++) s.levels.generator += 1;
+  }
 }
 
 // ---------- Personal ----------
@@ -250,9 +335,9 @@ export function wagesPerSecond(s: GameState): number {
   return sum;
 }
 
-/** Einnahmen minus Gehälter, € pro Sekunde. Kann negativ sein – die Kasse selbst aber nie. */
+/** Einnahmen minus Gehälter und Betriebskosten, € pro Sekunde. Kann negativ sein – die Kasse selbst aber nie. */
 export function netPerSecond(s: GameState): number {
-  return incomePerSecond(s) - wagesPerSecond(s);
+  return incomePerSecond(s) - wagesPerSecond(s) - utilitiesPerSecond(s);
 }
 
 // ---------- Spieluhr ----------
@@ -283,7 +368,7 @@ export function dayPhase(s: GameState): { meal: boolean; night: boolean; shower:
   const meal = BALANCE.essenszeiten.some((t) => h >= t && h < t + BALANCE.essensDauerStunden) && mealsServed(s) > 0;
   const { von, bis } = BALANCE.nachtruhe;
   const night = von > bis ? h >= von || h < bis : h >= von && h < bis;
-  const shower = h >= BALANCE.duschzeit && h < BALANCE.duschzeit + BALANCE.duschDauerStunden;
+  const shower = h >= BALANCE.duschzeit && h < BALANCE.duschzeit + BALANCE.duschDauerStunden && waterOk(s);
   return { meal, night, shower };
 }
 
@@ -365,6 +450,7 @@ export function simulate(s: GameState, seconds: number, opts: SimOptions = {}): 
     s.money += earned;
     s.totalEarned += earned;
     payWages(s, dt);
+    payUtilities(s, dt);
     // Hunger läuft gleichmäßig auf seinen Zielwert zu (nie darüber hinaus)
     s.hunger = approach(s.hunger, hungerTarget(s), (BALANCE.hungerTempoProMinute / 60) * dt);
     s.dirt = approach(s.dirt, dirtTarget(s), (BALANCE.dreckTempoProMinute / 60) * dt);
