@@ -33,6 +33,8 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     aufnahme: ['#8c8a82', '#837f77'], verwaltung: ['#8a8478', '#80796c'], kantine: ['#a39478', '#998a6e'],
     wachraum: ['#6b7480', '#626b77'], strom: ['#585b60', '#4f5256'], wasser: ['#4f6670', '#475d67'],
     hof: ['#8d8b82', '#868479'], bibliothek: ['#8a7a62', '#7f7059'], schleuse: ['#6b6b70', '#626268'],
+    schalterbuero: ['#8a8478', '#80796c'], umkleide: ['#7e8a8c', '#758183'], krankenstation: ['#aeb8b6', '#a3adab'],
+    rueckgabe: ['#8c8a82', '#837f77'], lager: ['#6f6b60', '#67635a'], waescherei: ['#7d8a96', '#74808c'],
   };
   const M = layout.mauer;
   const imHof = (gx: number, gy: number) => gx >= M.x0 && gx < M.x1 && gy >= M.y0 && gy < M.y1;
@@ -122,7 +124,9 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
   // Türen sind beweglich (World3D baut sie aus `baueTuer`); hier stehen nur die Pfosten
   for (const d of layout.doors) {
     if (!inside(A, d.cx, d.cy) || d.kind === 'tor') continue;
-    if (d.kind === 'schleuse' && d.gy % 2 !== 0) continue; // kein Mittelpfosten: die Schleuse ist ein durchgehendes Gitter
+    // kein Mittelpfosten: das Schleusentor ist ein durchgehendes Gitter (Pfosten nur an den beiden Enden)
+    const tor = d.gate ? layout.gates.find((g) => g.id === d.gate) : undefined;
+    if (tor) { post(d.gx, d.gy === tor.y0 ? tor.y0 : tor.y1, 1.25); continue; }
     post(d.gx, d.gy, 1.25);
   }
   for (const [k, h] of postH) {
@@ -195,8 +199,8 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     const gelb = (c: THREE.Color) => (c.r > 0.55 && c.g > 0.3 && c.b < 0.12 ? new THREE.Color('#cfd3d4') : c); // gelber Schulbus -> grauer Gefangenentransport
     if (vorlagen?.['yellow-school-bus']) s.modell(vorlagen['yellow-school-bus'].scene.clone(), -21.5, -6.5, Math.PI / 2 + Math.PI, 0.62, gelb);
     else zeichneProp(s, { kind: 'bus', rect: { x0: -22.4, y0: -9, x1: -20.6, y1: -4.5 }, room: 'aussen' });
-    if (vorlagen?.['city-taxi']) s.modell(vorlagen['city-taxi'].scene.clone(), -22.2, -17, Math.PI, 0.62);
-    if (vorlagen?.['garbage-truck']) s.modell(vorlagen['garbage-truck'].scene.clone(), -20.9, 19, 0, 0.62);
+    if (vorlagen?.['city-taxi']) s.modell(vorlagen['city-taxi'].scene.clone(), -31.6, -14, Math.PI, 0.62);
+    if (vorlagen?.['garbage-truck']) s.modell(vorlagen['garbage-truck'].scene.clone(), -31.6, 26, 0, 0.62);
   }
   if (ganz) baueAnkunft(s, vorlagen, layout);
   if (ganz && vorlagen?.['walk-through-security-arch']) s.modell(vorlagen['walk-through-security-arch'].scene.clone(), 1, -11, 0, 0.62);
@@ -388,7 +392,7 @@ function baueAnkunft(s: Sammler, v: Vorlagen | undefined, layout: Layout) {
 }
 
 /** Höhe der Gittertür je Türart */
-export const tuerHoehe = (kind: string) => (kind === 'tor' ? 2.4 : kind === 'schleuse' ? SCHLEUSE_H : kind === 'zelle' ? 1.25 : 1.1);
+export const tuerHoehe = (kind: string) => (kind === 'tor' ? 2.4 : kind === 'schleuse' ? SCHLEUSE_H : kind === 'zelle' ? 1.25 : kind === 'feuertuer' ? 1.5 : 1.1);
 
 /** Gittertür (Rahmen + Stäbe), eine Kachel breit entlang +x, Drehpunkt im Ursprung */
 export function baueTuer(hh: number, kind = 'zelle', v?: Vorlagen): THREE.Mesh {
@@ -439,6 +443,7 @@ const TUER_ASSET: Record<string, { name: string; blatt: string; ohneSchloss?: bo
   kantine: { name: 'door-set-single', blatt: 'door-leaf' },
   duschen: { name: 'door-set-single', blatt: 'door-leaf' },
   bibliothek: { name: 'door-set-single', blatt: 'door-leaf' },
+  feuertuer: { name: 'fire-door-set', blatt: 'door-leaf' },
 };
 const TUER_MASS = 0.62;
 

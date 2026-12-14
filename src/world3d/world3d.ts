@@ -10,7 +10,7 @@ import { Crowd, Patrol } from '../world/crowd';
 import { Fleet, nearGate, vehicleKindFor } from '../world/vehicles';
 import { type Door, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_X0, SCHALTER_STAFF_Y, TOR_W, TOR_Y, MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
 import type { WorldHooks, WorldState } from './../world/state';
-import { FigurAgent, kleidungFuer, ladeAgent, type Kleidung, type Vorlagen } from './agent';
+import { arztKleidung, FigurAgent, kleidungFuer, ladeAgent, zivilFuer, type Kleidung, type Vorlagen } from './agent';
 import { Sammler } from './model';
 import { setzeTageszeit, type Lichter } from './tageszeit';
 import { baueTorFluegel, baueTuer, baueZellenblock, tuerHoehe } from './zellenblock';
@@ -38,6 +38,8 @@ const GRAS_GRUND = '#1b1e21';
 interface Ansicht {
   fig: FigurAgent;
   winkel: number;
+  /** Trägt gerade Zivil (Neuzugänge bis zur Umkleide, Entlassene danach) */
+  zivil?: boolean;
 }
 
 /** Fahrzeug aus einem GLB-Modell, Boden auf y=0, Mitte im Ursprung */
@@ -90,6 +92,8 @@ export class World3D {
   private personen = new Map<number, Ansicht>();
   private wachen: Ansicht[] = [];
   private koeche: Ansicht[] = [];
+  /** Feste Angestellte der Flügel: Beamte an der Abgabe und an der Rückgabe, Arzt in der Krankenstation */
+  private personal: Ansicht[] = [];
   private fahrzeuge = new Map<number, THREE.Object3D>();
   private fahrzeugTypen = new Map<string, THREE.Mesh | null>();
 
@@ -142,6 +146,7 @@ export class World3D {
     this.scene.add(this.rasen);
 
     this.baueSzene();
+    this.personalStellen();
     this.resize();
     this.zoomStufe = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.floor((this.cssW * this.dpr) / 1700) || 1));
     this.recenter();
@@ -183,7 +188,7 @@ export class World3D {
     this.tueren = [];
     for (const d of L.doors) {
       const hh = tuerHoehe(d.kind);
-      const feste = d.kind === 'schleuse' && d.gy % 2 === 0;
+      const feste = d.kind === 'schleuse' && !!d.fest;
       const schluessel = d.kind === 'tor' ? '-1' : feste ? 'schleuse-fest' : d.kind;
       let m = this.tuerMeshe.get(schluessel);
       if (!m) { m = (d.kind === 'tor' ? baueTorFluegel(this.vorlage) : null) ?? baueTuer(hh, schluessel, this.vorlage); this.tuerMeshe.set(schluessel, m); }
@@ -232,6 +237,15 @@ export class World3D {
         this.lichtListe.push(p);
         this.lampen.push({ licht: p, basis: 5 });
       }
+    }
+
+    // kaltes Licht in den Querfluren und Räumen der Flügel
+    for (const [x, z] of [[-14, -14], [-8, -18], [-19, -10], [-12, 23]]) {
+      const p = new THREE.PointLight('#a9d6ff', 4, 7, 1.6);
+      p.position.set(x, 1.5, z);
+      this.scene.add(p);
+      this.lichtListe.push(p);
+      this.lampen.push({ licht: p, basis: 4 });
     }
 
     // Sonne/Schatten über das ganze Gelände
@@ -290,6 +304,19 @@ export class World3D {
     this.koecheAbgleichen(Math.min(s.cooks, MAX_KOECHE_3D));
   }
 
+  private personalStellen(): void {
+    const stelle = (k: Kleidung, x: number, y: number, blick: keyof typeof DREHUNG) => {
+      const a = this.neueFigur(k);
+      a.fig.setze(x, y, 0, DREHUNG[blick]);
+      a.winkel = DREHUNG[blick];
+      this.personal.push(a);
+    };
+    stelle(kleidungFuer('beamter', 201, 1), -5.3, -19.15, 'SW'); // Abgabe in der Umkleide
+    stelle(arztKleidung(), -17, -8.9, 'NE'); // Krankenstation, schaut zur Untersuchung
+    stelle(kleidungFuer('beamter', 203, 2), -5.1, 3.55, 'SW'); // Rückgabe-Schalter
+    stelle(kleidungFuer('beamter', 204, 3), -21.2, -19.2, 'SW'); // Büro (Schreibtisch)
+  }
+
   private neueFigur(k: Kleidung): Ansicht {
     const fig = new FigurAgent(this.vorlage, k);
     this.scene.add(fig.root);
@@ -342,12 +369,15 @@ export class World3D {
     this.tuerenAktualisieren(dt);
     this.figurenAktualisieren(dt);
     for (const k of this.koeche) k.fig.animiere(dt, false);
+    for (const a of this.personal) a.fig.animiere(dt, false);
     this.kameraSetzen();
     this.renderer.render(this.scene, this.kamera);
   }
 
-  /** Soll die Tür offen sein? Wie in der Pixelwelt: nach Tagesphase, und solange jemand davor steht */
+  /** Soll die Tür offen sein? Schleusentore: nach der Schleusensteuerung der Figuren (Wachen haben einen Schlüssel); sonst Tagesphase und Annäherung */
   private tuerOffen(d: Door, s: WorldState): boolean {
+    const wacheNah = () => this.patrol.guards.some((g) => Math.abs(g.x - d.cx) <= 1.6 && Math.abs(g.y - d.cy) <= 1.6);
+    if (d.kind === 'schleuse') return this.crowd.gateOpen(d.gate) || wacheNah();
     if (s.riot) return true;
     const ph = s.phase;
     let byPhase = false;
@@ -361,7 +391,7 @@ export class World3D {
     }
     if (byPhase) return true;
     if (this.crowd.anyoneNear(d.cx, d.cy, 1.4)) return true;
-    return this.patrol.guards.some((g) => Math.abs(g.x - d.cx) <= 1.4 && Math.abs(g.y - d.cy) <= 1.4);
+    return wacheNah();
   }
 
   private tuerenAktualisieren(dt: number): void {
@@ -370,7 +400,7 @@ export class World3D {
     if (s && this.tuerTakt >= 0.25) {
       this.tuerTakt = 0;
       // Schleuse: nur ein Flügel (ungerade Kachel) gleitet auf, der andere ist festes Gitter
-      for (const d of this.tueren) d.ziel = (d.door.kind === 'schleuse' && d.door.gy % 2 === 0) ? 0 : this.tuerOffen(d.door, s) ? 1 : 0;
+      for (const d of this.tueren) d.ziel = d.door.kind === 'schleuse' && d.door.fest ? 0 : this.tuerOffen(d.door, s) ? 1 : 0;
     }
     for (const d of this.tueren) {
       if (d.p === d.ziel) continue;
@@ -383,7 +413,7 @@ export class World3D {
       } else if (d.door.kind === 'schleuse') {
         // Schiebetür: das Gitterblatt gleitet seitlich neben die Wand (gerade Kachel nach vorn, ungerade zurück)
         // Das bewegliche Gitter gleitet vor dem festen Gitter entlang (Doppeltür aus einem Stück)
-        d.pivot.position.set(d.door.gx + 0.1, 0, d.door.gy - d.p);
+        d.pivot.position.set(d.door.gx + 0.1, 0, d.door.gy + (d.door.gleit ?? -1) * d.p);
       } else d.pivot.rotation.y = d.basis + d.p * (Math.PI / 2) * 0.95;
     }
   }
@@ -404,8 +434,10 @@ export class World3D {
     for (const p of persons) {
       if (p.id >= MAX_FIGUREN_3D) continue;
       let a = this.personen.get(p.id);
+      if (a && !!a.zivil !== p.zivil) { this.entferne(a); a = undefined; }
       if (!a) {
-        a = this.neueFigur(kleidungFuer('haeftling', p.id, p.id % 5));
+        a = this.neueFigur(p.zivil ? zivilFuer(p.id) : kleidungFuer('haeftling', p.id, p.id % 5));
+        a.zivil = p.zivil;
         this.personen.set(p.id, a);
       }
       if (p.delay > 0) { a.fig.root.visible = false; continue; }
@@ -439,8 +471,10 @@ export class World3D {
     }
     for (const p of gehende) {
       let a = this.personen.get(p.id);
+      if (a && !!a.zivil !== p.zivil) { this.entferne(a); a = undefined; }
       if (!a) {
-        a = this.neueFigur(kleidungFuer('haeftling', p.id, p.id % 5));
+        a = this.neueFigur(p.zivil ? zivilFuer(p.id) : kleidungFuer('haeftling', p.id, p.id % 5));
+        a.zivil = p.zivil;
         this.personen.set(p.id, a);
       }
       a.fig.root.visible = true;

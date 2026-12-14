@@ -15,7 +15,7 @@ describe('Außenwelt: Mauer, Tor, Türen', () => {
     }
     expect(STRASSE.x1).toBeLessThanOrEqual(L.mauer.x0);
     // wächst mit den Blöcken nach Süden mit
-    expect(L.mauer.y1).toBeGreaterThan(buildLayout(2).mauer.y1);
+    expect(buildLayout(2, 1, { blocks: 6 }).mauer.y1).toBeGreaterThan(buildLayout(2).mauer.y1);
   });
 
   it('der Zaun ist rundherum geschlossen – nur am Tor fehlen vier Kanten', () => {
@@ -47,7 +47,15 @@ describe('Außenwelt: Mauer, Tor, Türen', () => {
     expect(kinds('zelle')).toBe(L.cells.length);
     expect(kinds('duschen')).toBe(2 * L.wings);
     expect(kinds('kantine')).toBe(2);
-    expect(kinds('hof')).toBe(4); // zwei Türen hintereinander, je zwei Kacheln breit
+    // Schleusentore: Hof (2 Tore), Verwaltungsflügel (2), Versorgungsflügel (2), Aufnahme (1) und je Block eins – je zwei Kacheln breit
+    expect(L.gates.map((g) => g.id).sort()).toEqual(['aufnahme', 'block-0', 'block-1', 'block-2', 'hof-o', 'hof-w', 'nord-o', 'nord-w', 'sued-o', 'sued-w']);
+    expect(kinds('schleuse')).toBe(2 * L.gates.length);
+    for (const g of L.gates) {
+      expect(g.partner === null || L.gates.some((o) => o.id === g.partner && o.partner === g.id), g.id).toBe(true);
+      // je Tor ein festes Gitter und ein Schiebeflügel
+      const d = L.doors.filter((x) => x.gate === g.id);
+      expect(d.map((x) => !!x.fest).sort()).toEqual([false, true]);
+    }
     expect(kinds('bibliothek')).toBe(2);
   });
 
@@ -72,7 +80,7 @@ describe('Außenwelt: Mauer, Tor, Türen', () => {
     const ruin = buildLayout(2);
     expect(ruin.props.filter((p) => p.kind === 'schutt' && p.room === 'hof').length).toBeGreaterThan(0);
     expect(ruin.props.filter((p) => p.kind === 'schutt' && p.room === 'bibliothek').length).toBeGreaterThan(0);
-    expect(ruin.props.some((p) => p.kind === 'bank')).toBe(false);
+    expect(ruin.props.some((p) => p.kind === 'bank' && p.room === 'hof')).toBe(false);
     const fertig = buildLayout(2, 1, { hof: { sitz: true, basket: true, gym: true }, bibliothek: 2 });
     expect(fertig.props.some((p) => p.kind === 'schutt')).toBe(false);
     for (const k of ['bank', 'korb', 'hantelbank', 'klimmzug', 'buecherregal']) expect(fertig.props.some((p) => p.kind === k), k).toBe(true);

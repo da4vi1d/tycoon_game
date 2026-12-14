@@ -200,6 +200,20 @@ export function kleidungFuer(rolle: 'haeftling' | 'wache' | 'beamter', n: number
   }
 }
 
+/** Zivilkleidung (Neuzugänge bis zur Umkleide, Entlassene danach): gleiche Modelle wie die Häftlinge, andere Farben */
+export function zivilFuer(n: number): Kleidung {
+  const k = kleidungFuer('haeftling', n, 0);
+  const hemden = ['#5b7fa6', '#8a6a3f', '#6b8a5a', '#a05a4a', '#7a7a8a', '#b9b3a2'];
+  const hosen = ['#3d4a5c', '#4a4036', '#2f343b', '#5a5f66'];
+  const jacken = ['#4a5560', '#6a5a45', '#3f4f45'];
+  return { ...k, oberteil: hemden[n % hemden.length], hose: hosen[(n >> 1) % hosen.length], schuhe: '#2b2624', mantel: n % 3 === 0 ? jacken[(n >> 2) % jacken.length] : null, kopf: k.kopf === 'beanie' || k.kopf === 'tuch' ? 'kurz' : k.kopf };
+}
+
+/** Arzt der Krankenstation: weißer Kittel */
+export function arztKleidung(): Kleidung {
+  return { ...kleidungFuer('beamter', 250, 1), oberteil: '#f1f2ee', hose: '#d9dcd8', hals: '#5f8896', haar: null, kopf: 'kurz', kopfFarbe: '#3f2a1b' };
+}
+
 /** Gleiche Bedienung wie die alten Code-Figuren (setze, animiere, body), damit die Szene unverändert bleibt */
 export class FigurAgent {
   readonly root = new THREE.Group();

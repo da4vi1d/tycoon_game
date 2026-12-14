@@ -31,6 +31,14 @@ abgeflacht. Die Dateien selbst sind unverändert.
 
 `barred-cell-door` (Zellentür), `fire-door-set` (Schleusen, Hof), `door-set-single` (Kantine, Duschen, Bibliothek): Polyfork, CC BY 4.0. Im Spiel wird nur das Türblatt verwendet, in der Breite gestreckt.
 
+### Verwaltungs- und Versorgungsflügel (Etappe 3)
+
+Neu dazugekommen, jeweils Polyfork, CC BY 4.0, als Einzelteile (nicht die ganzen Kits): `material-pallet`, `stretch-wrapped-pallet-load`
+(Lager), `manual-pallet-jack`, `forklift-battery-charger`, `pedestal-drawer-unit`, `site-tool-vault`, `tool-case`, `wet-floor-sign`.
+`fire-door-set` dient jetzt als Feuertür für Büros, Umkleide, Krankenstation und die Technikräume,
+`ppe-locker-bank` als Spinde (Umkleide, Wärterbüro, Rückgabe), `task-chair`, `whiteboard`. Alles andere (Krankenliegen, Medizinschränke,
+Waschmaschinen, Regale, Schaltschränke) ist im Code aus einfachen Formen gebaut. Die Gitter-Schiebetüren der Schleusen sind Eigenbau.
+
 ## Sichtbar im Spiel
 
 Die Namensnennung steht im 3D-Prototyp (`proto3d.html`) und im Hauptspiel im Burger-Menü unter „Credits“ (nur bei `?3d=1`).
