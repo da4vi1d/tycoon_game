@@ -213,4 +213,15 @@ Auslöser: Davids Wunsch nach einer lebendigeren Welt. In einem großen Update u
 - **Funktionale Schleusen:** Figuren warten vor geschlossenen Gittertoren. Pro Schleuse ist immer nur ein Tor offen (nach kurzem Summer). Zu Essen, Duschen, Freizeit, Einschluss und bei Riots stehen die Tore der Zellenblöcke (bzw. des Hofs) offen, solange jemand in der Nähe ist; nachts zu. Wachen haben einen Schlüssel. Logik in `crowd.ts` (`updateGates`), Tore als `layout.gates`.
 - **Ablauf Aufnahme:** Schalter → Schleuse → Hauptflur nach Norden → Schleuse → Abgabe, Umziehen (Zivil → Häftlingskleidung) → Krankencheck → zurück → Zelle. **Entlassung:** Zelle → Umkleide (Zivil an) → Rückgabe-Schalter → Ausgang.
 - Türen: Feuertür (Polyfork `fire-door-set`) für Büros und Technik, Gitter-Schiebetür für Schleusen.
-- Offen für Etappe 4: Kantine/Küche, Hof, Bibliothek an den Grundriss v2 anpassen.
+
+---
+
+## Etappe 4 des 3D-Umbaus: Kantine, Küche, Hof, Bibliothek ✅ (lokal, noch nicht gepusht)
+
+- **Küche + Kantine (Nordosten):** Die Küche (13 × 4) liegt nördlich vom Speisesaal (13 × 7). In der Wand dazwischen ist die Durchreiche (5 Ausgabe-Stücke), die Köche stehen in der Küche dahinter. Küche mit Herden und Abzugshaube, Arbeitstischen, Kühlschrank, Regalen, Geschirrwagen, Mülltrennung; Dienst-Tür zum Hauptflur. Zugang für Häftlinge über eine **Kantinen-Schleuse**, die zur Essenszeit offen steht.
+- **Hof (Nordosten, 28 × 7):** Asphalt, nur **Maschendrahtzaun** (keine Betonwand mehr), Schleuse am Nordende des Hauptflurs (Freigang). Sitzbereich (Bänke, Mülleimer), Basketballfeld mit Linien und zwei Körben, Gym (Hantelbänke, Klimmzugstange, Trainingsschlitten, Ballwagen), zwei Flutlichttürme (nachts an), Einkaufswagen und Mülltonnen als Dreck. Als Ruine liegt Schutt herum.
+- **Bibliothek (Westseite des Hauptflurs, zwischen Verwaltungsflügel und Aufnahme):** Offene Bücherregale an Nord- (und ab Stufe 2 West-)Wand, Lesetische mit Lampe, Büchern und Stühlen, Schleuse zum Hauptflur (offen in der Freizeit).
+- Neue Raumart `kueche` (gehört zum Kantine-Upgrade, Köche-Panel). Neue Schleusen-Arten in `Gate.mass`: `essen`, `bib`.
+- Teile aus den Polyfork-Kits einzeln herausgelöst (Kits nicht im Repo), Hof-Teile grau verwittert: siehe `assets/models/CREDITS.md`.
+- Offen: Die freie Kiesfläche südlich des Hofs (neben der Kantine) ist ungenutzt – David entscheidet, ob dort etwas hinkommt (Hof erweitern, Besucherbereich, Lager).
+

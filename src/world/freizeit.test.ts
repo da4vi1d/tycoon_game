@@ -23,7 +23,8 @@ describe('Freizeit: Hof und Bibliothek', () => {
   it('die Wege laufen durch Schleuse und Türen, nie durch eine Wand', () => {
     expect(L.roomAt(2, HOF_LANE_Y)?.type).toBe('hof');
     expect(L.roomAt(1, HOF_LANE_Y)?.type).toBe('schleuse');
-    expect(L.roomAt(3, BIB_LANE_Y)?.type).toBe('bibliothek');
+    expect(L.roomAt(-8, BIB_LANE_Y)?.type).toBe('bibliothek');
+    expect(L.roomAt(-3, BIB_LANE_Y)?.type).toBe('schleuse');
   });
 
   it('in der Freizeit gehen Häftlinge in Hof und Bibliothek, manche bleiben in der Zelle', () => {

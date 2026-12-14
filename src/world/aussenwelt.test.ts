@@ -42,13 +42,12 @@ describe('Außenwelt: Mauer, Tor, Türen', () => {
     expect(SPAWN.y).toBeLessThanOrEqual(FAHRZEUGHOF.y1);
   });
 
-  it('jede Zelle, jeder Duschraum, die Kantine, die Schleuse und die Bibliothek haben Gittertüren', () => {
+  it('jede Zelle, jeder Duschraum, die Schleusen (auch zu Kantine, Hof und Bibliothek) haben Gittertüren', () => {
     const kinds = (k: string) => L.doors.filter((d) => d.kind === k).length;
     expect(kinds('zelle')).toBe(L.cells.length);
     expect(kinds('duschen')).toBe(2 * L.wings);
-    expect(kinds('kantine')).toBe(2);
-    // Schleusentore: Hof (2 Tore), Verwaltungsflügel (2), Versorgungsflügel (2), Aufnahme (1) und je Block eins – je zwei Kacheln breit
-    expect(L.gates.map((g) => g.id).sort()).toEqual(['aufnahme', 'block-0', 'block-1', 'block-2', 'hof-o', 'hof-w', 'nord-o', 'nord-w', 'sued-o', 'sued-w']);
+    // Schleusentore: Hof (2 Tore), Kantine (2), Bibliothek (2), Verwaltungsflügel (2), Versorgungsflügel (2), Aufnahme (1) und je Block eins – je zwei Kacheln breit
+    expect(L.gates.map((g) => g.id).sort()).toEqual(['aufnahme', 'bib-o', 'bib-w', 'block-0', 'block-1', 'block-2', 'hof-o', 'hof-w', 'kant-o', 'kant-w', 'nord-o', 'nord-w', 'sued-o', 'sued-w']);
     expect(kinds('schleuse')).toBe(2 * L.gates.length);
     for (const g of L.gates) {
       expect(g.partner === null || L.gates.some((o) => o.id === g.partner && o.partner === g.id), g.id).toBe(true);
@@ -56,7 +55,6 @@ describe('Außenwelt: Mauer, Tor, Türen', () => {
       const d = L.doors.filter((x) => x.gate === g.id);
       expect(d.map((x) => !!x.fest).sort()).toEqual([false, true]);
     }
-    expect(kinds('bibliothek')).toBe(2);
   });
 
   it('Türen stehen in Öffnungen, nicht in Wänden', () => {

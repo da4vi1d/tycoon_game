@@ -3,7 +3,7 @@
  * Der Grundriss bleibt unverändert – hier wird nur anders gezeichnet.
  */
 import * as THREE from 'three';
-import { buildLayout, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_STAND_Y, SCHALTER_X0, TOR_W, TOR_Y, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
+import { buildLayout, PLATZ, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_STAND_Y, SCHALTER_X0, TOR_W, TOR_Y, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
 import { COL, Sammler } from './model';
 import { zeichneProp, zeichneZaun } from './props';
 import type { Vorlagen } from './agent';
@@ -32,7 +32,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     zelle: [COL.bodenZelle, COL.bodenZelle2], duschen: [COL.bodenDusche, COL.bodenDusche2],
     aufnahme: ['#8c8a82', '#837f77'], verwaltung: ['#8a8478', '#80796c'], kantine: ['#a39478', '#998a6e'],
     wachraum: ['#6b7480', '#626b77'], strom: ['#585b60', '#4f5256'], wasser: ['#4f6670', '#475d67'],
-    hof: ['#8d8b82', '#868479'], bibliothek: ['#8a7a62', '#7f7059'], schleuse: ['#6b6b70', '#626268'],
+    hof: ['#4d5054', '#464a4e'], kueche: ['#a5aeae', '#99a3a3'], bibliothek: ['#8a7a62', '#7f7059'], schleuse: ['#6b6b70', '#626268'],
     schalterbuero: ['#8a8478', '#80796c'], umkleide: ['#7e8a8c', '#758183'], krankenstation: ['#aeb8b6', '#a3adab'],
     rueckgabe: ['#8c8a82', '#837f77'], lager: ['#6f6b60', '#67635a'], waescherei: ['#7d8a96', '#74808c'],
   };
@@ -53,11 +53,16 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
   }
   if (ganz) {
     // Basketballfeld-Linien, Straße mit Mittelstrich
-    const P = layout.props.some((p) => p.kind === 'korb');
-    if (P) {
-      s.box(10.5, 0.002, -11, 6.8, 0.012, 0.05, '#e6e1d4', 0, 0.001);
-      s.cyl(10.5, 0.004, -11, 0.9, 0.9, 0.01, '#e6e1d4', 18);
-      s.cyl(10.5, 0.006, -11, 0.84, 0.84, 0.012, '#7d7a6e', 18);
+    if (layout.props.some((p) => p.kind === 'korb')) {
+      const px = (PLATZ.x0 + PLATZ.x1) / 2, pz = (PLATZ.y0 + PLATZ.y1) / 2, pw = PLATZ.x1 - PLATZ.x0, pd = PLATZ.y1 - PLATZ.y0;
+      s.box(px, 0.001, pz, pw, 0.01, pd, '#39474f', 0, 0.001); // Spielfeld, etwas heller als der Asphalt
+      const lin = '#cfcabd';
+      for (const dz of [-1, 1]) s.box(px, 0.008, pz + dz * (pd / 2 - 0.03), pw, 0.01, 0.06, lin, 0, 0.001);
+      for (const dx of [-1, 1]) s.box(px + dx * (pw / 2 - 0.03), 0.008, pz, 0.06, 0.01, pd, lin, 0, 0.001);
+      s.box(px, 0.008, pz, 0.06, 0.01, pd, lin, 0, 0.001); // Mittellinie
+      s.cyl(px, 0.004, pz, 0.9, 0.9, 0.01, lin, 18);
+      s.cyl(px, 0.006, pz, 0.84, 0.84, 0.012, '#39474f', 18);
+      for (const dx of [-1, 1]) s.box(px + dx * (pw / 2 - 0.8), 0.008, pz, 0.05, 0.01, 1.9, lin, 0, 0.001); // Zone unter dem Korb
     }
     const sx = (STRASSE.x0 + STRASSE.x1) / 2, sl = STRASSE.y1 - STRASSE.y0;
     s.box(sx, -0.1, (STRASSE.y0 + STRASSE.y1) / 2, STRASSE.x1 - STRASSE.x0, 0.1, sl, '#2c2f33', 0, 0.01);
@@ -105,6 +110,11 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     const mx = e.axis === 'x' ? e.gx : e.gx + 0.5;
     const my = e.axis === 'x' ? e.gy + 0.5 : e.gy;
     if (!inside(A, mx, my)) continue;
+    // Hof zum Gelände hin: nur Maschendraht, keine Wand
+    if ((typ(e.a) === 'hof' && !typ(e.b)) || (typ(e.b) === 'hof' && !typ(e.a))) {
+      hofZaun(s, vorlagen, e, mx, my);
+      continue;
+    }
     const ext = !typ(e.a) ? 'hinten' : !typ(e.b) ? 'vorn' : null;
     const zelleFlur = (typ(e.a) === 'zelle' && typ(e.b) === 'flur') || (typ(e.a) === 'flur' && typ(e.b) === 'zelle');
     const zelleZelle = typ(e.a) === 'zelle' && typ(e.b) === 'zelle';
@@ -114,6 +124,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     else if (ext === 'vorn') h = H_NIEDRIG;
     else if (zelleFlur) { h = 1.25; gitter = true; }
     else if (zelleZelle) h = H_TRENN;
+    else if (typ(e.a) === 'hof' || typ(e.b) === 'hof') h = typ(e.a) === 'hof' ? 1.3 : 0.5; // Küchen-/Kantinenwand zum Hof
     else h = 0.8;
     wand(mx, my, 1, e.axis === 'y', h, gitter);
     if (ext === 'hinten') stacheldraht(s, mx, my, e.axis === 'y', h);
@@ -203,7 +214,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     if (vorlagen?.['garbage-truck']) s.modell(vorlagen['garbage-truck'].scene.clone(), -31.6, 26, 0, 0.62);
   }
   if (ganz) baueAnkunft(s, vorlagen, layout);
-  if (ganz && vorlagen?.['walk-through-security-arch']) s.modell(vorlagen['walk-through-security-arch'].scene.clone(), 1, -11, 0, 0.62);
+  if (ganz && vorlagen?.['walk-through-security-arch']) s.modell(vorlagen['walk-through-security-arch'].scene.clone(), 1, -16, 0, 0.62);
   if (ganz) {
     if (vorlagen?.['perimeter-security-fence-run']) baueAussenzaun(s, vorlagen['perimeter-security-fence-run'].scene, layout);
     else zeichneZaun(s, layout.fenceEdges, layout.fencePosts, (x, y) => inside(A, x, y), 2.4, true);
@@ -511,4 +522,20 @@ export function baueTorFluegel(v: Vorlagen): THREE.Mesh | null {
   s.modell(z.scene.clone(), 0.5, 0, 0, ZAUN_MASS, undefined, 0, 1 / ZAUN_LAUF);
   s.box(0.5, 0.06, 0, 1, 0.1, 0.06, '#3c4045', 0, 0.01); // Laufrolle unten
   return s.mesh();
+}
+
+/** Maschendrahtzaun des Hofs: ein Lauf je Kante (Polyfork „mesh-perimeter-fence-run“, 2 m hoch, ohne Stacheldraht) */
+const HOF_ZAUN_MASS = 0.82;
+const HOF_ZAUN_LAUF = 0.968 * HOF_ZAUN_MASS;
+function hofZaun(s: Sammler, v: Vorlagen | undefined, e: { gx: number; gy: number; axis: 'x' | 'y' }, mx: number, my: number) {
+  const z = v?.['mesh-perimeter-fence-run'];
+  if (!z) {
+    zeichneZaun(s, [e], [{ gx: e.gx, gy: e.gy }, e.axis === 'x' ? { gx: e.gx, gy: e.gy + 1 } : { gx: e.gx + 1, gy: e.gy }], () => true, 1.9);
+    return;
+  }
+  // Das Modell läuft entlang z; in ein Hilfsobjekt gedreht, läuft es entlang x und wird auf eine ganze Kachel gestreckt
+  const huelle = new THREE.Group();
+  huelle.add(z.scene.clone());
+  huelle.rotation.y = Math.PI / 2;
+  s.modell(huelle, mx, my, e.axis === 'x' ? Math.PI / 2 : 0, HOF_ZAUN_MASS, undefined, 0, 1 / HOF_ZAUN_LAUF);
 }
