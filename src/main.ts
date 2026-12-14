@@ -286,6 +286,8 @@ function syncWorld() {
     prisoners: wholePrisoners(state),
     kantineLevel: state.levels.kantine,
     cooks: state.staff.koch,
+    counters: counters(state),
+    serviceSeconds: serviceSeconds(state),
     hunger: state.hunger,
     dirt: state.dirt,
     blocks: blocks(state),

@@ -20,6 +20,11 @@ import {
   SPINE_X,
   WACHRAUM_SPOT,
   WING_LEN,
+  MAX_SCHALTER,
+  SCHALTER_X0,
+  SCHALTER_PITCH,
+  SCHALTER_STAND_Y,
+  queueSpot,
   WING_PITCH,
   type CellGeom,
   type Layout,
@@ -36,6 +41,8 @@ export interface Pt {
 /** Wo eine ruhende Person ist */
 type Loc =
   | { kind: 'draussen' }
+  /** in der Aufnahme: wartet in der Schlange oder steht am Schalter */
+  | { kind: 'aufnahme' }
   /** node: 1 = freie Kachel, 2 = unten am Hochbett (Boden), 3 = oben im Hochbett */
   | { kind: 'zelle'; node: 1 | 2 | 3 }
   /** irgendwo auf der Gang-Linie vor der Zelle */
@@ -129,6 +136,12 @@ export class Crowd {
   private due: { at: number; passengers: number }[] = [];
   /** Das zuletzt geplante Fahrzeug: wann es hält, wann es wieder weg ist, wie viele schon einsteigen */
   private batch = { arrive: -Infinity, leave: -Infinity, count: 0 };
+  /** Aufnahme: besetzte Schalter und Bearbeitungszeit je Häftling (kommt aus der Simulation) */
+  private intakeOpen = 1;
+  private intakeSeconds = 60;
+  /** Schlange vor den Schaltern (Personen-IDs, vorn zuerst) und wer an welchem Schalter steht */
+  private queue: number[] = [];
+  private desks: ({ id: number; timer: number } | null)[] = Array.from({ length: MAX_SCHALTER }, () => null);
 
   constructor(layout: Layout) {
     this.layout = layout;
@@ -161,6 +174,17 @@ export class Crowd {
         if (p) p.seat = null;
       }
     }
+  }
+
+  /** Aufnahme aus der Simulation: wie viele Schalter besetzt sind und wie lange ein Häftling dort braucht */
+  setIntake(open: number, seconds: number): void {
+    this.intakeOpen = Math.max(1, Math.min(MAX_SCHALTER, Math.floor(open)));
+    this.intakeSeconds = Math.max(1, seconds);
+  }
+
+  /** Wartende in der Aufnahme (Schlange + an den Schaltern), für Tests und Anzeige */
+  get intakeWaiting(): { queue: number; atDesk: number } {
+    return { queue: this.queue.length, atDesk: this.desks.filter((d) => d).length };
   }
 
   /** Tageszeit aus der Simulation: Essenszeit beginnt → alle bekommen Hunger und machen sich bald auf den Weg */
@@ -396,22 +420,68 @@ export class Crowd {
     };
   }
 
-  /** Neuankömmling: am Tor auftauchen und zum eigenen Bett laufen */
-  private arrive(p: Person, delay: number): void {
+  /** Vom Schalter zur eigenen Zelle (durch die Schleuse in den Gang) */
+  private finishDesk(p: Person, fromX: number): void {
     const c = this.cellOf(p.cell);
+    p.path = [{ x: fromX, y: 1 }, { x: -1, y: 1 }];
+    if (c.wing * WING_PITCH > 0) p.path.push({ x: -1, y: c.laneY });
+    p.path.push(this.nodePos(c, 0));
+    const bed = (2 + p.slot) as 2 | 3;
+    p.path.push(...this.chain(c, 0, bed));
+    p.dest = { kind: 'zelle', node: bed };
+    p.wait = 0;
+  }
+
+  /** Aufnahme: Schlange ordnen, freie Schalter besetzen, fertige Häftlinge weiterschicken */
+  private updateIntake(dt: number): void {
+    // wer neu in der Aufnahme steht (Weg zu Ende), reiht sich ein
+    for (const p of this.persons) {
+      if (p.loc.kind === 'aufnahme' && p.delay <= 0 && p.path.length === 0 && !this.queue.includes(p.id) && !this.desks.some((d) => d?.id === p.id)) {
+        this.queue.push(p.id);
+      }
+    }
+    this.queue = this.queue.filter((id) => this.persons[id]);
+    // Schalter: Bearbeitung läuft, sobald der Häftling davorsteht
+    this.desks.forEach((d, i) => {
+      if (!d) return;
+      const p = this.persons[d.id];
+      if (!p) { this.desks[i] = null; return; }
+      if (p.path.length > 0) return;
+      p.moving = false;
+      d.timer -= dt;
+      if (d.timer <= 0) {
+        this.desks[i] = null;
+        this.finishDesk(p, SCHALTER_X0 + i * SCHALTER_PITCH);
+      }
+    });
+    // freie, besetzte Schalter nehmen den Ersten aus der Schlange
+    for (let i = 0; i < this.intakeOpen; i++) {
+      if (this.desks[i] || this.queue.length === 0) continue;
+      const id = this.queue.shift()!;
+      const p = this.persons[id];
+      const x = SCHALTER_X0 + i * SCHALTER_PITCH;
+      p.path = [{ x: p.x, y: 1.1 }, { x, y: 1.1 }, { x, y: SCHALTER_STAND_Y }];
+      this.desks[i] = { id, timer: this.intakeSeconds * (0.9 + p.rnd() * 0.2) };
+    }
+    // die Schlange rückt auf
+    this.queue.forEach((id, k) => {
+      const p = this.persons[id];
+      const s = queueSpot(k);
+      if (p.path.length === 0 && Math.abs(p.x - s.x) + Math.abs(p.y - s.y) > 0.05) p.path = [{ x: p.x, y: s.y }, { x: s.x, y: s.y }];
+    });
+  }
+
+  /** Neuankömmling: am Tor auftauchen, in die Aufnahme laufen und sich anstellen */
+  private arrive(p: Person, delay: number): void {
     p.x = SPAWN.x;
     p.y = SPAWN.y;
     p.z = 0;
     p.dir = 'SE';
     p.delay = delay;
     p.loc = { kind: 'draussen' };
-    p.path = [{ x: GATE_X - 1.5, y: 1 }, { x: -1, y: 1 }];
-    const wy = c.wing * WING_PITCH;
-    if (wy > 0) p.path.push({ x: -1, y: c.laneY });
-    p.path.push(this.nodePos(c, 0));
-    const bed = (2 + p.slot) as 2 | 3;
-    p.path.push(...this.chain(c, 0, bed));
-    p.dest = { kind: 'zelle', node: bed };
+    // erst zur Aufnahme: durch die Tür, in die Schlange; weiter geht es nach dem Schalter (`finishDesk`)
+    p.path = [{ x: GATE_X - 1.5, y: 1 }, { x: GATE_X + 0.7, y: 1 }];
+    p.dest = { kind: 'aufnahme' };
     p.wait = 0;
   }
 
@@ -438,6 +508,7 @@ export class Crowd {
   update(dtRaw: number): void {
     const dt = Math.min(Math.max(dtRaw, 0), 0.25);
     this.clock += dt;
+    this.updateIntake(dt);
     for (const p of this.persons) {
       if (p.delay > 0) {
         p.delay -= dt;
@@ -445,6 +516,7 @@ export class Crowd {
       }
       p.anim += dt;
       if (p.path.length > 0) this.walk(p, dt);
+      else if (p.loc.kind === 'aufnahme') p.moving = false; // wartet, die Aufnahme lenkt ihn
       else {
         p.moving = false;
         p.wait -= dt;

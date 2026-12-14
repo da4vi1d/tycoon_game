@@ -47,6 +47,13 @@ export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
       s.box(cx, 0.28, cz, w, 0.56, d, '#6b5a46');
       s.box(cx, 0.58, cz, w + 0.06, 0.05, d + 0.06, '#8c7a62');
       s.box(cx - w * 0.25, 0.64, cz, 0.28, 0.07, 0.2, '#b9b6a8');
+      // Computer des Angestellten: Bildschirm mit Fuß, Rückseite zur Kamera, Tastatur auf der Seite des Angestellten
+      s.box(cx + w * 0.2, 0.66, cz - d * 0.2, 0.1, 0.1, 0.06, '#2a2d30');
+      s.box(cx + w * 0.2, 0.84, cz - d * 0.2, 0.34, 0.26, 0.05, '#22262a');
+      s.box(cx + w * 0.2, 0.84, cz - d * 0.2 + 0.03, 0.3, 0.2, 0.012, '#4d7f93');
+      s.box(cx + w * 0.2, 0.62, cz - d * 0.38, 0.3, 0.03, 0.1, '#2a2d30');
+      // Trennscheibe über der Theke (Glasstreifen als dünner heller Rahmen) und Kantenlinie zum Kunden
+      s.box(cx, 0.6, cz + d / 2 + 0.01, w, 0.03, 0.02, '#c9a02c');
       break;
     case 'ausgabe':
       s.box(cx, 0.3, cz, w, 0.6, d, '#8a8f93');

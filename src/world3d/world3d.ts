@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { Crowd, Patrol } from '../world/crowd';
 import { Fleet, nearGate, vehicleKindFor } from '../world/vehicles';
-import { type Door, TOR_W, TOR_Y, MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
+import { type Door, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_X0, SCHALTER_STAFF_Y, TOR_W, TOR_Y, MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
 import type { WorldHooks, WorldState } from './../world/state';
 import { FigurAgent, kleidungFuer, ladeAgent, type Kleidung, type Vorlagen } from './agent';
 import { Sammler } from './model';
@@ -81,6 +81,7 @@ export class World3D {
   private letzteMinute = -1;
 
   // Türen: Gittertüren, die nach Tagesplan oder bei Annäherung aufschwingen
+  private beamte: Ansicht[] = [];
   private tueren: { door: Door; pivot: THREE.Group; p: number; ziel: number; basis: number }[] = [];
   private tuerTakt = 0;
   private tuerMeshe = new Map<string, THREE.Mesh>();
@@ -284,6 +285,8 @@ export class World3D {
     this.crowd.sync(Math.min(s.prisoners, MAX_FIGUREN_3D), this.firstState);
     this.firstState = false;
     if (s.hour !== undefined) this.stundeSetzen(s.hour);
+    this.crowd.setIntake(s.counters ?? 1, s.serviceSeconds ?? 60);
+    this.beamteAbgleichen(s.counters ?? 1);
     this.koecheAbgleichen(Math.min(s.cooks, MAX_KOECHE_3D));
   }
 
@@ -295,6 +298,19 @@ export class World3D {
 
   private entferne(a: Ansicht): void {
     this.scene.remove(a.fig.root);
+  }
+
+  /** Verwaltungsangestellte hinter den Schaltern (so viele wie besetzte Schalter) */
+  private beamteAbgleichen(n: number): void {
+    const soll = Math.max(1, Math.min(MAX_SCHALTER, n));
+    while (this.beamte.length > soll) this.entferne(this.beamte.pop()!);
+    while (this.beamte.length < soll) {
+      const i = this.beamte.length;
+      const a = this.neueFigur(kleidungFuer('beamter', 200 + i, i));
+      a.fig.setze(SCHALTER_X0 + i * SCHALTER_PITCH, SCHALTER_STAFF_Y, 0, 0);
+      a.winkel = 0;
+      this.beamte.push(a);
+    }
   }
 
   private koecheAbgleichen(n: number): void {

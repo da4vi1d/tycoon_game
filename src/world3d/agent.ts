@@ -172,11 +172,16 @@ const HAEFTLING_MODELLE = ['agent', 'pit-boss', 'trucker', 'bmx-rider', 'grounds
 const WACHEN_MODELLE = ['police-officer', 'uniformed-floor-guard', 'police-officer'];
 
 /** Outfit-Varianten: Häftlinge 0–4, Wachen 0–2 (n = Zufallszahl für Modell, Haut, Haar, Frisur) */
-export function kleidungFuer(rolle: 'haeftling' | 'wache', n: number, outfit: number): Kleidung {
+export function kleidungFuer(rolle: 'haeftling' | 'wache' | 'beamter', n: number, outfit: number): Kleidung {
   const haut = HAUT[n % 4];
   const haar = HAAR[(n * 3) % 4];
   const frisur = (['kurz', 'glatze', 'lang', 'kurz'] as const)[n % 4];
   const bart = n % 3 !== 0 ? haar : null;
+  if (rolle === 'beamter') {
+    // Verwaltungsangestellte: helles Hemd, dunkle Hose, Krawatte (Modell mit eigener Kleidung wird umgefärbt)
+    const hemd = ['#d9dde0', '#c7d3de', '#dcd7c9', '#d5dad3'][outfit % 4];
+    return { modell: 'suburban-resident', oberteil: hemd, hose: '#2f343b', schuhe: '#1c1b1a', mantel: null, haut, hals: ['#7a2f2f', '#2f4a6a', '#3a3f45', '#6a5a2f'][outfit % 4], haar: bart, kopf: frisur, kopfFarbe: haar };
+  }
   if (rolle === 'wache') {
     // Eigene Uniform des Modells bleibt (Farben ''), nur Haut, Haar, Bart ändern sich
     const modell = WACHEN_MODELLE[outfit % WACHEN_MODELLE.length];

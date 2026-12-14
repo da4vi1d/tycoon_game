@@ -189,10 +189,9 @@ describe('Layout', () => {
     expect(L.rooms.find((r) => r.id === 'flur')!.upgrade).toBeUndefined();
   });
 
-  it('Möbel stehen nicht in Türen (Verwaltung ↔ Aufnahme, Zellentüren)', () => {
+  it('Möbel stehen nicht in Zellentüren', () => {
     const L = buildLayout(6);
     const doors = [
-      { x0: -5, x1: -3, y0: -1.2, y1: -0.8 }, // Verwaltung ↔ Aufnahme
       ...L.cells.map((c) => ({ x0: c.col, x1: c.col + 1, y0: c.laneY - 1.2, y1: c.laneY + 1.2 })),
     ];
     for (const p of L.props) {
@@ -345,6 +344,40 @@ describe('Crowd (Gewusel)', () => {
     // so lange wie die Strecke bei Schritttempo dauert (grob)
     const dist = Math.abs(bed.x - SPAWN.x) + Math.abs(bed.y - SPAWN.y);
     expect(t).toBeGreaterThanOrEqual(dist / WALK_SPEED - 0.5);
+  });
+
+  it('Aufnahme: ein Schalter fertigt einen nach dem anderen ab, die anderen stehen in der Schlange', () => {
+    const L = buildLayout(10);
+    const c = new Crowd(L);
+    c.setIntake(1, 10);
+    c.sync(2, true);
+    c.sync(5); // drei Neuzugänge auf einmal
+    let maxAtDesk = 0;
+    let sawQueue = false;
+    const done: number[] = [];
+    for (let t = 0; t < 120 && done.length < 3; t += 0.05) {
+      c.update(0.05);
+      maxAtDesk = Math.max(maxAtDesk, c.intakeWaiting.atDesk);
+      if (c.intakeWaiting.queue >= 1) sawQueue = true;
+      for (const p of c.persons.slice(2)) if (p.loc.kind === 'zelle' && !done.includes(p.id)) done.push(p.id);
+    }
+    expect(maxAtDesk).toBe(1);
+    expect(sawQueue).toBe(true);
+    expect(done).toHaveLength(3);
+  });
+
+  it('Aufnahme: mit mehr Schaltern werden mehrere gleichzeitig bearbeitet', () => {
+    const L = buildLayout(10);
+    const c = new Crowd(L);
+    c.setIntake(3, 10);
+    c.sync(2, true);
+    c.sync(5);
+    let maxAtDesk = 0;
+    for (let t = 0; t < 60; t += 0.05) {
+      c.update(0.05);
+      maxAtDesk = Math.max(maxAtDesk, c.intakeWaiting.atDesk);
+    }
+    expect(maxAtDesk).toBe(3);
   });
 
   it('nach vielen Neuzugängen auf einmal (Offline-Zeit) laufen nur die letzten ein', () => {

@@ -3,7 +3,7 @@
  * Der Grundriss bleibt unverändert – hier wird nur anders gezeichnet.
  */
 import * as THREE from 'three';
-import { buildLayout, TOR_W, TOR_Y, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
+import { buildLayout, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_STAND_Y, SCHALTER_X0, TOR_W, TOR_Y, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
 import { COL, Sammler } from './model';
 import { zeichneProp, zeichneZaun } from './props';
 import type { Vorlagen } from './agent';
@@ -330,6 +330,9 @@ function baueAnkunft(s: Sammler, v: Vorlagen | undefined, layout: Layout) {
     if (v?.[name]) s.modell(v[name].scene.clone(), x, z, dreh, mass);
   };
   const M = layout.mauer;
+  // Aufnahmehalle: Standmarken vor den Schaltern und Wartelinie (gelb) auf dem Boden
+  for (let i = 0; i < MAX_SCHALTER; i++) s.box(SCHALTER_X0 + i * SCHALTER_PITCH, 0.012, SCHALTER_STAND_Y, 0.7, 0.01, 0.7, '#c9a02c', 0, 0.001);
+  s.box(-5, 0.012, 1.3, 5.4, 0.01, 0.06, '#c9a02c', 0, 0.001);
   // Wachhaus neben dem Tor (innen)
   m('security-gatehouse', M.x0 + 2.2, -1.8, Math.PI / 2, 0.36);
   // Absperrung entlang des Gehwegs vom Bus zur Aufnahme und Sicherheitsbogen an der Tür

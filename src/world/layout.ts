@@ -70,6 +70,20 @@ export const GATE_X = -8;
 /** Hier steigen Neuzugänge aus dem Fahrzeug (draußen auf der Straße, vor dem Tor in der Mauer) */
 export const SPAWN = { x: -12.5, y: 2.6 };
 
+/** Aufnahmeschalter: bis zu 4 Stück an der Nordwand der Aufnahme, dahinter sitzen die Verwaltungsangestellten */
+export const MAX_SCHALTER = 4;
+export const SCHALTER_X0 = -7.25;
+export const SCHALTER_PITCH = 1.5;
+/** Hier steht der Häftling vor dem Schalter / hier sitzt der Angestellte dahinter */
+export const SCHALTER_STAND_Y = 0.45;
+export const SCHALTER_STAFF_Y = -1.55;
+/** Wartelinie vor den Schaltern: Plätze in zwei Reihen */
+export function queueSpot(k: number): { x: number; y: number } {
+  const row = Math.min(1, Math.floor(k / 5));
+  const col = k % 5;
+  return { x: -7.3 + col * 0.9 - (row ? 0.0 : 0), y: 1.7 + row * 0.9 };
+}
+
 /** Mauer um das Gelände: Westseite mit Tor (zwei Kacheln breit), Rest rundherum */
 export const MAUER_X0 = -26;
 export const MAUER_Y0 = -18;
@@ -418,12 +432,15 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
     addDoor(x, 0, 'x', 'schleuse');
     addDoor(x, 1, 'x', 'schleuse');
   }
-  openings.add(edgeKey(-5, -1, 'y'));
-  openings.add(edgeKey(-4, -1, 'y'));
+  // Schalterwand: die Nordwand der Aufnahme ist offen, die Tresen stehen davor
+  for (let gx = -8; gx < -2; gx++) openings.add(edgeKey(gx, -1, 'y'));
 
   // Einrichtung: Tresen der Aufnahme, Schreibtisch + Schrank der Verwaltung
   // (Maße in Vielfachen von 1/16 Kachel, damit alles pixelgenau auf dem Raster sitzt)
-  props.push({ kind: 'tresen', rect: { x0: -7, y0: -0.8125, x1: -5.25, y1: -0.1875 }, room: 'aufnahme' });
+  for (let i = 0; i < MAX_SCHALTER; i++) {
+    const cx = SCHALTER_X0 + i * SCHALTER_PITCH;
+    props.push({ kind: 'tresen', rect: { x0: cx - 0.6875, y0: -0.8125, x1: cx + 0.6875, y1: -0.1875 }, room: 'aufnahme' });
+  }
   props.push({ kind: 'tisch', rect: { x0: -6.5, y0: -3.75, x1: -4.5, y1: -2.625 }, room: 'verwaltung' });
   props.push({ kind: 'schrank', rect: { x0: -3.625, y0: -4.875, x1: -2.375, y1: -3.625 }, room: 'verwaltung' });
 
