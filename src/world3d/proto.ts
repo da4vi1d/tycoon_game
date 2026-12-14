@@ -91,7 +91,7 @@ const laeufer: Laeufer[] = [];
 const stehend: Figur[] = [];
 const alle: Figur[] = [];
 const neu = (rolle: 'haeftling' | 'wache', n: number) => {
-  const f = new Figur({ rolle, haut: n % 4, haar: (n * 3) % 4, frisur: (['kurz', 'glatze', 'lang', 'kurz'] as const)[n % 4], bart: n % 3 === 0, tattoo: n % 2 === 1, bau: ((n * 7) % 10) / 10 });
+  const f = new Figur({ rolle, haut: n % 4, haar: (n * 3) % 4, frisur: (['kurz', 'glatze', 'lang', 'kurz'] as const)[n % 4], bart: n % 3 === 0, tattoo: n % 2 === 1, bau: ((n * 7) % 10) / 10, outfit: rolle === 'haeftling' ? n % 5 : n % 3 });
   scene.add(f.root);
   alle.push(f);
   return f;
@@ -122,6 +122,10 @@ gang(0, 17, 0.62, 0.9, 5);
 gang(17, 2, 0.62, 0.8, 7);
 gang(3, 15, 1.38, 0.7, 2);
 gang(1, 19, 1.0, 1.1, 1, 'wache');
+gang(15, 2, 0.45, 0.6, 3);
+gang(6, 14, 1.55, 0.85, 9);
+gang(12, 4, 0.9, 0.75, 4);
+gang(18, 5, 1.2, 0.95, 4, 'wache');
 // Duschraum
 for (const { x, y } of layout.showers[0].slice(0, 3)) {
   const f = neu('haeftling', Math.floor(x));
