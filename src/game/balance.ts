@@ -171,6 +171,43 @@ export const BALANCE = {
    */
   stressPauschaleAbzug: 0.5,
 
+  // ---------- Strom & Wasser ----------
+  // Strom treibt auch die Pumpen: Ohne Strom gibt es kein Wasser. Beides ist HART:
+  // Reicht die Leistung nicht, fällt das ganze System aus (kein halbes Wasser).
+  // Einheiten: Strom in kW, Wasser in Einheiten pro Minute.
+
+  /** Strom, den der Generator ohne Ausbau liefert (kW) */
+  stromBasis: 8,
+  /** Grundverbrauch: Licht, Türen, Wachraum (kW) */
+  stromGrund: 2,
+  /** Verbrauch je Zellenblock (kW) */
+  stromProBlock: 3,
+  /** Verbrauch je Häftling (kW): Licht, Fernseher, Lüftung */
+  stromProHaeftling: 0.1,
+  /** Die Pumpen selbst: Strom ohne Ausbau und je Ausbaustufe (kW) */
+  stromPumpeBasis: 1,
+  stromProPumpenStufe: 1.5,
+
+  /** Wasser, das die Pumpen ohne Ausbau fördern (Einheiten/Min.) */
+  wasserBasis: 10,
+  /** Bedarf je Häftling (Einheiten/Min.): Duschen, Klo, Küche */
+  wasserProHaeftling: 0.5,
+  /** Ohne Wasser läuft die Küche nur noch mit diesem Anteil (0.5 = halbe Portionen). Duschen fallen ganz aus */
+  wasserKuecheAnteil: 0.5,
+
+  /** Zusätzlicher Stress bei Stromausfall (Dunkelheit, Türen, Panik) */
+  stressStromausfall: 15,
+
+  /**
+   * Betriebskosten, laufend wie Gehälter: Preis je kW bzw. je Wasser-Einheit und Minute.
+   * Kann die Kasse die Rechnung nicht zahlen, wird der Strom abgestellt.
+   */
+  stromPreisProMinute: 2,
+  wasserPreisProMinute: 1,
+
+  /** Ab dieser Auslastung (0–1) warnt das Versorgungs-Menü, dass es knapp wird */
+  versorgungWarnung: 0.85,
+
   /**
    * NUR DARSTELLUNG: Wann die Männchen in die Kantine gehen und wann Nachtruhe ist (Spielstunden).
    * Die Rechnung oben verteilt das Essen gleichmäßig über den Tag.
@@ -214,6 +251,22 @@ export const BALANCE = {
       kostenFaktor: 1.35,
       /** + Duschplätze pro Block und Level */
       wirkung: 1,
+    },
+    generator: {
+      name: 'Generator ausbauen',
+      beschreibung: 'Ein weiterer Generator im Stromraum: mehr Strom für Licht, Pumpen und neue Blöcke.',
+      basisKosten: 200,
+      kostenFaktor: 1.4,
+      /** + kW pro Level */
+      wirkung: 6,
+    },
+    pumpe: {
+      name: 'Pumpen ausbauen',
+      beschreibung: 'Eine weitere Pumpe samt Tank im Wasserwerk. Pumpen brauchen selbst Strom.',
+      basisKosten: 150,
+      kostenFaktor: 1.35,
+      /** + Wasser-Einheiten/Min. pro Level */
+      wirkung: 8,
     },
     komfort: {
       name: 'Bessere Betten',

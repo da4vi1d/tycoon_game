@@ -257,6 +257,18 @@ body.riot #world::after {
 .upgrade.staff { grid-template-areas: 'head head' 'desc buy' 'effect effect' 'status status'; }
 .upgrade .status { grid-area: status; margin: 0; color: var(--c-muted); }
 .upgrade .status.negative { color: var(--red); }
+.supply-banner { top: calc(var(--gap) + var(--px) * 22); }
+
+/* Versorgung: Balken für Verbrauch gegen Leistung */
+.meter { margin-bottom: calc(var(--px) * 6); }
+.meter-head { display: flex; justify-content: space-between; color: var(--white); font-variant-numeric: tabular-nums; }
+.meter-bar { height: calc(var(--px) * 6); margin: calc(var(--px) * 2) 0; background: var(--c-inset); box-shadow: inset 0 0 0 var(--px) var(--b1); }
+.meter-bar i { display: block; height: 100%; width: 0; background: var(--gold); }
+.meter.warn .meter-bar i { background: var(--b4); }
+.meter.out .meter-bar i { background: var(--red); }
+.meter.out .meter-val, .meter.out .meter-note { color: var(--red); }
+.meter-note { margin: 0; color: var(--c-muted); }
+.badge[hidden] { display: none; }
 .badge-alert { background: var(--red); color: var(--white); }
 .upgrade .buttons { grid-area: buy; align-self: center; display: flex; flex-direction: column; gap: calc(var(--px) * 3); }
 .upgrade .buttons button { align-self: stretch; white-space: nowrap; }

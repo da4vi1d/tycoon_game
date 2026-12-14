@@ -34,8 +34,10 @@ import { DIRS, TILE_W, UNITS, gridToWorld, worldToGrid } from './iso';
 import {
   ALL_FURNISH,
   type Furnish,
+  MAX_GENERATORS,
   MAX_SHOWERS,
   MAX_TABLES,
+  MAX_TANKS,
   buildLayout,
   bunkDepth,
   cellsForBeds,
@@ -79,6 +81,9 @@ export interface WorldState {
   /** Stufe „Bequemere Zellen“ */
   /** Ausstattung der Zellen */
   furnish: Furnish;
+  /** Sichtbare Generatoren (1 + Ausbaustufe) und Tanks/Pumpen (1 + Ausbaustufe) */
+  generators: number;
+  tanks: number;
   /** Duschzeit */
   shower: boolean;
   /** Riot läuft */
@@ -202,7 +207,9 @@ export class World {
     items.wallY = this.artOffsets.wallY.grid;
     items.post = this.artOffsets.post.grid;
     // Möbel: alle Sorten stehen schon im Layout mit einem Zellenpaar (Nord- und Südzelle sind gespiegelt)
-    const allProps = ALL_FURNISH.flatMap((furnish) => buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS, furnish }).props);
+    const allProps = ALL_FURNISH.flatMap((furnish) =>
+      buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS, furnish, generators: MAX_GENERATORS, tanks: MAX_TANKS }).props,
+    );
     for (const p of allProps) {
       const k = this.propKey(p.kind, p.rect, p.flip, p.variant);
       if (!items[k]) {
@@ -330,10 +337,12 @@ export class World {
     const tables = tablesForLevel(s.kantineLevel);
     const showers = Math.min(MAX_SHOWERS, s.showerPlaces);
     const f = s.furnish;
-    const key = `${cells}|${tables}|${s.blocks}|${showers}|${f.bed}|${f.shelf}|${f.tv}`;
+    const gens = Math.min(MAX_GENERATORS, s.generators);
+    const tanks = Math.min(MAX_TANKS, s.tanks);
+    const key = `${cells}|${tables}|${s.blocks}|${showers}|${f.bed}|${f.shelf}|${f.tv}|${gens}|${tanks}`;
     if (key !== this.layoutKey) {
       this.layoutKey = key;
-      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers, furnish: f });
+      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers, furnish: f, generators: gens, tanks });
       this.rebuild();
     }
     // Beim Riot gibt es kein Essen, kein Duschen und keine Nachtruhe

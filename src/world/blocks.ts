@@ -39,6 +39,9 @@ export const MAT = {
   fliese: { top: C.b4, left: C.b3, right: C.b2, edge: C.b5 },
   // Wasser: helles Blau aus dem Styleguide (nicht das Wachen-Blau)
   wasser: { top: '#8fd3ff', left: '#8fd3ff', right: '#8fd3ff', edge: '#8ff8e2' },
+  // Tanks: tiefes Blau (nicht das Wachen-Blau #4d9be6)
+  tank: { top: '#8fd3ff', left: '#4d65b4', right: '#484a77', edge: '#c7dcd0' },
+  gelb: { top: '#f9c22b', left: '#a2a947', right: '#676633', edge: '#d5e04b' },
   holzDunkel: { top: '#966c6c', left: '#694f62', right: '#45293f', edge: '#ab947a' },
 } satisfies Record<string, Material>;
 
@@ -163,6 +166,9 @@ const FLOORS: Record<FloorKind, FloorStyle> = {
   wachraum: { base: '#694f62', light: '#966c6c', dark: '#45293f', speck: '#45293f', hover: '#966c6c' },
   // Duschen: Beton mit dunkel-türkisen Flecken (Nässe)
   duschen: { base: C.b2, light: C.b3, dark: C.b1, speck: '#0b5e65', hover: C.b3 },
+  // Stromraum: Beton mit gelblichen Flecken (Öl), Wasserwerk: Beton mit blauen Flecken
+  strom: { base: C.b2, light: C.b3, dark: C.b1, speck: '#a2a947', hover: C.b3 },
+  wasser: { base: C.b2, light: C.b3, dark: C.b1, speck: '#4d65b4', hover: C.b3 },
 };
 
 /** Alle Bodensorten (die Welt baut daraus ihre Kacheln – so fehlt keine) */
@@ -334,6 +340,24 @@ export function propBoxes(kind: PropKind, rect: Rect, flip = false, variant = 0)
       }
       return flip ? boxes.map((b) => ({ ...b, y0: d - b.y1, y1: d - b.y0 })) : boxes;
     }
+    case 'generator': {
+      // Stromaggregat: Metallsockel, Gehäuse, Auspuff obendrauf, gelbe Warnkante
+      const cx = w / 2;
+      return [
+        { x0: m, y0: m, z0: 0, x1: w - m, y1: d - m, z1: 3, mat: MAT.rahmen },
+        { x0: m + 1, y0: m + 1, z0: 3, x1: w - m - 1, y1: d - m - 1, z1: 20, mat: MAT.metall },
+        { x0: m + 1, y0: d - m - 4, z0: 3, x1: w - m - 1, y1: d - m - 1, z1: 6, mat: MAT.gelb },
+        { x0: cx - 2, y0: m + 3, z0: 20, x1: cx + 2, y1: m + 7, z1: 28, mat: MAT.rahmen },
+      ];
+    }
+    case 'tank':
+      // Wassertank: Standfuß, blauer Körper mit Metallband, Rohr zur Wand
+      return [
+        { x0: m, y0: m, z0: 0, x1: w - m, y1: d - m, z1: 3, mat: MAT.rahmen },
+        { x0: m + 1, y0: m + 1, z0: 3, x1: w - m - 1, y1: d - m - 1, z1: 24, mat: MAT.tank },
+        { x0: m, y0: m, z0: 12, x1: w - m, y1: d - m, z1: 14, mat: MAT.metall },
+        { x0: w / 2 - 1, y0: 0, z0: 18, x1: w / 2 + 1, y1: m + 1, z1: 21, mat: MAT.metall },
+      ];
     case 'tresen':
       return [
         { x0: 0, y0: 0, z0: 0, x1: w, y1: d, z1: 12, mat: MAT.beton },
