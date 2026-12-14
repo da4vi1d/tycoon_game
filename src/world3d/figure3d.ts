@@ -38,9 +38,8 @@ function add(parent: THREE.Object3D, g: THREE.BufferGeometry, c: string, x = 0, 
   parent.add(m);
   return m;
 }
-const cyl = (rt: number, rb: number, h: number, n = 10) => cache(`c${rt},${rb},${h},${n}`, () => new THREE.CylinderGeometry(rt, rb, h, n, 1));
-const box = (w: number, h: number, d: number) => cache(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d));
-const ball = (r: number, a = 10, b = 8) => cache(`s${r},${a},${b}`, () => new THREE.SphereGeometry(r, a, b));
+const ball = (r: number, a = 16, b = 12) => cache(`s${r},${a},${b}`, () => new THREE.SphereGeometry(r, a, b));
+const kap = (r: number, l: number) => cache(`k${r},${l}`, () => new THREE.CapsuleGeometry(r, l, 6, 14));
 
 export class Figur {
   readonly root = new THREE.Group();
@@ -59,7 +58,7 @@ export class Figur {
     const o = look.outfit ?? 0;
     const haut = COL.haut[look.haut % COL.haut.length];
     const haar = COL.haar[look.haar % COL.haar.length];
-    const b = 0.95 + (look.bau ?? 0.5) * 0.3; // Breite: schmal … kräftig
+    const b = 0.9 + (look.bau ?? 0.5) * 0.3; // Breite: schmal … kräftig
     // Kleidung je Outfit: Rumpf, Arme (Ärmel oder nackt), Hose, Weste, Kopfbedeckung
     let rumpf: string = COL.haeftling, aermel: string | null = COL.haeftling, hose: string = COL.hose, weste: string | null = null, kopfzeug: 'keine' | 'muetze' | 'beanie' | 'tuch' = 'keine';
     if (w) {
@@ -77,49 +76,48 @@ export class Figur {
     }
     this.root.add(this.body);
 
-    // Beine + Schuhe (Drehpunkt = Hüfte)
-    for (const [g, x] of [[this.beinL, -0.09 * b], [this.beinR, 0.09 * b]] as const) {
-      g.position.set(x, 0.3, 0);
-      add(g, cyl(0.09 * b, 0.08 * b, 0.3), hose, 0, -0.14, 0);
-      const schuh = add(g, ball(0.1), w ? '#2b2624' : '#15181c', 0, -0.285, 0.04);
-      schuh.scale.set(0.95 * b, 0.6, 1.5);
+    // Beine + Schuhe (Drehpunkt = Hüfte): glatte Röhren
+    for (const [g, x] of [[this.beinL, -0.075 * b], [this.beinR, 0.075 * b]] as const) {
+      g.position.set(x, 0.44, 0);
+      add(g, kap(0.07 * b, 0.28), hose, 0, -0.2, 0);
+      const schuh = add(g, ball(0.075), w ? '#3a2f2a' : '#15181c', 0, -0.41, 0.045);
+      schuh.scale.set(0.95 * b, 0.55, 1.6);
       this.body.add(g);
     }
 
-    // Rumpf: rund, leicht nach vorn gebeugt
-    this.oben.position.set(0, 0.3, 0);
-    this.oben.rotation.x = 0.08;
+    // Rumpf: weiche Kapsel, leicht nach vorn gebeugt
+    this.oben.position.set(0, 0.44, 0);
+    this.oben.rotation.x = 0.07;
     this.body.add(this.oben);
-    const torso = add(this.oben, cyl(0.2 * b, 0.19 * b, 0.4), rumpf, 0, 0.2, 0);
-    torso.scale.z = 0.75;
-    if (weste) add(this.oben, cyl(0.208 * b, 0.2 * b, 0.28), weste, 0, 0.24, 0).scale.z = 0.79;
-    if (w && o === 2) add(this.oben, cyl(0.206 * b, 0.2 * b, 0.1), COL.hose, 0, 0.05, 0).scale.z = 0.78; // Overall-Gürtelzone
+    const torso = add(this.oben, kap(0.17 * b, 0.22), rumpf, 0, 0.22, 0);
+    torso.scale.z = 0.72;
+    if (weste) add(this.oben, kap(0.178 * b, 0.16), weste, 0, 0.26, 0).scale.z = 0.76;
+    if (w && o === 2) add(this.oben, kap(0.176 * b, 0.02), COL.hose, 0, 0.07, 0).scale.z = 0.76;
 
-    // Arme: Ärmel oder nackte Haut, Hände
-    for (const [g, x, sg] of [[this.armL, -0.26 * b, -1], [this.armR, 0.26 * b, 1]] as const) {
-      g.position.set(x, 0.36, 0);
-      g.rotation.z = sg * 0.1;
-      add(g, cyl(0.075, 0.065, 0.3), aermel ?? haut, 0, -0.14, 0);
-      add(g, ball(0.07), haut, 0, -0.32, 0.01);
+    // Arme: dünne Röhren, kleine Hände
+    for (const [g, x, sg] of [[this.armL, -0.225 * b, -1], [this.armR, 0.225 * b, 1]] as const) {
+      g.position.set(x, 0.4, 0);
+      g.rotation.z = sg * 0.08;
+      add(g, kap(0.05, 0.27), aermel ?? haut, 0, -0.17, 0);
+      add(g, ball(0.05), haut, 0, -0.35, 0.01);
       this.oben.add(g);
     }
 
-    // Kopf: groß und rund, kleine Augen, Haare/Kopfbedeckung
+    // Kopf: klein und glatt, kein Gesicht; Haare oder Kopfbedeckung als weiche Kappe
     const kopf = new THREE.Group();
-    kopf.position.set(0, 0.57, 0.02);
+    kopf.position.set(0, 0.64, 0.015);
     this.oben.add(kopf);
-    add(kopf, ball(0.17), haut, 0, 0, 0);
-    for (const sx of [-0.06, 0.06]) add(kopf, ball(0.022, 6, 5), '#1a1412', sx, 0.01, 0.15);
-    const haube = (r: number, dy: number, bis: number, c: string) => add(kopf, new THREE.SphereGeometry(r, 10, 6, 0, Math.PI * 2, 0, bis), c, 0, dy, -0.008);
+    add(kopf, ball(0.125), haut, 0, 0, 0).scale.set(0.95, 1.05, 1);
+    const haube = (r: number, dy: number, bis: number, c: string) => add(kopf, new THREE.SphereGeometry(r, 16, 10, 0, Math.PI * 2, 0, bis), c, 0, dy, -0.01);
     if (kopfzeug === 'muetze') {
-      haube(0.18, 0.02, 1.25, '#1b2535');
-      add(kopf, box(0.26, 0.03, 0.12), '#0f1520', 0, 0.06, 0.17);
+      haube(0.135, 0.015, 1.3, '#1b2535');
+      add(kopf, new THREE.CylinderGeometry(0.1, 0.1, 0.02, 14, 1, false, -1.2, 2.4), '#0f1520', 0, 0.045, 0.1);
     } else if (kopfzeug === 'beanie') {
-      haube(0.18, 0.025, 1.3, '#5d6670');
+      haube(0.135, 0.02, 1.35, '#5d6670');
     } else if (kopfzeug === 'tuch') {
-      haube(0.18, 0.02, 1.0, '#a8322d');
-    } else if (look.frisur === 'kurz') haube(0.176, 0.012, 1.1, haar);
-    else if (look.frisur === 'lang') { haube(0.178, 0.012, 1.55, haar); add(kopf, box(0.24, 0.2, 0.07), haar, 0, -0.06, -0.12); }
+      haube(0.135, 0.015, 1.05, '#a8322d');
+    } else if (look.frisur === 'kurz') haube(0.13, 0.01, 1.15, haar);
+    else if (look.frisur === 'lang') { haube(0.132, 0.01, 1.6, haar); add(kopf, kap(0.09, 0.08), haar, 0, -0.07, -0.08); }
   }
 
   /** Position auf dem Boden (Gitter), Blickwinkel um die Hochachse */
