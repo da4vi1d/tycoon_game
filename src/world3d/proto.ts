@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { Figur } from './figure3d';
 import { baueZellenblock } from './zellenblock';
+import { BALANCE } from '../game/balance';
+import { setzeTageszeit, type Lichter } from './tageszeit';
 
 const params = new URLSearchParams(location.search);
 const AUS = { x0: -2, y0: -3, x1: 22, y1: 5 };
@@ -23,7 +25,9 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#0d1013');
 
 // --- Licht: Himmel/Boden-Licht + Sonne von links oben, weiche Schatten
-scene.add(new THREE.HemisphereLight('#8fa4ba', '#3a3633', 1.0));
+const hemi = new THREE.HemisphereLight('#8fa4ba', '#3a3633', 1.0);
+scene.add(hemi);
+const lampenListe: Lichter['lampen'] = [];
 const sonne = new THREE.DirectionalLight('#d6e2f0', 2.4);
 sonne.position.set(-6, 14, 9);
 sonne.target.position.set(10, 0, 1);
@@ -43,22 +47,43 @@ for (const l of lampen) {
   const p = new THREE.PointLight('#ffb75e', 4.5, 4.2, 1.6);
   p.position.set(l.x, l.y, l.z);
   scene.add(p);
+  lampenListe.push({ licht: p, basis: 4.5 });
 }
 for (const x of [3, 9, 15]) {
   const p = new THREE.PointLight('#a9d6ff', 5, 7, 1.6);
   p.position.set(x, 1.5, 1);
   scene.add(p);
+  lampenListe.push({ licht: p, basis: 5 });
 }
 const dp = new THREE.PointLight('#9fe3d8', 6, 7, 1.6);
 dp.position.set(20, 1.6, 1);
 scene.add(dp);
+lampenListe.push({ licht: dp, basis: 6 });
 
 // Rasen drumherum
-const rasen = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ color: '#1b1e21', roughness: 1 }));
+const grasMat = new THREE.MeshStandardMaterial({ color: '#1b1e21', roughness: 1 });
+const rasen = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), grasMat);
 rasen.rotation.x = -Math.PI / 2;
 rasen.position.set(10, -0.58, 1);
 rasen.receiveShadow = true;
 scene.add(rasen);
+
+// --- Tageszeit (?zeit=12 oder Regler unten) -----------------------------------------------
+const lichter: Lichter = { scene, sonne, hemi, gras: grasMat, renderer, lampen: lampenListe, vignette: document.getElementById('vignette'), ziel: new THREE.Vector3(10, 0, 1) };
+const anzeige = document.getElementById('zeitanzeige');
+// Spieluhr wie in der Simulation (balance.ts): gleicher Takt und gleiche Startzeit.
+// Im echten Spiel kommt die Stunde direkt aus clock(state).hour.
+const festeZeit = params.get('zeit');
+const spielStunde = (sekunden: number) => (BALANCE.startUhrzeit + (sekunden / (BALANCE.tagInMinuten * 60)) * 24) % 24;
+let letzteMinute = -1;
+function zeitSetzen(h: number) {
+  const min = Math.floor(h * 60);
+  if (min === letzteMinute) return;
+  letzteMinute = min;
+  setzeTageszeit(lichter, h);
+  if (anzeige) anzeige.textContent = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')} Uhr`;
+}
+zeitSetzen(festeZeit !== null ? Number(festeZeit) : spielStunde(0));
 
 // --- Figuren ------------------------------------------------------------------------------
 interface Laeufer { f: Figur; weg: [number, number][]; i: number; p: number; v: number; pause: number }
@@ -142,6 +167,7 @@ window.addEventListener('pointermove', (e) => {
 const uhr = new THREE.Clock();
 function frame() {
   const dt = Math.min(0.05, uhr.getDelta());
+  if (festeZeit === null) zeitSetzen(spielStunde(uhr.elapsedTime));
   for (const l of laeufer) {
     if (l.pause > 0) { l.pause -= dt; l.f.animiere(dt, false); continue; }
     const a = l.weg[l.i], b = l.weg[(l.i + 1) % l.weg.length];

@@ -5,6 +5,9 @@ Ziel: Die Spielwelt sieht aus wie ein poliertes isometrisches Low-Poly-Spiel (we
 ## Look v2 (14.12., nach Davids Feedback)
 David: Richtung stimmt, aber kantiger, Figuren nicht wie Minecraft, und es soll rau nach Gefängnis/Crime aussehen statt kindlich. Umgesetzt: dunkle, entsättigte Farben, kaltes Mondlicht plus warme Zellenlampen und Neonlicht im Gang, kaum noch Rundungen, Stacheldraht, Strichlisten und Poster, Flecken, Risse, Blutfleck, Mülltonne. Figuren facettiert mit schmalem Körper, Schultern, gebeugter Haltung, finsteren Brauen; Wache mit Weste, Mütze, Sonnenbrille, Schlagstock. Farben bleiben Arbeitsstand.
 
+## Tageszeit
+`src/world3d/tageszeit.ts`: Sonne wandert (6 Uhr tief von links, mittags hoch, 18 Uhr tief von rechts), nachts Mond. Himmel, Gras, Lampen und Vignette blenden weich über. Die Stunde kommt aus der Spieluhr (`clock(state).hour`, Takt `tagInMinuten`, Start `startUhrzeit` in balance.ts), kein Regler. Im Prototyp läuft dieselbe Uhr alleine, `?zeit=12` hält sie an (für Screenshots). Später können die Tagesphasen (Wecken, Essen, Freizeit …) das Licht zusätzlich färben.
+
 ## Architektur
 - **Simulation bleibt unverändert** (`sim.ts`, `balance.ts`, `save.ts`). Kein Spielstand geht kaputt.
 - **`layout.ts` bleibt** (reine Geometrie: Räume, Wände, Türen, Möbel). Der Prototyp liest es unverändert.
