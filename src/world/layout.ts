@@ -24,7 +24,7 @@ export interface Rect {
   y1: number;
 }
 
-export type RoomType = 'zelle' | 'flur' | 'aufnahme' | 'verwaltung' | 'kantine' | 'duschen' | 'wachraum' | 'strom' | 'wasser';
+export type RoomType = 'zelle' | 'flur' | 'aufnahme' | 'verwaltung' | 'kantine' | 'duschen' | 'wachraum' | 'strom' | 'wasser' | 'hof' | 'bibliothek' | 'schleuse';
 
 export interface Room {
   id: string;
@@ -126,7 +126,10 @@ export interface CellGeom {
   toilet: Rect;
 }
 
-export type PropKind = 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen' | 'ausgabe' | 'dusche' | 'regal' | 'generator' | 'tank';
+export type PropKind =
+  | 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen' | 'ausgabe' | 'dusche' | 'regal' | 'generator' | 'tank'
+  // Hof, Bibliothek, Außenwelt, Ruinen, Fahrzeuge (Grafik: blocks.ts)
+  | 'hantelbank' | 'klimmzug' | 'korb' | 'bank' | 'buecherregal' | 'schutt' | 'wachturm' | 'baum' | 'bus' | 'polizeiauto';
 
 /**
  * Zellen-Ausstattung, sichtbar in jeder Zelle:

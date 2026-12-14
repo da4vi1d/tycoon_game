@@ -92,7 +92,20 @@ export function upgradeNeeds(s: GameState, id: UpgradeId): UpgradeId | null {
 /** Zufriedenheit 0–100 aus der Zellen-Ausstattung */
 export function happiness(s: GameState): number {
   const up = BALANCE.upgrades;
-  return Math.min(100, s.levels.regal * up.regal.wirkung + s.levels.fernseher * up.fernseher.wirkung);
+  const f = BALANCE.freizeit;
+  return Math.min(
+    100,
+    s.levels.regal * up.regal.wirkung +
+      s.levels.fernseher * up.fernseher.wirkung +
+      s.levels.basketball * f.basketball.zufrieden +
+      s.levels.bibliothek * f.bibliothek.zufrieden,
+  );
+}
+
+/** Stress-Punkte, die Hof, Basketball, Gym und Bibliothek abziehen */
+export function freizeitStress(s: GameState): number {
+  const f = BALANCE.freizeit;
+  return s.levels.hof * f.hof.stress + s.levels.basketball * f.basketball.stress + s.levels.gym * f.gym.stress + s.levels.bibliothek * f.bibliothek.stress;
 }
 
 export function intakePerSecond(s: GameState): number {
@@ -119,7 +132,7 @@ export function stress(s: GameState): number {
   const unguarded = BALANCE.stressUnbewacht * (1 - guardCover(s));
   const happy = happiness(s) * BALANCE.zufriedenheitGegenStress;
   const dark = powerOk(s) ? 0 : BALANCE.stressStromausfall;
-  return Math.min(100, Math.max(0, g.hunger * s.hunger + g.dreck * s.dirt + g.schlaf * sleepLack(s) + unguarded + dark - happy - calm));
+  return Math.min(100, Math.max(0, g.hunger * s.hunger + g.dreck * s.dirt + g.schlaf * sleepLack(s) + unguarded + dark - happy - calm - freizeitStress(s)));
 }
 
 // ---------- Wachen, Unruhe, Riot ----------
@@ -128,7 +141,9 @@ export function stress(s: GameState): number {
 export function guardCover(s: GameState): number {
   const p = wholePrisoners(s);
   if (p <= 0) return 1;
-  return Math.min(1, (workingStaff(s, 'wache') * BALANCE.haeftlingeProWache) / p);
+  // Mit Hof müssen mehr Leute draußen im Blick behalten werden
+  const aufschlag = 1 + (s.levels.hof > 0 ? BALANCE.hofWachenAufschlag : 0);
+  return Math.min(1, (workingStaff(s, 'wache') * BALANCE.haeftlingeProWache) / (p * aufschlag));
 }
 
 /** Wie schnell sich die Unruhe gerade ändert, Punkte pro Minute (negativ = sie baut sich ab) */
@@ -141,7 +156,7 @@ export function unrestPerMinute(s: GameState): number {
 /** So lange würde ein Riot jetzt dauern (Sekunden) */
 export function riotDuration(s: GameState): number {
   const cut = BALANCE.wachenRiotKuerzung + BALANCE.ausruestungRiotKuerzung * s.levels.ausruestung;
-  return BALANCE.riotDauerMinuten * 60 * (1 - cut * guardCover(s));
+  return BALANCE.riotDauerMinuten * 60 * (1 - cut * guardCover(s)) * (1 + s.levels.gym * BALANCE.gymRiotAufschlag);
 }
 
 /** Reparaturkosten eines Riots: ein paar Minuten der normalen Einnahmen */
@@ -361,15 +376,61 @@ export function clock(s: GameState): Clock {
   return { day, hour: Math.floor(minutesOfDay / 60) % 24, minute: minutesOfDay % 60 };
 }
 
-/** NUR DARSTELLUNG: Was die Uhr gerade für die Männchen bedeutet */
-export function dayPhase(s: GameState): { meal: boolean; night: boolean; shower: boolean } {
+export type Phase = (typeof BALANCE.tagesplan)[number]['phase'];
+
+/** Welche Tagesphase ist zur Spielstunde h (0–24, mit Nachkomma)? */
+export function phaseAt(h: number): Phase {
+  for (const e of BALANCE.tagesplan) {
+    const inside = e.von > e.bis ? h >= e.von || h < e.bis : h >= e.von && h < e.bis;
+    if (inside) return e.phase;
+  }
+  return 'einschluss';
+}
+
+/**
+ * NUR DARSTELLUNG: Was die Uhr gerade für die Männchen bedeutet.
+ * `phase` kommt aus dem Tagesplan (balance.ts); meal/shower gelten nur, wenn die Küche/das Wasser auch liefert.
+ */
+export function dayPhase(s: GameState): { meal: boolean; night: boolean; shower: boolean; phase: Phase } {
   const c = clock(s);
-  const h = c.hour + c.minute / 60;
-  const meal = BALANCE.essenszeiten.some((t) => h >= t && h < t + BALANCE.essensDauerStunden) && mealsServed(s) > 0;
-  const { von, bis } = BALANCE.nachtruhe;
-  const night = von > bis ? h >= von || h < bis : h >= von && h < bis;
-  const shower = h >= BALANCE.duschzeit && h < BALANCE.duschzeit + BALANCE.duschDauerStunden && waterOk(s);
-  return { meal, night, shower };
+  const phase = phaseAt(c.hour + c.minute / 60);
+  return {
+    meal: phase === 'essen' && mealsServed(s) > 0,
+    night: phase === 'nachtruhe',
+    shower: phase === 'duschen' && waterOk(s),
+    phase,
+  };
+}
+
+/** Zustand eines Raums für die Optik: -1 = Ruine (noch nicht renoviert), 0 = ranzig … 3 = top */
+export function roomCondition(s: GameState, type: string): number {
+  const L = s.levels;
+  let level: number;
+  switch (type) {
+    case 'hof':
+      if (L.hof <= 0) return -1;
+      level = L.hof + L.basketball + L.gym;
+      break;
+    case 'bibliothek':
+      if (L.bibliothek <= 0) return -1;
+      level = L.bibliothek;
+      break;
+    case 'zelle':
+    case 'flur':
+      level = L.komfort + L.regal + L.fernseher;
+      type = 'zelle';
+      break;
+    case 'kantine': level = L.kantine; break;
+    case 'duschen': level = L.duschen; break;
+    case 'strom': level = L.generator; break;
+    case 'wasser': level = L.pumpe; break;
+    case 'aufnahme': level = L.aufnahme; break;
+    case 'verwaltung': level = L.vertrag; break;
+    case 'wachraum': level = L.ausruestung; break;
+    default: return 0;
+  }
+  const t = BALANCE.zustandSchwellen[type] ?? [];
+  return t.filter((x) => level >= x).length;
 }
 
 /**

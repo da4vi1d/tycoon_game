@@ -92,6 +92,15 @@ function effectText(id: UpgradeId): string {
       return `Wasser: ${fmt.number(waterSupply(state))}\u00a0» ${fmt.number(waterSupply(next))} Einheiten/Min. (Pumpen brauchen +${fmt.decimal(BALANCE.stromProPumpenStufe)} kW)`;
     case 'ausruestung':
       return `Riot: ${fmt.decimal(riotDuration(state) / 60)}\u00a0» ${fmt.decimal(riotDuration(next) / 60)} Min. · Reparatur ${fmt.money(repairCost(state))}\u00a0» ${fmt.money(repairCost(next))}`;
+    case 'hof':
+    case 'basketball':
+    case 'gym':
+    case 'bibliothek': {
+      const verb = state.levels[id] === 0 ? 'Ruine → renoviert · ' : '';
+      const extra =
+        id === 'hof' ? ` · braucht ${Math.round(BALANCE.hofWachenAufschlag * 100)}\u00a0% mehr Wachen` : id === 'gym' ? ` · Riots ${Math.round(BALANCE.gymRiotAufschlag * 100)}\u00a0% länger` : '';
+      return `${verb}Stress: ${Math.round(stress(state))}\u00a0» ${Math.round(stress(next))}\u00a0%${extra}`;
+    }
     case 'regal':
     case 'fernseher':
       return `Zufriedenheit: ${happiness(state)}\u00a0» ${happiness(next)}\u00a0% · Stress −${fmt.decimal(happiness(next) * BALANCE.zufriedenheitGegenStress)}`;
@@ -226,6 +235,7 @@ interface Group {
 const GROUPS: Group[] = [
   { id: 'zellen', title: 'Zellen', icon: 'zellen', upgrades: ['zellen', 'block', 'komfort', 'regal', 'fernseher'], cards: [] },
   { id: 'versorgung', title: 'Versorgung', icon: 'versorgung', upgrades: ['kantine', 'duschen', 'generator', 'pumpe'], cards: [] },
+  { id: 'freizeit', title: 'Freizeit', icon: 'freizeit', upgrades: ['hof', 'basketball', 'gym', 'bibliothek'], cards: [] },
   { id: 'sicherheit', title: 'Sicherheit', icon: 'sicherheit', upgrades: ['ausruestung'], cards: [] },
   { id: 'verwaltung', title: 'Verwaltung', icon: 'verwaltung', upgrades: ['aufnahme', 'vertrag'], cards: [] },
 ];

@@ -217,15 +217,64 @@ export const BALANCE = {
   versorgungWarnung: 0.85,
 
   /**
-   * NUR DARSTELLUNG: Wann die Männchen in die Kantine gehen und wann Nachtruhe ist (Spielstunden).
-   * Die Rechnung oben verteilt das Essen gleichmäßig über den Tag.
+   * TAGESABLAUF (Spielstunden 0–24, 1 Stunde = 30 Sek. echte Zeit). Die Phasen sagen den Männchen, wo sie sein dürfen,
+   * und welche Türen offen sind. Reine Darstellung: Hunger, Dreck usw. rechnen weiter gleichmäßig über den Tag.
+   * `von` bis `bis` (bis ist exklusiv); die Nacht läuft über Mitternacht (22 → 6).
+   * Phasen: nachtruhe · wecken (Zählappell) · essen · einschluss · duschen · freizeit (Hof, Bibliothek, Zelle) ·
+   * freizeitInnen (nur Bibliothek/Gang, Hof zu). Es muss genau `mahlzeitenProTag` Mal „essen“ geben (Test).
    */
-  essenszeiten: [7, 12, 18],
-  /** Duschzeit morgens (Spielstunde) und Dauer in Stunden */
-  duschzeit: 6,
-  duschDauerStunden: 1,
-  essensDauerStunden: 1.5,
-  nachtruhe: { von: 22, bis: 6 },
+  tagesplan: [
+    { von: 22, bis: 6, phase: 'nachtruhe' },
+    { von: 6, bis: 7, phase: 'wecken' },
+    { von: 7, bis: 8, phase: 'essen' },
+    { von: 8, bis: 10, phase: 'einschluss' },
+    { von: 10, bis: 11, phase: 'duschen' },
+    { von: 11, bis: 12, phase: 'einschluss' },
+    { von: 12, bis: 13, phase: 'essen' },
+    { von: 13, bis: 16, phase: 'freizeit' },
+    { von: 16, bis: 18, phase: 'einschluss' },
+    { von: 18, bis: 19, phase: 'essen' },
+    { von: 19, bis: 20, phase: 'freizeitInnen' },
+    { von: 20, bis: 22, phase: 'einschluss' },
+  ] as { von: number; bis: number; phase: 'nachtruhe' | 'wecken' | 'essen' | 'einschluss' | 'duschen' | 'freizeit' | 'freizeitInnen' }[],
+
+  // ---------- Hof, Bibliothek, Freizeit ----------
+
+  /**
+   * Freizeit-Wirkung je Stufe (wirkt über den ganzen Tag gleichmäßig, nicht nur in der Freizeit):
+   * `stress` = so viele Stress-Punkte weniger, `zufrieden` = so viele Punkte Zufriedenheit mehr
+   * (Zufriedenheit zieht noch einmal Stress ab, siehe zufriedenheitGegenStress).
+   */
+  freizeit: {
+    hof: { stress: 5, zufrieden: 0 },
+    basketball: { stress: 8, zufrieden: 20 },
+    gym: { stress: 15, zufrieden: 0 },
+    bibliothek: { stress: 3, zufrieden: 30 },
+  },
+
+  /** Gym: stärkere Häftlinge – Riots dauern um diesen Anteil länger (0.25 = +25 %) */
+  gymRiotAufschlag: 0.25,
+
+  /** Mit Hof braucht es mehr Wachen: so viel Anteil mehr Wachen pro Häftling nötig (0.25 = +25 %) */
+  hofWachenAufschlag: 0.25,
+
+  /**
+   * Zustand der Räume (nur Optik): „ranzig“ (0) bis „top“ (3). Jede Zahl ist eine Schwelle der Ausbaustufe des Raums:
+   * [2, 6, 12] = ab Stufe 2 Zustand 1, ab Stufe 6 Zustand 2, ab Stufe 12 Zustand 3.
+   * Zellen zählen Betten + Regal + Fernseher zusammen, Fluren gilt der Zustand der Zellen.
+   */
+  zustandSchwellen: {
+    zelle: [1, 2, 4],
+    kantine: [2, 6, 12],
+    duschen: [2, 5, 9],
+    strom: [1, 3, 5],
+    wasser: [1, 3, 5],
+    aufnahme: [2, 5, 9],
+    verwaltung: [2, 5, 9],
+    wachraum: [1, 2, 3],
+    hof: [1, 2, 3],
+    bibliothek: [1, 2, 2],
+  } as Record<string, number[]>,
 
   upgrades: {
     zellen: {
@@ -321,6 +370,40 @@ export const BALANCE = {
       kostenFaktor: 1.3,
       /** + Portionen pro Minute pro Level */
       wirkung: 2,
+    },
+    hof: {
+      name: 'Hof',
+      beschreibung: 'Den Hof renovieren: Sitzbereich im Freien. Häftlinge sind draußen ruhiger. Braucht mehr Wachen.',
+      basisKosten: 3000,
+      kostenFaktor: 1,
+      wirkung: 1,
+      maxStufe: 1,
+    },
+    basketball: {
+      name: 'Basketball',
+      beschreibung: 'Basketballplatz im Hof: weniger Stress, zufriedenere Häftlinge.',
+      basisKosten: 6000,
+      kostenFaktor: 1,
+      wirkung: 1,
+      maxStufe: 1,
+      braucht: 'hof',
+    },
+    gym: {
+      name: 'Gym',
+      beschreibung: 'Hanteln und Klimmzugstange: baut den meisten Stress ab – aber stärkere Häftlinge machen Riots länger.',
+      basisKosten: 10000,
+      kostenFaktor: 1,
+      wirkung: 1,
+      maxStufe: 1,
+      braucht: 'hof',
+    },
+    bibliothek: {
+      name: 'Bibliothek',
+      beschreibung: 'Bibliothek renovieren (Stufe 2: mehr Bücher). Macht zufrieden, auch abends nutzbar.',
+      basisKosten: 4000,
+      kostenFaktor: 3,
+      wirkung: 1,
+      maxStufe: 2,
     },
     vertrag: {
       name: 'Vertrag',

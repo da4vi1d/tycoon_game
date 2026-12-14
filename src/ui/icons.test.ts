@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { UPGRADE_IDS } from '../game/balance';
 import { ICON_SIZE, iconPath, iconSvg } from './icons';
 
-const GRUPPEN = ['zellen', 'versorgung', 'sicherheit', 'verwaltung', 'personal'] as const;
+const GRUPPEN = ['zellen', 'versorgung', 'freizeit', 'sicherheit', 'verwaltung', 'personal'] as const;
 
 describe('Icons', () => {
   it('jedes Upgrade und jede Gruppe hat ein Icon', () => {
