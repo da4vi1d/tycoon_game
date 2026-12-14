@@ -240,10 +240,15 @@ function hochbett(s: Sammler, p: Prop) {
   s.box(rx, 1.25, cz + kopfZ * 0.15, 0.03, 0.03, L * 0.62, stahl, 0, 0.005);
   s.box(rx, 1.12, cz + kopfZ * 0.15, 0.03, 0.03, L * 0.62, stahl, 0, 0.005);
   for (const o of [-0.25, 0, 0.25]) s.box(rx, 1.12, cz + kopfZ * (0.15 + o * 1.0) , 0.03, 0.26, 0.03, stahl, 0, 0.005);
-  // Leiter am Fußende an der Ostseite
-  const fuss = cz - kopfZ * (L / 2);
-  for (const o of [-0.1, -0.5]) s.box(r.x1 + 0.02, 0.5, fuss + kopfZ * (-o) * -1, 0.04, 1.0, 0.04, COL.holzHell, 0, 0.01);
-  for (let i = 0; i < 5; i++) s.box(r.x1 + 0.02, 0.18 + i * 0.19, fuss - kopfZ * 0.3, 0.035, 0.035, 0.44, COL.holzHell, 0, 0.01);
+  // Leiter: fest am Gestell, an der Ostseite am Fußende. Zwei Holme von Boden bis über die obere Liege,
+  // Sprossen dazwischen; ein Holm sitzt direkt am Fußpfosten.
+  const lx = r.x1 + 0.03;
+  const fussPfosten = cz - kopfZ * (L / 2);
+  const hol = [fussPfosten - kopfZ * 0.05, fussPfosten - kopfZ * 0.5];
+  for (const z of hol) s.box(lx, 0.6, z, 0.04, 1.2, 0.04, COL.holzHell, 0, 0.01);
+  for (let i = 0; i < 5; i++) s.box(lx, 0.17 + i * 0.2, (hol[0] + hol[1]) / 2, 0.035, 0.035, Math.abs(hol[0] - hol[1]), COL.holzHell, 0, 0.01);
+  // Haken, die die Leiter am Rahmen der oberen Liege halten
+  for (const z of hol) s.box(r.x1 + 0.01, 1.0, z, 0.06, 0.04, 0.04, stahl, 0, 0.01);
 }
 
 /** Fernseher: hängt hoch an der Wand, Bildschirm zeigt in den Raum. Rect ist der Wandstreifen; flip = Wand am größeren y/x */
@@ -357,8 +362,8 @@ export function baueTuer(hh: number, kind = 'zelle', v?: Vorlagen): THREE.Mesh {
 /** Türblatt aus den Polyfork-Modellen (Drehpunkt = Scharnier bei x=0, Blatt reicht bis x≈1). */
 const TUER_ASSET: Record<string, { name: string; blatt: string }> = {
   zelle: { name: 'barred-cell-door', blatt: 'door' },
-  schleuse: { name: 'fire-door-set', blatt: 'door-leaf' },
-  hof: { name: 'fire-door-set', blatt: 'door-leaf' },
+  schleuse: { name: 'barred-cell-door', blatt: 'door' },
+  hof: { name: 'barred-cell-door', blatt: 'door' },
   kantine: { name: 'door-set-single', blatt: 'door-leaf' },
   duschen: { name: 'door-set-single', blatt: 'door-leaf' },
   bibliothek: { name: 'door-set-single', blatt: 'door-leaf' },
