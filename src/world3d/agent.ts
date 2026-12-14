@@ -236,6 +236,20 @@ export class FigurAgent {
 
   get liegend() { return this.liegt; }
 
+  private deckeMesh: THREE.Mesh | null = null;
+
+  /** Zudecke über dem Schläfer (nord: Kopf zeigt nach −z, Decke liegt Richtung Füße) */
+  decke(an: boolean, nord: boolean, farbe = '#5d6670') {
+    if (!an) { if (this.deckeMesh) this.deckeMesh.visible = false; return; }
+    if (!this.deckeMesh) {
+      this.deckeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.07, 0.52), new THREE.MeshStandardMaterial({ color: farbe, roughness: 1 }));
+      this.root.add(this.deckeMesh);
+    }
+    (this.deckeMesh.material as THREE.MeshStandardMaterial).color.set(farbe);
+    this.deckeMesh.visible = true;
+    this.deckeMesh.position.set(0, 0.17, nord ? 0.24 : -0.24);
+  }
+
   /** Schlafend: Animation anhalten */
   friere() {
     this.liegt = true;

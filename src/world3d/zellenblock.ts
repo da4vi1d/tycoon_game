@@ -136,8 +136,9 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     if (!inside(A, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)) continue;
     if (p.kind === 'hochbett') hochbett(s, p);
     else if (p.kind === 'klo') klo(s, r);
+    else if (p.kind === 'fernseher') fernseher(s, p);
     else if (p.kind === 'regal') regal(s, p);
-    else if (p.kind === 'dusche') dusche(s, r);
+    else if (p.kind === 'dusche') dusche(s, p);
     else zeichneProp(s, p, vorlagen);
   }
 
@@ -218,21 +219,52 @@ function hochbett(s: Sammler, p: Prop) {
   const r = p.rect;
   const cx = (r.x0 + r.x1) / 2;
   const cz = (r.y0 + r.y1) / 2;
-  const L = r.y1 - r.y0 - 0.1;
-  const B = r.x1 - r.x0 - 0.16;
+  const L = r.y1 - r.y0 - 0.08;
+  const B = r.x1 - r.x0 - 0.14;
   const kopfN = !p.flip; // Kopfende nach Norden (kleineres y)
-  const kz = kopfN ? r.y0 + 0.2 : r.y1 - 0.2;
-  const dicke = (p.variant ?? 0) >= 1 ? 0.13 : 0.08;
+  const kopfZ = kopfN ? -1 : 1;
   const decke = (p.variant ?? 0) >= 2 ? COL.decke2 : COL.decke1;
-  for (const px of [-1, 1]) for (const pz of [-1, 1]) s.box(cx + px * (B / 2 + 0.02), 0.4, cz + pz * (L / 2), 0.07, 0.8, 0.07, COL.bettRahmen, 0, 0.015);
-  for (const y of [0.3, 0.72]) {
-    s.box(cx, y - 0.03, cz, B + 0.08, 0.05, L + 0.05, COL.bettRahmen, 0, 0.012);
-    s.box(cx, y + dicke / 2 - 0.01, cz, B, dicke, L - 0.02, COL.matratze, 0, 0.04);
-    s.box(cx, y + dicke + 0.0, cz + (kopfN ? 0.12 : -0.12), B - 0.02, 0.035, L * 0.62, decke, 0, 0.015);
-    s.box(cx, y + dicke + 0.04, kz, B * 0.8, 0.07, 0.24, COL.kissen, 0, 0.03);
+  const stahl = '#2f3338';
+  const POSTEN = 1.45;
+  // vier Pfosten (Stahlrohr)
+  for (const px of [-1, 1]) for (const pz of [-1, 1]) s.box(cx + px * (B / 2 + 0.02), POSTEN / 2, cz + pz * (L / 2), 0.07, POSTEN, 0.07, stahl, 0, 0.01);
+  // zwei Liegeflächen: Stahlrahmen + Matratze (Oberkante unten 0,30 / oben 0,98), Stützen dazwischen
+  for (const y of [0.3, 0.98]) {
+    s.box(cx, y - 0.08, cz, B + 0.06, 0.05, L + 0.04, stahl, 0, 0.01);
+    s.box(cx, y - 0.04, cz, B, 0.08, L - 0.02, COL.matratze, 0, 0.03);
+    s.box(cx, y - 0.005, cz - kopfZ * 0.14, B - 0.04, 0.03, L * 0.58, decke, 0, 0.015);
+    s.box(cx, y + 0.03, cz + kopfZ * (L / 2 - 0.16), B * 0.78, 0.07, 0.24, COL.kissen, 0, 0.03);
   }
-  // Leiter an der Ostseite
-  for (let i = 0; i < 4; i++) s.box(r.x1 - 0.02, 0.16 + i * 0.17, cz + (kopfN ? -0.28 : 0.28) * -1 + (kopfN ? 0.2 : -0.2), 0.04, 0.035, 0.28, COL.holzHell, 0, 0.01);
+  // Absturzgitter an der Gangseite (Ost) der oberen Liege: Handlauf und Streben, Lücke fürs Aufsteigen am Fußende
+  const rx = r.x1 - 0.02;
+  s.box(rx, 1.25, cz + kopfZ * 0.15, 0.03, 0.03, L * 0.62, stahl, 0, 0.005);
+  s.box(rx, 1.12, cz + kopfZ * 0.15, 0.03, 0.03, L * 0.62, stahl, 0, 0.005);
+  for (const o of [-0.25, 0, 0.25]) s.box(rx, 1.12, cz + kopfZ * (0.15 + o * 1.0) , 0.03, 0.26, 0.03, stahl, 0, 0.005);
+  // Leiter am Fußende an der Ostseite
+  const fuss = cz - kopfZ * (L / 2);
+  for (const o of [-0.1, -0.5]) s.box(r.x1 + 0.02, 0.5, fuss + kopfZ * (-o) * -1, 0.04, 1.0, 0.04, COL.holzHell, 0, 0.01);
+  for (let i = 0; i < 5; i++) s.box(r.x1 + 0.02, 0.18 + i * 0.19, fuss - kopfZ * 0.3, 0.035, 0.035, 0.44, COL.holzHell, 0, 0.01);
+}
+
+/** Fernseher: hängt hoch an der Wand, Bildschirm zeigt in den Raum. Rect ist der Wandstreifen; flip = Wand am größeren y/x */
+function fernseher(s: Sammler, p: Prop) {
+  const r = p.rect;
+  const waagrecht = r.x1 - r.x0 >= r.y1 - r.y0; // Wand läuft in x-Richtung
+  const cx = (r.x0 + r.x1) / 2;
+  const cz = (r.y0 + r.y1) / 2;
+  const rich = p.flip ? -1 : 1; // Blickrichtung weg von der Wand
+  const hoch = 1.05;
+  if (waagrecht) {
+    const wz = p.flip ? r.y1 : r.y0;
+    s.box(cx, hoch + 0.18, wz + rich * 0.05, 0.12, 0.05, 0.1, '#2f3338', 0, 0.01); // Halter
+    s.box(cx, hoch, wz + rich * 0.16, 0.5, 0.3, 0.2, COL.tv, 0, 0.02);
+    s.box(cx, hoch, wz + rich * 0.265, 0.44, 0.24, 0.012, COL.tvGlas, 0, 0.004);
+  } else {
+    const wx = p.flip ? r.x1 : r.x0;
+    s.box(wx + rich * 0.05, hoch + 0.18, cz, 0.1, 0.05, 0.12, '#2f3338', 0, 0.01);
+    s.box(wx + rich * 0.16, hoch, cz, 0.2, 0.3, 0.5, COL.tv, 0, 0.02);
+    s.box(wx + rich * 0.265, hoch, cz, 0.012, 0.24, 0.44, COL.tvGlas, 0, 0.004);
+  }
 }
 
 function klo(s: Sammler, r: Rect) {
@@ -250,19 +282,25 @@ function regal(s: Sammler, p: Prop) {
   s.box(cx, 0.28, z, 0.9, 0.56, 0.3, COL.holzHell, 0, 0.02);
   s.box(cx, 0.28, z + 0.01, 0.82, 0.46, 0.3, '#7b5530', 0, 0.01);
   for (let i = 0; i < 4; i++) s.box(cx - 0.3 + i * 0.12, 0.38, z + 0.08, 0.07, 0.2 + (i % 2) * 0.04, 0.16, ['#c9503a', '#4f8fc0', '#d8c15a', '#5d9b5a'][i], 0, 0.008);
-  if ((p.variant ?? 0) >= 1) {
-    s.box(cx, 0.72, z, 0.46, 0.26, 0.2, COL.tv, 0, 0.02);
-    s.box(cx, 0.73, z + 0.105, 0.4, 0.2, 0.012, COL.tvGlas, 0, 0.004);
-    s.box(cx, 0.57, z, 0.12, 0.04, 0.12, COL.tv, 0, 0.01);
-  }
 }
 
-function dusche(s: Sammler, r: Rect) {
+function dusche(s: Sammler, p: Prop) {
+  const r = p.rect;
   const cx = (r.x0 + r.x1) / 2;
-  const z = r.y0 + 0.1;
-  s.box(cx, 0.9, z, 0.04, 1.8, 0.04, COL.chrom, 0, 0.01);
-  s.box(cx, 1.55, z + 0.1, 0.22, 0.05, 0.22, COL.chrom, 0, 0.02);
-  s.box(cx, 0.01, z + 0.45, 0.8, 0.02, 0.8, '#78b9c0', 0, 0.005);
+  const sued = !!p.flip; // Reihe an der Südwand: Kopf zeigt nach Norden (zur Kamera hin sichtbar)
+  const w = sued ? r.y1 - 0.08 : r.y0 + 0.08;
+  const rich = sued ? -1 : 1; // Blick/Strahl in den Raum
+  // Fliesenwand dahinter
+  s.box(cx, 0.95, w - rich * 0.02, 0.94, 1.9, 0.05, '#c9d4d4', 0, 0.01);
+  s.box(cx, 1.9, w - rich * 0.02, 0.96, 0.05, 0.07, '#8f9a9a', 0, 0.01);
+  // Steigrohr, Bogen und Brausekopf an der Wand
+  s.box(cx, 0.8, w + rich * 0.05, 0.04, 1.6, 0.04, COL.chrom, 0, 0.01);
+  s.box(cx, 1.6, w + rich * 0.12, 0.04, 0.04, 0.2, COL.chrom, 0, 0.01);
+  s.box(cx, 1.55, w + rich * 0.24, 0.2, 0.05, 0.2, COL.chrom, 0, 0.02);
+  s.box(cx, 1.12, w + rich * 0.06, 0.1, 0.1, 0.05, COL.chrom, 0, 0.01); // Mischer
+  // Duschtasse mit Abfluss
+  s.box(cx, 0.015, w + rich * 0.45, 0.86, 0.03, 0.8, '#6c9ba0', 0, 0.005);
+  s.box(cx, 0.035, w + rich * 0.45, 0.14, 0.012, 0.14, '#23282b', 0, 0.002);
 }
 
 /** Stacheldraht: Draht mit Zacken und schrägen Pfosten oben auf der Mauer */

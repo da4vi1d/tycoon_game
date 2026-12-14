@@ -27,6 +27,9 @@ const PX_PRO_EINHEIT = 45;
 const ELEV = THREE.MathUtils.degToRad(35.264); // echte Isometrie
 /** Hochbett-Höhe der Simulation (Pixel) → 3D-Höhe */
 const OBERES_BETT_HOEHE = 0.93;
+/** Oberkante der Matratzen im Stockbett (muss zu `hochbett` in zellenblock.ts passen) */
+const BETT_UNTEN = 0.3;
+const BETT_OBEN = 0.98;
 const BUNK_LIFT_PX = 22;
 
 const DREHUNG = { SE: Math.PI / 2, SW: 0, NE: Math.PI, NW: -Math.PI / 2 } as const;
@@ -386,12 +389,24 @@ export class World3D {
       if (p.delay > 0) { a.fig.root.visible = false; continue; }
       a.fig.root.visible = true;
       const cell = this.layout.cells[Math.min(p.cell, this.layout.cells.length - 1)];
-      const oben = p.z > 0.5;
-      const unten = !p.moving && p.loc.kind === 'zelle' && p.loc.node === 2 && nacht;
+      const knoten = !p.moving && p.loc.kind === 'zelle' ? p.loc.node : -1;
+      const oben = knoten === 3;
+      const unten = knoten === 2 && nacht;
       const liegt = oben || unten;
-      a.fig.liege(liegt, cell?.side === 'n');
-      const hoehe = oben ? (p.z / BUNK_LIFT_PX) * OBERES_BETT_HOEHE : unten ? 0.32 : 0;
-      a.fig.setze(p.x, p.y, hoehe);
+      const nord = cell?.side === 'n';
+      a.fig.liege(liegt, nord);
+      // Zwei Varianten: angezogen auf der Decke oder nachts unter der Decke
+      a.fig.decke(liegt && nacht && p.id % 2 === 0, nord, ['#5d6670', '#6b5a48', '#4d6a5a'][p.id % 3]);
+      let hoehe = (p.z / BUNK_LIFT_PX) * OBERES_BETT_HOEHE;
+      let px = p.x, py = p.y;
+      if (liegt && cell) {
+        // in das Bett legen: Mitte des Stockbetts, unten oder oben
+        const r = cell.beds[0].rect;
+        px = (r.x0 + r.x1) / 2;
+        py = (r.y0 + r.y1) / 2;
+        hoehe = oben ? BETT_OBEN : BETT_UNTEN;
+      }
+      a.fig.setze(px, py, hoehe);
       if (!liegt) this.drehen(a, DREHUNG[p.dir], dt);
       a.fig.animiere(dt, p.moving);
     }
