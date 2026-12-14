@@ -13,6 +13,11 @@ Die Figuren-Modelle in diesem Ordner stammen von **Polyfork** (bezogen über cin
 | `suburban-resident.glb` | Suburban Resident |
 | `police-officer.glb` | Police Officer |
 | `uniformed-floor-guard.glb` | Uniformed Floor Guard |
+| `yellow-school-bus`, `city-taxi`, `garbage-truck` | Fahrzeuge (Bus gelb → grau umgefärbt) |
+| `yard-basketball-post`, `beach-shower-post`, `servery-counter`, `gate-seating-row`, `ppe-locker-bank` | Korb, Dusche, Ausgabe, Bänke, Spinde |
+| `lifting-barrier-arm`, `walk-through-security-arch`, `site-lighting-tower` | Schranke, Sicherheitsbogen, Lichtmast |
+| `lacquer-tree`, `village-elm`, `myrtle-bush`, `acanthus-clump` | Bäume und Büsche |
+| `task-chair`, `sit-stand-desk`, `tambour-storage-cupboard`, `mop-bucket-trolley`, `whiteboard`, `ball-bin`, `wall-clock` | Einrichtung |
 | `police-cruiser.glb` | Police Cruiser (Anbieter und Lizenz laut David wie die Figuren, noch zu bestätigen) |
 
 ## Änderungen (laut CC BY 4.0 anzugeben)
@@ -23,5 +28,4 @@ abgeflacht. Die Dateien selbst sind unverändert.
 
 ## Sichtbar im Spiel
 
-Die Namensnennung steht im 3D-Prototyp (`proto3d.html`, unten rechts). Sobald die 3D-Welt ins Hauptspiel kommt, muss sie
-dort im Burger-Menü unter „Credits“ stehen (siehe `docs/3d-umbau.md`).
+Die Namensnennung steht im 3D-Prototyp (`proto3d.html`) und im Hauptspiel im Burger-Menü unter „Credits“ (nur bei `?3d=1`).

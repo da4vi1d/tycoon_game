@@ -4,13 +4,31 @@
  */
 import * as THREE from 'three';
 import type { Prop, Rect } from '../world/layout';
+import type { Vorlagen } from './agent';
 import { COL, Sammler } from './model';
 
 const mitte = (r: Rect) => ({ cx: (r.x0 + r.x1) / 2, cz: (r.y0 + r.y1) / 2, w: r.x1 - r.x0, d: r.y1 - r.y0 });
 
-export function zeichneProp(s: Sammler, p: Prop) {
+/** Welche fertigen Modelle wofür gebraucht werden (Dateiname ohne .glb) */
+const MODELL: Partial<Record<Prop['kind'], string>> = {
+  korb: 'yard-basketball-post', dusche: 'beach-shower-post', ausgabe: 'servery-counter', bank: 'gate-seating-row', schrank: 'ppe-locker-bank',
+};
+
+export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
   const r = p.rect;
   const { cx, cz, w, d } = mitte(r);
+  // Fertiges Modell vorhanden? Dann das nehmen, sonst die Code-Form unten.
+  const name = MODELL[p.kind];
+  if (v && name && v[name]) {
+    const dreh = p.kind === 'ausgabe' ? 0 : p.kind === 'bank' ? 0 : p.kind === 'korb' ? Math.PI / 2 : 0;
+    const k = p.kind === 'bank' ? 0.75 : p.kind === 'ausgabe' ? 0.7 : p.kind === 'schrank' ? 0.7 : 0.62;
+    s.modell(v[name].scene.clone(), cx, cz, dreh, k);
+    return;
+  }
+  if (v && p.kind === 'baum') {
+    const b = v[(p.variant ?? 0) === 0 ? 'lacquer-tree' : 'myrtle-bush'];
+    if (b) { s.modell(b.scene.clone(), cx, cz, ((cx * 13 + cz * 7) % 6.28), (p.variant ?? 0) === 0 ? 0.42 : 0.7); return; }
+  }
   switch (p.kind) {
     case 'tisch': {
       const kantine = p.room === 'kantine';

@@ -220,6 +220,22 @@ export class FigurAgent {
     this.agent.mixer.update(dt);
   }
 
+  /** Liegen ein/aus (Bett): nord = Zelle im Norden (Kopf zur Wand), sonst gespiegelt */
+  liege(an: boolean, nord: boolean) {
+    if (an === this.liegt) return;
+    this.liegt = an;
+    if (an) {
+      this.body.rotation.set(nord ? -Math.PI / 2 : Math.PI / 2, nord ? 0 : Math.PI, 0);
+      this.body.position.set(0, 0.07, 0);
+      this.agent.mixer.update(0.01);
+    } else {
+      this.body.rotation.set(0, 0, 0);
+      this.body.position.set(0, 0, 0);
+    }
+  }
+
+  get liegend() { return this.liegt; }
+
   /** Schlafend: Animation anhalten */
   friere() {
     this.liegt = true;

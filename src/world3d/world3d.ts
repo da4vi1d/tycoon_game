@@ -1,0 +1,513 @@
+/**
+ * Die 3D-Welt (three.js, Low-Poly, isometrische Kamera) – Ersatz für die Pixelwelt.
+ *
+ * Gleiche Bedienung wie `World` (create, setState, zoomBy, recenter, info …), damit `main.ts` nur
+ * umschalten muss. Sie zeichnet nur, was die Simulation sagt: Der Grundriss kommt aus `buildLayout`,
+ * die Wege der Figuren aus `Crowd`, `Patrol` und `Fleet` (reine Logik, wie bei der Pixelwelt).
+ */
+import * as THREE from 'three';
+import { Crowd, Patrol } from '../world/crowd';
+import { Fleet, VEHICLE_LEN, vehicleKindFor } from '../world/vehicles';
+import { MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
+import type { WorldHooks, WorldState } from '../world/world';
+import { FigurAgent, kleidungFuer, ladeAgent, type Kleidung, type Vorlagen } from './agent';
+import { Sammler } from './model';
+import { setzeTageszeit, type Lichter } from './tageszeit';
+import { baueZellenblock } from './zellenblock';
+
+/** Mehr Häftlinge zeichnet die 3D-Welt nicht (jede Figur kostet viele Draw Calls) */
+export const MAX_FIGUREN_3D = 40;
+const MAX_WACHEN_3D = 6;
+const MAX_KOECHE_3D = 3;
+const MAX_FPS = 30;
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 6;
+/** Bildschirmpixel pro Kachel-Einheit bei Zoom 1 (entspricht dem Maßstab der Pixelwelt) */
+const PX_PRO_EINHEIT = 45;
+const ELEV = THREE.MathUtils.degToRad(35.264); // echte Isometrie
+/** Hochbett-Höhe der Simulation (Pixel) → 3D-Höhe */
+const OBERES_BETT_HOEHE = 0.93;
+const BUNK_LIFT_PX = 22;
+
+const DREHUNG = { SE: Math.PI / 2, SW: 0, NE: Math.PI, NW: -Math.PI / 2 } as const;
+const GRAS_GRUND = '#1b1e21';
+
+interface Ansicht {
+  fig: FigurAgent;
+  winkel: number;
+}
+
+/** Fahrzeug aus einem GLB-Modell, Boden auf y=0, Mitte im Ursprung */
+function fahrzeugMesh(v: Vorlagen, name: string, mass: number, dreh: number, farbe?: (c: THREE.Color) => THREE.Color): THREE.Mesh | null {
+  const vor = v[name];
+  if (!vor) return null;
+  const s = new Sammler();
+  s.modell(vor.scene.clone(), 0, 0, dreh, mass, farbe);
+  return s.mesh();
+}
+
+export class World3D {
+  private host!: HTMLElement;
+  private renderer!: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private kamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 300);
+  private vorlage!: Vorlagen;
+  private hooks: WorldHooks;
+
+  private layout: Layout = buildLayout(1);
+  private layoutKey = '';
+  private crowd = new Crowd(this.layout);
+  private patrol = new Patrol(this.layout);
+  private fleet = new Fleet();
+  private lastState: WorldState | null = null;
+  private firstState = true;
+
+  // Szene
+  private statisch: THREE.Mesh | null = null;
+  private lichtListe: THREE.Light[] = [];
+  private lampen: Lichter['lampen'] = [];
+  private sonne = new THREE.DirectionalLight('#d6e2f0', 2.4);
+  private hemi = new THREE.HemisphereLight('#8fa4ba', '#3a3633', 1);
+  private grasMat = new THREE.MeshStandardMaterial({ color: GRAS_GRUND, roughness: 1 });
+  private rasen!: THREE.Mesh;
+  private ziel = new THREE.Vector3();
+  private stunde = -1;
+  private letzteMinute = -1;
+
+  // Figuren und Fahrzeuge
+  private personen = new Map<number, Ansicht>();
+  private wachen: Ansicht[] = [];
+  private koeche: Ansicht[] = [];
+  private fahrzeuge = new Map<number, THREE.Object3D>();
+  private fahrzeugTypen = new Map<string, THREE.Mesh | null>();
+
+  // Kamera
+  private zoomStufe = 1;
+  private pan = new THREE.Vector3();
+  private dpr = 1;
+  private cssW = 1;
+  private cssH = 1;
+  private tasten = new Set<string>();
+  private hover: Room | null = null;
+  private zaehler = 0;
+  private zuletzt = performance.now();
+  private rest = 0;
+
+  private constructor(hooks: WorldHooks) {
+    this.hooks = hooks;
+  }
+
+  static async create(host: HTMLElement, hooks: WorldHooks): Promise<World3D> {
+    const w = new World3D(hooks);
+    await w.init(host);
+    return w;
+  }
+
+  private async init(host: HTMLElement): Promise<void> {
+    this.host = host;
+    this.vorlage = await ladeAgent();
+    const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.domElement.style.display = 'block';
+    r.domElement.style.touchAction = 'none';
+    host.append(r.domElement);
+    this.renderer = r;
+
+    this.scene.background = new THREE.Color('#0d1013');
+    this.scene.add(this.hemi, this.sonne, this.sonne.target);
+    this.sonne.castShadow = true;
+    this.sonne.shadow.mapSize.set(4096, 4096);
+    this.sonne.shadow.bias = -0.0004;
+    this.sonne.shadow.normalBias = 0.03;
+    this.sonne.shadow.radius = 2;
+    this.rasen = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), this.grasMat);
+    this.rasen.rotation.x = -Math.PI / 2;
+    this.rasen.position.y = -0.09;
+    this.rasen.receiveShadow = true;
+    this.scene.add(this.rasen);
+
+    this.baueSzene();
+    this.resize();
+    this.zoomStufe = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.floor((this.cssW * this.dpr) / 1700) || 1));
+    this.recenter();
+    this.stundeSetzen(8);
+
+    new ResizeObserver(() => this.resize()).observe(host);
+    this.eingabe(r.domElement);
+    const schleife = () => {
+      requestAnimationFrame(schleife);
+      const jetzt = performance.now();
+      const dt = (jetzt - this.zuletzt) / 1000;
+      this.zuletzt = jetzt;
+      this.rest += dt;
+      if (this.rest < 1 / MAX_FPS) return;
+      const schritt = Math.min(0.1, this.rest);
+      this.rest = 0;
+      this.tick(schritt);
+    };
+    schleife();
+  }
+
+  // ---------- Szene aus dem Grundriss ----------
+
+  private baueSzene(): void {
+    const L = this.layout;
+    if (this.statisch) {
+      this.scene.remove(this.statisch);
+      this.statisch.geometry.dispose();
+    }
+    for (const l of this.lichtListe) this.scene.remove(l);
+    this.lichtListe = [];
+    this.lampen = [];
+
+    const g = L.ground;
+    const { mesh, lampen } = baueZellenblock({ x0: g.x0, y0: g.y0, x1: g.x1, y1: g.y1 }, true, this.vorlage, L, false);
+    this.statisch = mesh;
+    this.scene.add(mesh);
+
+    // warme Lampen in den Zellen (höchstens 8), kaltes Licht in den Gängen
+    for (const l of lampen.slice(0, 8)) {
+      const p = new THREE.PointLight('#ffb75e', 4.5, 4.2, 1.6);
+      p.position.set(l.x, l.y, l.z);
+      this.scene.add(p);
+      this.lichtListe.push(p);
+      this.lampen.push({ licht: p, basis: 4.5 });
+    }
+    const flur = L.rooms.find((r) => r.id === 'flur');
+    const fr = flur?.rects[0];
+    if (fr) {
+      for (const f of [0.2, 0.5, 0.8]) {
+        const p = new THREE.PointLight('#a9d6ff', 5, 7, 1.6);
+        p.position.set(fr.x0 + (fr.x1 - fr.x0) * f, 1.5, (fr.y0 + fr.y1) / 2);
+        this.scene.add(p);
+        this.lichtListe.push(p);
+        this.lampen.push({ licht: p, basis: 5 });
+      }
+    }
+
+    // Sonne/Schatten über das ganze Gelände
+    const b = L.mauer;
+    this.ziel.set((b.x0 + b.x1) / 2, 0, (b.y0 + b.y1) / 2);
+    const r = Math.hypot(g.x1 - g.x0, g.y1 - g.y0) / 2;
+    const sc = this.sonne.shadow.camera;
+    sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.near = 1; sc.far = 120;
+    sc.updateProjectionMatrix();
+    this.rasen.position.x = this.ziel.x;
+    this.rasen.position.z = this.ziel.z;
+    this.letzteMinute = -1;
+    if (this.stunde >= 0) this.stundeSetzen(this.stunde);
+  }
+
+  private stundeSetzen(h: number): void {
+    this.stunde = h;
+    const min = Math.floor(h * 60);
+    if (min === this.letzteMinute) return;
+    this.letzteMinute = min;
+    setzeTageszeit(
+      { scene: this.scene, sonne: this.sonne, hemi: this.hemi, gras: this.grasMat, renderer: this.renderer, lampen: this.lampen, vignette: document.getElementById('vignette'), ziel: this.ziel },
+      h,
+    );
+  }
+
+  // ---------- Zustand aus der Simulation ----------
+
+  setState(s: WorldState & { hour?: number }): void {
+    this.lastState = s;
+    const cells = cellsForBeds(s.beds);
+    const tables = tablesForLevel(s.kantineLevel);
+    const showers = Math.min(MAX_SHOWERS, s.showerPlaces);
+    const f = s.furnish;
+    const gens = Math.min(MAX_GENERATORS, s.generators);
+    const tanks = Math.min(MAX_TANKS, s.tanks);
+    const key = `${cells}|${Math.min(tables, MAX_TABLES)}|${s.blocks}|${showers}|${f.bed}|${f.shelf}|${f.tv}|${gens}|${tanks}|${s.hof.sitz}${s.hof.basket}${s.hof.gym}|${s.bibliothek}`;
+    if (key !== this.layoutKey) {
+      this.layoutKey = key;
+      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers, furnish: f, generators: gens, tanks, hof: s.hof, bibliothek: s.bibliothek });
+      this.crowd.setLayout(this.layout);
+      this.patrol.setLayout(this.layout);
+      this.baueSzene();
+    }
+    this.crowd.setSchedule({ meal: s.meal && !s.riot, night: s.night && !s.riot, shower: s.shower && !s.riot, riot: s.riot, phase: s.phase });
+    this.patrol.setHofDuty(s.phase === 'freizeit' && s.hof.sitz && !s.riot);
+    this.patrol.sync(Math.min(s.guards, MAX_WACHEN_3D));
+    this.crowd.sync(Math.min(s.prisoners, MAX_FIGUREN_3D), this.firstState);
+    this.firstState = false;
+    if (s.hour !== undefined) this.stundeSetzen(s.hour);
+    this.koecheAbgleichen(Math.min(s.cooks, MAX_KOECHE_3D));
+  }
+
+  private neueFigur(k: Kleidung): Ansicht {
+    const fig = new FigurAgent(this.vorlage, k);
+    this.scene.add(fig.root);
+    return { fig, winkel: 0 };
+  }
+
+  private entferne(a: Ansicht): void {
+    this.scene.remove(a.fig.root);
+  }
+
+  private koecheAbgleichen(n: number): void {
+    while (this.koeche.length > n) this.entferne(this.koeche.pop()!);
+    while (this.koeche.length < n) {
+      const i = this.koeche.length;
+      const k: Kleidung = { ...kleidungFuer('haeftling', 100 + i, 1), oberteil: '#e8e6e0', hose: '#cfcdc6', kopf: 'muetze', kopfFarbe: '#e8e6e0' };
+      const a = this.neueFigur(k);
+      const spot = this.layout.cookSpots[i];
+      if (!spot) { this.entferne(a); break; }
+      a.fig.setze(spot.x, spot.y, 0, 0);
+      a.winkel = 0;
+      this.koeche.push(a);
+    }
+  }
+
+  get info() {
+    return { cells: this.layout.cellCount, wings: this.layout.wings };
+  }
+
+  // ---------- Frame ----------
+
+  tick(dt: number): void {
+    this.zaehler += dt;
+    this.tastenPan(dt);
+    this.crowd.update(dt);
+    this.patrol.update(dt);
+    this.fahrzeugeAktualisieren(dt);
+    this.figurenAktualisieren(dt);
+    for (const k of this.koeche) k.fig.animiere(dt, false);
+    this.kameraSetzen();
+    this.renderer.render(this.scene, this.kamera);
+  }
+
+  private drehen(a: Ansicht, ziel: number, dt: number): void {
+    let d = ziel - a.winkel;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    a.winkel += Math.abs(d) < 0.01 ? d : d * Math.min(1, dt * 14);
+    a.fig.body.rotation.y = a.winkel;
+  }
+
+  private figurenAktualisieren(dt: number): void {
+    const persons = this.crowd.persons;
+    for (const [id, a] of this.personen) {
+      if (id >= persons.length) { this.entferne(a); this.personen.delete(id); }
+    }
+    const nacht = !!this.lastState?.night;
+    for (const p of persons) {
+      if (p.id >= MAX_FIGUREN_3D) continue;
+      let a = this.personen.get(p.id);
+      if (!a) {
+        a = this.neueFigur(kleidungFuer('haeftling', p.id, p.id % 5));
+        this.personen.set(p.id, a);
+      }
+      if (p.delay > 0) { a.fig.root.visible = false; continue; }
+      a.fig.root.visible = true;
+      const cell = this.layout.cells[Math.min(p.cell, this.layout.cells.length - 1)];
+      const oben = p.z > 0.5;
+      const unten = !p.moving && p.loc.kind === 'zelle' && p.loc.node === 2 && nacht;
+      const liegt = oben || unten;
+      a.fig.liege(liegt, cell?.side === 'n');
+      const hoehe = oben ? (p.z / BUNK_LIFT_PX) * OBERES_BETT_HOEHE : unten ? 0.32 : 0;
+      a.fig.setze(p.x, p.y, hoehe);
+      if (!liegt) this.drehen(a, DREHUNG[p.dir], dt);
+      a.fig.animiere(dt, p.moving);
+    }
+    const guards = this.patrol.guards;
+    while (this.wachen.length > guards.length) this.entferne(this.wachen.pop()!);
+    for (let i = 0; i < guards.length; i++) {
+      if (!this.wachen[i]) this.wachen[i] = this.neueFigur(kleidungFuer('wache', 20 + i, i % 3));
+      const g = guards[i];
+      const a = this.wachen[i];
+      a.fig.setze(g.x, g.y, 0);
+      this.drehen(a, DREHUNG[g.dir], dt);
+      a.fig.animiere(dt, g.moving);
+    }
+  }
+
+  private fahrzeugeAktualisieren(dt: number): void {
+    for (const passengers of this.crowd.takeVehicles()) this.fleet.spawn(vehicleKindFor(passengers));
+    this.fleet.update(dt);
+    for (const v of this.fleet.vehicles) {
+      let o = this.fahrzeuge.get(v.id);
+      if (!o) {
+        const vorlage = this.fahrzeugTyp(v.kind);
+        if (!vorlage) continue;
+        o = vorlage.clone();
+        this.scene.add(o);
+        this.fahrzeuge.set(v.id, o);
+      }
+      o.position.set(v.x + 1, 0.0, v.y + VEHICLE_LEN[v.kind] / 2);
+    }
+    for (const [id, o] of this.fahrzeuge) {
+      if (!this.fleet.vehicles.some((v) => v.id === id)) { this.scene.remove(o); this.fahrzeuge.delete(id); }
+    }
+  }
+
+  /** Vorlage (gemeinsame Geometrie) für ein Fahrzeug; Bus gelb → grau */
+  private fahrzeugTyp(kind: 'bus' | 'polizeiauto'): THREE.Mesh | null {
+    if (!this.fahrzeugTypen.has(kind)) {
+      const gelb = (c: THREE.Color) => (c.r > 0.55 && c.g > 0.3 && c.b < 0.12 ? new THREE.Color('#cfd3d4') : c);
+      const m = kind === 'bus'
+        ? fahrzeugMesh(this.vorlage, 'yellow-school-bus', 0.62, Math.PI / 2 + Math.PI, gelb)
+        : fahrzeugMesh(this.vorlage, 'police-cruiser', 0.5, 0);
+      this.fahrzeugTypen.set(kind, m);
+    }
+    return this.fahrzeugTypen.get(kind) ?? null;
+  }
+
+  // ---------- Kamera ----------
+
+  private ppu(): number {
+    return (PX_PRO_EINHEIT * this.zoomStufe) / this.dpr; // CSS-Pixel pro Kachel-Einheit
+  }
+
+  private kameraSetzen(): void {
+    const sicht = { w: this.cssW / this.ppu(), h: this.cssH / this.ppu() };
+    const k = this.kamera;
+    k.left = -sicht.w / 2; k.right = sicht.w / 2; k.top = sicht.h / 2; k.bottom = -sicht.h / 2;
+    k.updateProjectionMatrix();
+    const z = this.pan;
+    const d = 80;
+    k.position.set(z.x + d * Math.cos(ELEV) * Math.SQRT1_2, z.y + d * Math.sin(ELEV), z.z + d * Math.cos(ELEV) * Math.SQRT1_2);
+    k.lookAt(z);
+  }
+
+  private resize(): void {
+    this.dpr = window.devicePixelRatio || 1;
+    this.cssW = Math.max(1, this.host.clientWidth);
+    this.cssH = Math.max(1, this.host.clientHeight);
+    this.renderer.setPixelRatio(this.dpr);
+    this.renderer.setSize(this.cssW, this.cssH);
+  }
+
+  /** Inhalt um (dx, dy) CSS-Pixel auf dem Bildschirm verschieben (Ziehen) */
+  private panBy(dx: number, dy: number): void {
+    const u = this.ppu();
+    const k = 1 / Math.sin(ELEV);
+    // Bildschirm → Boden: rechts = (+1,0,-1)/√2, runter = (+1,0,+1)/√2, gestreckt um 1/sin(elev)
+    this.pan.x -= ((dx / u) - (dy / u) * k) * Math.SQRT1_2;
+    this.pan.z -= ((-dx / u) - (dy / u) * k) * Math.SQRT1_2;
+    const g = this.layout.ground;
+    this.pan.x = Math.max(g.x0, Math.min(g.x1, this.pan.x));
+    this.pan.z = Math.max(g.y0, Math.min(g.y1, this.pan.z));
+  }
+
+  recenter(): void {
+    const b = this.layout.bounds;
+    this.pan.set((b.x0 + b.x1) / 2, 0, (b.y0 + b.y1) / 2);
+  }
+
+  zoomBy(step: number): void {
+    this.zoomStufe = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, this.zoomStufe + step));
+  }
+
+  get zoom(): number {
+    return this.zoomStufe;
+  }
+
+  // ---------- Eingabe ----------
+
+  private eingabe(canvas: HTMLCanvasElement): void {
+    let down: { x: number; y: number } | null = null;
+    let dragged = false;
+    let last = { x: 0, y: 0 };
+    canvas.style.cursor = 'grab';
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      down = { x: e.offsetX, y: e.offsetY };
+      last = down;
+      dragged = false;
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      const p = { x: e.offsetX, y: e.offsetY };
+      if (down) {
+        if (!dragged && Math.hypot(p.x - down.x, p.y - down.y) > 6) dragged = true;
+        if (dragged) {
+          this.panBy(p.x - last.x, p.y - last.y);
+          canvas.style.cursor = 'grabbing';
+          this.hooks.onHover?.(null, 0, 0);
+        }
+        last = p;
+      } else {
+        this.setHover(this.raumBei(p.x, p.y), e.offsetX, e.offsetY);
+      }
+    });
+    const ende = (e: PointerEvent) => {
+      if (!down) return;
+      if (!dragged && e.type === 'pointerup' && e.button === 0) this.hooks.onRoomClick(this.raumBei(e.offsetX, e.offsetY));
+      down = null;
+      dragged = false;
+      this.setHover(this.raumBei(e.offsetX, e.offsetY), e.offsetX, e.offsetY);
+    };
+    canvas.addEventListener('pointerup', ende);
+    canvas.addEventListener('pointercancel', ende);
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('pointerleave', () => {
+      if (down) return;
+      this.setHover(null, 0, 0);
+    });
+    let acc = 0;
+    let wann = 0;
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      acc += e.deltaY * (e.deltaMode === 1 ? 33 : 1);
+      const jetzt = performance.now();
+      if (Math.abs(acc) < 60 || jetzt - wann < 120) return;
+      this.zoomBy(acc < 0 ? 1 : -1);
+      acc = 0;
+      wann = jetzt;
+    }, { passive: false });
+    addEventListener('keydown', (e) => {
+      if (!this.tastenAktiv(e)) return;
+      const k = e.key.toLowerCase();
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) { this.tasten.add(k); e.preventDefault(); }
+      else if (k === '+' || k === '=') this.zoomBy(1);
+      else if (k === '-') this.zoomBy(-1);
+      else if (k === 'home' || k === '0') this.recenter();
+    });
+    addEventListener('keyup', (e) => this.tasten.delete(e.key.toLowerCase()));
+    addEventListener('blur', () => this.tasten.clear());
+  }
+
+  private tastenAktiv(e: KeyboardEvent): boolean {
+    const t = e.target as HTMLElement | null;
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) return false;
+    return !document.querySelector('dialog[open]');
+  }
+
+  private tastenPan(dt: number): void {
+    if (!this.tasten.size) return;
+    const v = (700 / this.dpr) * dt;
+    const k = this.tasten;
+    const dx = (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('a') ? 1 : 0);
+    const dy = (k.has('arrowdown') || k.has('s') ? 1 : 0) - (k.has('arrowup') || k.has('w') ? 1 : 0);
+    if (dx || dy) this.panBy(-dx * v, -dy * v);
+  }
+
+  private ray = new THREE.Raycaster();
+  /** Welcher Raum liegt unter dem Zeiger? (Pick-Ebene auf halber Wandhöhe, ohne Flure) */
+  private raumBei(sx: number, sy: number): Room | null {
+    const ndc = new THREE.Vector2((sx / this.cssW) * 2 - 1, -(sy / this.cssH) * 2 + 1);
+    this.ray.setFromCamera(ndc, this.kamera);
+    const ebene = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.5);
+    const hit = new THREE.Vector3();
+    if (!this.ray.ray.intersectPlane(ebene, hit)) return null;
+    const room = this.layout.roomAt(Math.floor(hit.x), Math.floor(hit.z));
+    return room && (room.upgrade || room.staff) ? room : null;
+  }
+
+  private setHover(room: Room | null, x: number, y: number): void {
+    if (room?.id !== this.hover?.id) {
+      this.hover = room;
+      this.renderer.domElement.style.cursor = room ? 'pointer' : 'grab';
+    }
+    this.hooks.onHover?.(room, x, y);
+  }
+
+  /** Nur für Entwicklung/Screenshots */
+  debug() {
+    return { layout: this.layout, crowd: this.crowd, state: this.lastState, renderer: this.renderer, zoom: this.zoomStufe };
+  }
+}

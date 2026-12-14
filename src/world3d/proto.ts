@@ -42,7 +42,8 @@ sonne.shadow.normalBias = 0.03;
 sonne.shadow.radius = 2;
 scene.add(sonne, sonne.target);
 
-const { mesh, dreiecke, layout, lampen } = baueZellenblock(AUS, WELT);
+const vorlage = await ladeAgent();
+const { mesh, dreiecke, layout, lampen } = baueZellenblock(AUS, WELT, vorlage);
 scene.add(mesh);
 // warme Lampen in den Zellen, kaltes Neon im Gang und in den Duschen
 for (const l of lampen) {
@@ -91,7 +92,6 @@ zeitSetzen(festeZeit !== null ? Number(festeZeit) : spielStunde(0));
 interface Laeufer { f: FigurAgent; weg: [number, number][]; i: number; p: number; v: number; pause: number }
 const laeufer: Laeufer[] = [];
 const stehend: FigurAgent[] = [];
-const vorlage = await ladeAgent();
 if (WELT && vorlage['police-cruiser']) {
   // Polizeiauto steht auf der Straße vor dem Tor
   const auto = vorlage['police-cruiser'].scene.clone();

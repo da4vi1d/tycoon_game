@@ -66,6 +66,42 @@ export class Sammler {
     this.geo(g.toNonIndexed(), color);
   }
 
+  /**
+   * Statisches GLB-Modell (Teile mit Vertex- oder Materialfarben) wird eingebacken: unten auf y=0, Mitte bei (x, z),
+   * um `dreh` gedreht, `mass` Kacheln pro Meter. `farbe` darf Farben austauschen (r, g, b linear).
+   */
+  modell(wurzel: THREE.Object3D, x: number, z: number, dreh = 0, mass = 0.62, farbe?: (c: THREE.Color) => THREE.Color, y = 0) {
+    wurzel.updateWorldMatrix(true, true);
+    const box = new THREE.Box3().setFromObject(wurzel);
+    const mitte = box.getCenter(new THREE.Vector3());
+    const norm = new THREE.Matrix4()
+      .makeTranslation(x, y, z)
+      .multiply(new THREE.Matrix4().makeRotationY(dreh))
+      .multiply(new THREE.Matrix4().makeScale(mass, mass, mass))
+      .multiply(new THREE.Matrix4().makeTranslation(-mitte.x, -box.min.y, -mitte.z));
+    wurzel.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      let g = m.geometry.clone();
+      if (g.index) g = g.toNonIndexed();
+      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(norm, m.matrixWorld));
+      const n = g.getAttribute('position').count;
+      const arr = new Float32Array(n * 3);
+      const vc = g.getAttribute('color');
+      const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
+      const c = new THREE.Color();
+      for (let i = 0; i < n; i++) {
+        if (vc) c.setRGB(vc.getX(i), vc.getY(i), vc.getZ(i)); else c.copy(mat.color ?? new THREE.Color('#999'));
+        (farbe ? farbe(c) : c).toArray(arr, i * 3);
+      }
+      const out = new THREE.BufferGeometry();
+      out.setAttribute('position', g.getAttribute('position'));
+      out.setAttribute('normal', g.getAttribute('normal'));
+      out.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      this.teile.push(out);
+    });
+  }
+
   /** Beliebige Geometrie (schon an Ort und Stelle) */
   geo(g: THREE.BufferGeometry, color: string) {
     this.faerben(g, color);

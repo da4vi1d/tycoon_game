@@ -2,9 +2,11 @@
  * Baut aus dem bestehenden Grundriss (layout.ts) die 3D-Szene eines Zellenblocks.
  * Der Grundriss bleibt unverändert – hier wird nur anders gezeichnet.
  */
+import * as THREE from 'three';
 import { buildLayout, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
 import { COL, Sammler } from './model';
 import { zeichneProp, zeichneZaun } from './props';
+import type { Vorlagen } from './agent';
 
 export interface Ausschnitt { x0: number; y0: number; x1: number; y1: number }
 
@@ -17,10 +19,10 @@ const inside = (a: Ausschnitt, x: number, y: number) => x >= a.x0 && x <= a.x1 &
 const rnd = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
 /** Ganze Welt (alle Räume, Hof, Mauer, Straße) oder nur der Zellenblock */
-export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false) {
-  const layout: Layout = ganz
+export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?: Vorlagen, layoutIn?: Layout, mitFahrzeugen = true) {
+  const layout: Layout = layoutIn ?? (ganz
     ? buildLayout(12, 4, { furnish: { bed: 1, shelf: true, tv: true }, showers: 4, generators: 2, tanks: 2, hof: { sitz: true, basket: true, gym: true }, bibliothek: 2 })
-    : buildLayout(12, 1, { furnish: { bed: 1, shelf: true, tv: true }, showers: 4 });
+    : buildLayout(12, 1, { furnish: { bed: 1, shelf: true, tv: true }, showers: 4 }));
   const s = new Sammler();
   const A = ausschnitt;
 
@@ -142,7 +144,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false) {
     else if (p.kind === 'klo') klo(s, r);
     else if (p.kind === 'regal') regal(s, p);
     else if (p.kind === 'dusche') dusche(s, r);
-    else zeichneProp(s, p);
+    else zeichneProp(s, p, vorlagen);
   }
 
   // --- Wandkritzeleien in den Zellen (Strichlisten, Poster) -----------------------------
@@ -193,7 +195,15 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false) {
   s.cyl(13.6, 0.26, 0.45, 0.2, 0.17, 0.52, '#3c4247', 8);
   s.cyl(13.6, 0.53, 0.45, 0.21, 0.21, 0.04, '#2b2f33', 8);
 
-  if (ganz) zeichneProp(s, { kind: 'bus', rect: { x0: -22.4, y0: -9, x1: -20.6, y1: -4.5 }, room: 'aussen' });
+  if (ganz && mitFahrzeugen) {
+    const gelb = (c: THREE.Color) => (c.r > 0.55 && c.g > 0.3 && c.b < 0.12 ? new THREE.Color('#cfd3d4') : c); // gelber Schulbus -> grauer Gefangenentransport
+    if (vorlagen?.['yellow-school-bus']) s.modell(vorlagen['yellow-school-bus'].scene.clone(), -21.5, -6.5, Math.PI / 2 + Math.PI, 0.62, gelb);
+    else zeichneProp(s, { kind: 'bus', rect: { x0: -22.4, y0: -9, x1: -20.6, y1: -4.5 }, room: 'aussen' });
+    if (vorlagen?.['city-taxi']) s.modell(vorlagen['city-taxi'].scene.clone(), -22.2, -17, Math.PI, 0.62);
+    if (vorlagen?.['garbage-truck']) s.modell(vorlagen['garbage-truck'].scene.clone(), -20.9, 19, 0, 0.62);
+    if (vorlagen?.['lifting-barrier-arm']) s.modell(vorlagen['lifting-barrier-arm'].scene.clone(), -19, 0.5, Math.PI / 2, 0.62);
+    if (vorlagen?.['walk-through-security-arch']) s.modell(vorlagen['walk-through-security-arch'].scene.clone(), 1, -11, 0, 0.62);
+  }
   if (ganz) zeichneZaun(s, layout.fenceEdges, layout.fencePosts, (x, y) => inside(A, x, y));
 
   // --- Sockel + Rasen ---------------------------------------------------------------------
