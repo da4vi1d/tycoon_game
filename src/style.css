@@ -33,7 +33,7 @@
      damit Rahmen und Schrift scharf bleiben. Ohne JS: 2 px. */
   --px: 2px;
   --gap: calc(var(--px) * 6);
-  --bar-h: calc(var(--px) * 48);
+  --bar-h: calc(var(--px) * 58);
 
   /* Jersey 10 ist auf ein 75-Einheiten-Raster gezeichnet (Em = 18,667 Rasterpixel).
      Schriftgröße = ganze Vielfache davon, dann liegt jedes Schriftpixel auf einem UI-Pixel. */
@@ -305,3 +305,8 @@ button.group { display: flex; align-items: center; gap: calc(var(--px) * 4); }
 button.group .badge { margin-left: 0; }
 .upgrade h3 { display: flex; align-items: center; gap: calc(var(--px) * 4); }
 .upgrade h3 .ico { color: var(--b4); }
+
+/* Leistenknöpfe: großes Icon (doppelte Größe, 18 UI-Pixel) mit Namen darunter */
+.actions button.group { position: relative; flex-direction: column; gap: calc(var(--px) * 3); padding: calc(var(--px) * 4) calc(var(--px) * 7); min-width: calc(var(--px) * 40); }
+.actions button.group svg.ico { width: calc(var(--px) * 18); height: calc(var(--px) * 18); }
+.actions button.group .badge { position: absolute; top: calc(var(--px) * -2); right: calc(var(--px) * -2); margin: 0; }
