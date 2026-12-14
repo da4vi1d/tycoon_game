@@ -69,18 +69,21 @@ export const BEDS_PER_CELL = 2;
 /** Wo Häftlinge von draußen auftauchen / das Tor steht */
 export const GATE_X = -8;
 /** Hier steigen Neuzugänge aus dem Fahrzeug (draußen auf der Straße, vor dem Tor in der Mauer) */
-export const SPAWN = { x: -20.2, y: 1 };
+export const SPAWN = { x: -12.5, y: 2.6 };
 
 /** Mauer um das Gelände: Westseite mit Tor (zwei Kacheln breit), Rest rundherum */
-export const MAUER_X0 = -17;
-export const MAUER_Y0 = -17;
+export const MAUER_X0 = -26;
+export const MAUER_Y0 = -18;
 export const MAUER_X1 = 26;
-/** Tor in der Westmauer (y-Kacheln 0 und 1, genau vor der Aufnahme) */
+/** Einfahrtstor in der Westmauer (vier Kacheln breit: y 0 bis 3, ein Bus passt mit Platz zum Wenden durch) */
 export const TOR_Y = 0;
+export const TOR_W = 4;
+/** Fahrzeughof zwischen Tor und Aufnahme (Boden, kein Raum): hier hält und wendet der Bus */
+export const FAHRZEUGHOF: Rect = { x0: -26, y0: -3, x1: -8, y1: 15 };
 /** Straße vor dem Tor: läuft von Norden nach Süden (gy-Achse), Fahrbahn 3 Kacheln breit */
-export const STRASSE: Rect = { x0: -23, y0: -40, x1: -20, y1: 40 };
+export const STRASSE: Rect = { x0: -32, y0: -40, x1: -29, y1: 40 };
 /** Die Fahrzeuge fahren auf dieser x-Linie (Mitte der rechten Spur, Front zeigt nach +y) */
-export const STRASSE_SPUR_X = -21.5;
+export const STRASSE_SPUR_X = -30.5;
 
 /** Hof (Freigelände, innerhalb der Mauer) – zwei kleine Zipfel am Flur, Hauptfläche dahinter */
 export const HOF_RECTS: Rect[] = [
@@ -112,11 +115,11 @@ export const KANTINE: Rect = { x0: -12, y0: -13, x1: -2, y1: -5 };
 export const KANTINE_DOOR_Y = -6.5;
 /** Gang in der Kantine zwischen Tischen und Ostwand */
 export const KANTINE_AISLE_X = -3.25;
-/** Wachraum südlich der Aufnahme: hier starten die Wachen ihre Runde */
+/** Wachraum südlich der Aufnahme (Verwaltungsflügel): hier starten die Wachen ihre Runde */
 export const WACHRAUM: Rect = { x0: -8, y0: 3, x1: -2, y1: 7 };
-/** Stromraum südlich des Wachraums (Generatoren) und Wasserwerk daneben (Pumpen und Tanks) */
-export const STROMRAUM: Rect = { x0: -8, y0: 7, x1: -2, y1: 11 };
-export const WASSERWERK: Rect = { x0: -14, y0: 7, x1: -8, y1: 11 };
+/** Versorgungsflügel im Nordwesten: Stromraum (Generatoren) und Wasserwerk (Pumpen, Tanks) hinter der Kantine */
+export const STROMRAUM: Rect = { x0: -8, y0: -17, x1: -2, y1: -13 };
+export const WASSERWERK: Rect = { x0: -14, y0: -17, x1: -8, y1: -13 };
 /** So viele Generatoren/Tanks passen sichtbar in die Räume (der Ausbau darüber hinaus zählt trotzdem) */
 export const MAX_GENERATORS = 4;
 export const MAX_TANKS = 4;
@@ -163,7 +166,7 @@ export type PropKind =
   | 'hantelbank' | 'klimmzug' | 'korb' | 'bank' | 'buecherregal' | 'schutt' | 'wachturm' | 'baum' | 'bus' | 'polizeiauto';
 
 /** Wer gehört zu welcher Tür (steuert, wann sie offen ist) */
-export type DoorKind = 'zelle' | 'kantine' | 'duschen' | 'hof' | 'bibliothek' | 'tor';
+export type DoorKind = 'zelle' | 'kantine' | 'duschen' | 'hof' | 'bibliothek' | 'tor' | 'schleuse';
 
 /** Eine Gittertür in einer Wandkante (gleiche Kante wie die Wand: axis wie bei wallEdges) */
 export interface Door {
@@ -381,20 +384,23 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
     addDoor(x, SCHLEUSE_Y, 'x', 'hof');
   }
   // Wachraum ↔ Stromraum, Stromraum ↔ Wasserwerk (die Pumpen hängen am Strom)
-  openings.add(edgeKey(-5, 7, 'y'));
-  openings.add(edgeKey(-4, 7, 'y'));
-  openings.add(edgeKey(-8, 8, 'x'));
-  openings.add(edgeKey(-8, 9, 'x'));
+  // Versorgungsflügel: Kantine ↔ Stromraum, Kantine ↔ Wasserwerk, Stromraum ↔ Wasserwerk
+  openings.add(edgeKey(-5, -13, 'y'));
+  openings.add(edgeKey(-4, -13, 'y'));
+  openings.add(edgeKey(-11, -13, 'y'));
+  openings.add(edgeKey(-10, -13, 'y'));
+  openings.add(edgeKey(-8, -16, 'x'));
+  openings.add(edgeKey(-8, -15, 'x'));
   // Generatoren an der Nordwand des Stromraums, Tanks an der Nordwand des Wasserwerks
   const gens = Math.max(1, Math.min(MAX_GENERATORS, Math.floor(opts.generators ?? 1)));
   for (let i = 0; i < gens; i++) {
     const x0 = -7.5 + i * 1.25;
-    props.push({ kind: 'generator', rect: { x0, y0: 7.5, x1: x0 + 1, y1: 9 }, room: 'stromraum' });
+    props.push({ kind: 'generator', rect: { x0, y0: -16.5, x1: x0 + 1, y1: -15 }, room: 'stromraum' });
   }
   const tankCount = Math.max(1, Math.min(MAX_TANKS, Math.floor(opts.tanks ?? 1)));
   for (let i = 0; i < tankCount; i++) {
     const x0 = -13.5 + i * 1.25;
-    props.push({ kind: 'tank', rect: { x0, y0: 7.5, x1: x0 + 1, y1: 8.5 }, room: 'wasserwerk' });
+    props.push({ kind: 'tank', rect: { x0, y0: -16.5, x1: x0 + 1, y1: -15.5 }, room: 'wasserwerk' });
   }
   // Wachraum ↔ Aufnahme (Südwand der Aufnahme)
   openings.add(edgeKey(-5, 3, 'y'));
@@ -408,8 +414,11 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   // Tor (Westseite der Aufnahme), Aufnahme → Flur, Verwaltung → Aufnahme
   openings.add(edgeKey(GATE_X, 0, 'x'));
   openings.add(edgeKey(GATE_X, 1, 'x'));
-  openings.add(edgeKey(-2, 0, 'x'));
-  openings.add(edgeKey(-2, 1, 'x'));
+  // Sicherheitsschleuse zwischen Verwaltungsflügel und Zellengang: zwei Gittertüren hintereinander (x = -2 und x = 0)
+  for (const x of [-2, 0]) {
+    addDoor(x, 0, 'x', 'schleuse');
+    addDoor(x, 1, 'x', 'schleuse');
+  }
   openings.add(edgeKey(-5, -1, 'y'));
   openings.add(edgeKey(-4, -1, 'y'));
 
@@ -622,7 +631,7 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   }
 
   // --- Mauer, Zaun, Wachtürme, Bäume ---
-  const southEnd = Math.max(STROMRAUM.y1, (wings - 1) * WING_PITCH + 2 + CELL_D);
+  const southEnd = Math.max(FAHRZEUGHOF.y1 - 3, (wings - 1) * WING_PITCH + 2 + CELL_D);
   const mauer: Rect = { x0: MAUER_X0, y0: MAUER_Y0, x1: MAUER_X1, y1: southEnd + 3 };
   const fenceEdges: Layout['fenceEdges'] = [];
   const fencePostSet = new Set<string>();
@@ -630,17 +639,16 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
     fenceEdges.push({ gx, gy: mauer.y0, axis: 'y' }, { gx, gy: mauer.y1, axis: 'y' });
   }
   for (let gy = mauer.y0; gy < mauer.y1; gy++) {
-    if (gy !== TOR_Y && gy !== TOR_Y + 1) fenceEdges.push({ gx: mauer.x0, gy, axis: 'x' });
+    if (gy < TOR_Y || gy >= TOR_Y + TOR_W) fenceEdges.push({ gx: mauer.x0, gy, axis: 'x' });
     fenceEdges.push({ gx: mauer.x1, gy, axis: 'x' });
   }
   for (const e of fenceEdges) {
     fencePostSet.add(key(e.gx, e.gy));
     fencePostSet.add(e.axis === 'x' ? key(e.gx, e.gy + 1) : key(e.gx + 1, e.gy));
   }
-  // das Tor: zwei Gittertüren in der Westmauer, Pfosten an den Enden
-  doors.push({ gx: mauer.x0, gy: TOR_Y, axis: 'x', kind: 'tor', cx: mauer.x0, cy: TOR_Y + 0.5 });
-  doors.push({ gx: mauer.x0, gy: TOR_Y + 1, axis: 'x', kind: 'tor', cx: mauer.x0, cy: TOR_Y + 1.5 });
-  for (const gy of [TOR_Y, TOR_Y + 1, TOR_Y + 2]) fencePostSet.add(key(mauer.x0, gy));
+  // das Tor: vier Schiebetor-Flügel in der Westmauer, Pfosten an den Enden
+  for (let i = 0; i < TOR_W; i++) doors.push({ gx: mauer.x0, gy: TOR_Y + i, axis: 'x', kind: 'tor', cx: mauer.x0, cy: TOR_Y + i + 0.5 });
+  for (let i = 0; i <= TOR_W; i++) fencePostSet.add(key(mauer.x0, TOR_Y + i));
   const fencePosts = [...fencePostSet].map((k) => {
     const [gx, gy] = k.split(',').map(Number);
     return { gx, gy };

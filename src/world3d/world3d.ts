@@ -7,13 +7,13 @@
  */
 import * as THREE from 'three';
 import { Crowd, Patrol } from '../world/crowd';
-import { Fleet, VEHICLE_LEN, vehicleKindFor } from '../world/vehicles';
-import { MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
-import type { WorldHooks, WorldState } from '../world/world';
+import { Fleet, nearGate, vehicleKindFor } from '../world/vehicles';
+import { type Door, TOR_W, TOR_Y, MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
+import type { WorldHooks, WorldState } from './../world/state';
 import { FigurAgent, kleidungFuer, ladeAgent, type Kleidung, type Vorlagen } from './agent';
 import { Sammler } from './model';
 import { setzeTageszeit, type Lichter } from './tageszeit';
-import { baueZellenblock } from './zellenblock';
+import { baueTorFluegel, baueTuer, baueZellenblock, tuerHoehe } from './zellenblock';
 
 /** Mehr Häftlinge zeichnet die 3D-Welt nicht (jede Figur kostet viele Draw Calls) */
 export const MAX_FIGUREN_3D = 40;
@@ -66,6 +66,9 @@ export class World3D {
   private statisch: THREE.Mesh | null = null;
   private lichtListe: THREE.Light[] = [];
   private lampen: Lichter['lampen'] = [];
+  private flutFlaechen: THREE.Mesh[] = [];
+  private flutLichter: THREE.PointLight[] = [];
+  private flutGlanz = new THREE.MeshBasicMaterial({ color: '#2c3034' });
   private sonne = new THREE.DirectionalLight('#d6e2f0', 2.4);
   private hemi = new THREE.HemisphereLight('#8fa4ba', '#3a3633', 1);
   private grasMat = new THREE.MeshStandardMaterial({ color: GRAS_GRUND, roughness: 1 });
@@ -73,6 +76,11 @@ export class World3D {
   private ziel = new THREE.Vector3();
   private stunde = -1;
   private letzteMinute = -1;
+
+  // Türen: Gittertüren, die nach Tagesplan oder bei Annäherung aufschwingen
+  private tueren: { door: Door; pivot: THREE.Group; p: number; ziel: number; basis: number }[] = [];
+  private tuerTakt = 0;
+  private tuerMeshe = new Map<string, THREE.Mesh>();
 
   // Figuren und Fahrzeuge
   private personen = new Map<number, Ansicht>();
@@ -167,6 +175,21 @@ export class World3D {
     const { mesh, lampen } = baueZellenblock({ x0: g.x0, y0: g.y0, x1: g.x1, y1: g.y1 }, true, this.vorlage, L, false);
     this.statisch = mesh;
     this.scene.add(mesh);
+    for (const d of this.tueren) this.scene.remove(d.pivot);
+    this.tueren = [];
+    for (const d of L.doors) {
+      const hh = tuerHoehe(d.kind);
+      const schluessel = d.kind === 'tor' ? '-1' : d.kind;
+      let m = this.tuerMeshe.get(schluessel);
+      if (!m) { m = (d.kind === 'tor' ? baueTorFluegel(this.vorlage) : null) ?? baueTuer(hh, d.kind, this.vorlage); this.tuerMeshe.set(schluessel, m); }
+      const pivot = new THREE.Group();
+      pivot.add(m.clone());
+      pivot.position.set(d.gx, 0, d.gy);
+      const basis = d.axis === 'x' ? -Math.PI / 2 : 0;
+      pivot.rotation.y = basis;
+      this.scene.add(pivot);
+      this.tueren.push({ door: d, pivot, p: 0, ziel: 0, basis });
+    }
 
     // warme Lampen in den Zellen (höchstens 8), kaltes Licht in den Gängen
     for (const l of lampen.slice(0, 8)) {
@@ -175,6 +198,24 @@ export class World3D {
       this.scene.add(p);
       this.lichtListe.push(p);
       this.lampen.push({ licht: p, basis: 4.5 });
+    }
+    // Flutlichter auf den Torpfeilern: leuchten nur nachts, strahlen nach innen in den Hof
+    for (const m of this.flutFlaechen) { this.scene.remove(m); m.geometry.dispose(); }
+    this.flutFlaechen = [];
+    this.flutLichter = [];
+    for (const gy of [TOR_Y - 0.2, TOR_Y + TOR_W + 0.2]) {
+      for (const dz of [-0.17, 0.17]) {
+        const f = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.2), this.flutGlanz);
+        f.position.set(L.mauer.x0 + 0.28, 3.3, gy + dz);
+        this.scene.add(f);
+        this.flutFlaechen.push(f);
+      }
+      const p = new THREE.PointLight('#fff0c8', 14, 16, 1.4);
+      p.position.set(L.mauer.x0 + 1.2, 3.2, gy);
+      this.scene.add(p);
+      this.lichtListe.push(p);
+      this.lampen.push({ licht: p, basis: 14 });
+      this.flutLichter.push(p);
     }
     const flur = L.rooms.find((r) => r.id === 'flur');
     const fr = flur?.rects[0];
@@ -210,6 +251,9 @@ export class World3D {
       { scene: this.scene, sonne: this.sonne, hemi: this.hemi, gras: this.grasMat, renderer: this.renderer, lampen: this.lampen, vignette: document.getElementById('vignette'), ziel: this.ziel },
       h,
     );
+    // Leuchtflächen der Flutlichter: nachts hell, tags dunkel
+    const an = this.flutLichter.some((l) => l.visible && l.intensity > 7);
+    this.flutGlanz.color.set(an ? '#fff2b8' : '#2c3034');
   }
 
   // ---------- Zustand aus der Simulation ----------
@@ -275,10 +319,48 @@ export class World3D {
     this.crowd.update(dt);
     this.patrol.update(dt);
     this.fahrzeugeAktualisieren(dt);
+    this.tuerenAktualisieren(dt);
     this.figurenAktualisieren(dt);
     for (const k of this.koeche) k.fig.animiere(dt, false);
     this.kameraSetzen();
     this.renderer.render(this.scene, this.kamera);
+  }
+
+  /** Soll die Tür offen sein? Wie in der Pixelwelt: nach Tagesphase, und solange jemand davor steht */
+  private tuerOffen(d: Door, s: WorldState): boolean {
+    if (s.riot) return true;
+    const ph = s.phase;
+    let byPhase = false;
+    switch (d.kind) {
+      case 'zelle': byPhase = ph !== 'einschluss' && ph !== 'nachtruhe'; break;
+      case 'kantine': byPhase = ph === 'essen'; break;
+      case 'duschen': byPhase = ph === 'duschen'; break;
+      case 'hof': byPhase = ph === 'freizeit' && s.hof.sitz; break;
+      case 'bibliothek': byPhase = (ph === 'freizeit' || ph === 'freizeitInnen') && s.bibliothek > 0; break;
+      case 'tor': byPhase = this.fleet.vehicles.some(nearGate); break;
+    }
+    if (byPhase) return true;
+    if (this.crowd.anyoneNear(d.cx, d.cy, 1.4)) return true;
+    return this.patrol.guards.some((g) => Math.abs(g.x - d.cx) <= 1.4 && Math.abs(g.y - d.cy) <= 1.4);
+  }
+
+  private tuerenAktualisieren(dt: number): void {
+    this.tuerTakt += dt;
+    const s = this.lastState;
+    if (s && this.tuerTakt >= 0.25) {
+      this.tuerTakt = 0;
+      for (const d of this.tueren) d.ziel = this.tuerOffen(d.door, s) ? 1 : 0;
+    }
+    for (const d of this.tueren) {
+      if (d.p === d.ziel) continue;
+      d.p += Math.sign(d.ziel - d.p) * Math.min(Math.abs(d.ziel - d.p), dt * (d.door.kind === 'tor' ? 0.9 : 2.5));
+      if (d.door.kind === 'tor') {
+        // Schiebetor: die Zaunflügel gleiten seitlich am Zaun entlang (obere Hälfte nach Norden, untere nach Süden)
+        const nord = d.door.gy < TOR_Y + TOR_W / 2;
+        d.pivot.position.z = d.door.gy + (nord ? -1 : 1) * 2 * d.p;
+        d.pivot.position.x = d.door.gx + 0.5 * d.p;
+      } else d.pivot.rotation.y = d.basis + d.p * (Math.PI / 2) * 0.95;
+    }
   }
 
   private drehen(a: Ansicht, ziel: number, dt: number): void {
@@ -337,7 +419,8 @@ export class World3D {
         this.scene.add(o);
         this.fahrzeuge.set(v.id, o);
       }
-      o.position.set(v.x + 1, 0.0, v.y + VEHICLE_LEN[v.kind] / 2);
+      o.position.set(v.x, 0, v.y);
+      o.rotation.y = v.heading;
     }
     for (const [id, o] of this.fahrzeuge) {
       if (!this.fleet.vehicles.some((v) => v.id === id)) { this.scene.remove(o); this.fahrzeuge.delete(id); }
@@ -349,7 +432,7 @@ export class World3D {
     if (!this.fahrzeugTypen.has(kind)) {
       const gelb = (c: THREE.Color) => (c.r > 0.55 && c.g > 0.3 && c.b < 0.12 ? new THREE.Color('#cfd3d4') : c);
       const m = kind === 'bus'
-        ? fahrzeugMesh(this.vorlage, 'yellow-school-bus', 0.62, Math.PI / 2 + Math.PI, gelb)
+        ? fahrzeugMesh(this.vorlage, 'yellow-school-bus', 0.62, 0, gelb)
         : fahrzeugMesh(this.vorlage, 'police-cruiser', 0.5, 0);
       this.fahrzeugTypen.set(kind, m);
     }

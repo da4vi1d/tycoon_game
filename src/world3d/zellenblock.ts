@@ -3,7 +3,7 @@
  * Der Grundriss bleibt unverändert – hier wird nur anders gezeichnet.
  */
 import * as THREE from 'three';
-import { buildLayout, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
+import { buildLayout, TOR_W, TOR_Y, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
 import { COL, Sammler } from './model';
 import { zeichneProp, zeichneZaun } from './props';
 import type { Vorlagen } from './agent';
@@ -57,8 +57,14 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
       s.cyl(10.5, 0.004, -11, 0.9, 0.9, 0.01, '#e6e1d4', 18);
       s.cyl(10.5, 0.006, -11, 0.84, 0.84, 0.012, '#7d7a6e', 18);
     }
-    s.box(-21.5, -0.1, 0, 3, 0.1, 80, '#2c2f33', 0, 0.01);
-    for (let y = -38; y < 40; y += 3) s.box(-21.5, -0.04, y, 0.1, 0.02, 1.4, '#c9a02c', 0, 0.002);
+    const sx = (STRASSE.x0 + STRASSE.x1) / 2, sl = STRASSE.y1 - STRASSE.y0;
+    s.box(sx, -0.1, (STRASSE.y0 + STRASSE.y1) / 2, STRASSE.x1 - STRASSE.x0, 0.1, sl, '#2c2f33', 0, 0.01);
+    for (let y = STRASSE.y0 + 2; y < STRASSE.y1; y += 3) s.box(sx, -0.04, y, 0.1, 0.02, 1.4, '#c9a02c', 0, 0.002);
+    // Fahrzeughof: Asphalt mit Fahrspuren, Haltelinie und Wendemarkierung
+    const F = FAHRZEUGHOF;
+    s.box((F.x0 + F.x1) / 2, -0.015, (F.y0 + F.y1) / 2, F.x1 - F.x0, 0.05, F.y1 - F.y0, '#3a3d42', 0, 0.01);
+    s.box(-12.4, 0.015, 6.5, 0.1, 0.01, 12.5, '#d8d4c8', 0, 0.002); // Haltelinie / Bordstein vor der Aufnahme
+    for (let x = F.x0 + 1; x < -15; x += 2.5) s.box(x, 0.015, 2, 1.2, 0.01, 0.08, '#d8d4c8', 0, 0.002);
   }
   // gelbe Leitlinie im Flur
   for (let gx = Math.max(A.x0, -2); gx < Math.min(A.x1, 18); gx++) s.box(gx + 0.5, 0.005, 1.0, 0.98, 0.012, 0.05, COL.gelb, 0, 0.002);
@@ -113,22 +119,10 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     post(p1[0], p1[1], h);
     post(p2[0], p2[1], h);
   }
+  // Türen sind beweglich (World3D baut sie aus `baueTuer`); hier stehen nur die Pfosten
   for (const d of layout.doors) {
-    if (!inside(A, d.cx, d.cy)) continue;
-    const tor = d.kind === 'tor';
-    // Zellentür: Gitterfüllung mit gelbem Rahmen, steht in der Öffnung
-    const quer = d.axis === 'y';
-    const cx = quer ? d.gx + 0.5 : d.gx;
-    const cz = quer ? d.gy : d.gy + 0.5;
-    const hh = tor ? 1.6 : d.kind === 'zelle' ? 1.25 : 1.1;
-    const seite = (o: number) => s.box(quer ? cx + o : cx, hh / 2, quer ? cz : cz + o, quer ? 0.06 : 0.06, hh, 0.06, COL.tuerRahmen, 0, 0.015);
-    seite(-0.47); seite(0.47);
-    s.box(cx, hh - 0.03, cz, quer ? 0.98 : 0.07, 0.07, quer ? 0.07 : 0.98, COL.tuerRahmen, 0, 0.015);
-    for (let i = 0; i < 5; i++) {
-      const o = -0.36 + i * 0.18;
-      s.box(quer ? cx + o : cx, hh / 2 - 0.02, quer ? cz : cz + o, 0.03, hh - 0.1, 0.03, COL.chrom, 0, 0.008);
-    }
-    post(quer ? d.gx : d.gx, quer ? d.gy : d.gy, 1.25);
+    if (!inside(A, d.cx, d.cy) || d.kind === 'tor') continue;
+    post(d.gx, d.gy, 1.25);
   }
   for (const [k, h] of postH) {
     const [x, y] = k.split(',').map(Number);
@@ -201,10 +195,13 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     else zeichneProp(s, { kind: 'bus', rect: { x0: -22.4, y0: -9, x1: -20.6, y1: -4.5 }, room: 'aussen' });
     if (vorlagen?.['city-taxi']) s.modell(vorlagen['city-taxi'].scene.clone(), -22.2, -17, Math.PI, 0.62);
     if (vorlagen?.['garbage-truck']) s.modell(vorlagen['garbage-truck'].scene.clone(), -20.9, 19, 0, 0.62);
-    if (vorlagen?.['lifting-barrier-arm']) s.modell(vorlagen['lifting-barrier-arm'].scene.clone(), -19, 0.5, Math.PI / 2, 0.62);
-    if (vorlagen?.['walk-through-security-arch']) s.modell(vorlagen['walk-through-security-arch'].scene.clone(), 1, -11, 0, 0.62);
   }
-  if (ganz) zeichneZaun(s, layout.fenceEdges, layout.fencePosts, (x, y) => inside(A, x, y));
+  if (ganz) baueAnkunft(s, vorlagen, layout);
+  if (ganz && vorlagen?.['walk-through-security-arch']) s.modell(vorlagen['walk-through-security-arch'].scene.clone(), 1, -11, 0, 0.62);
+  if (ganz) {
+    if (vorlagen?.['perimeter-security-fence-run']) baueAussenzaun(s, vorlagen['perimeter-security-fence-run'].scene, layout);
+    else zeichneZaun(s, layout.fenceEdges, layout.fencePosts, (x, y) => inside(A, x, y), 2.4, true);
+  }
 
   // --- Sockel + Rasen ---------------------------------------------------------------------
   const rooms = layout.rooms.filter((r) => ['zelle', 'duschen'].includes(r.type) || r.id === 'flur');
@@ -278,4 +275,119 @@ function stacheldraht(s: Sammler, mx: number, my: number, quer: boolean, h: numb
     const o = -0.4 + i * 0.2;
     s.box(quer ? mx + o : mx, y - 0.05, quer ? my : my + o, 0.035, 0.035, 0.035, '#6e747a', 0.8, 0.001);
   }
+}
+
+/**
+ * Ankunftsbereich: Wachhaus und Schranke am Tor, Absperrung und Sicherheitsbogen vom Haltepunkt des Busses
+ * bis zur Aufnahme, Flutlichter und Lautsprecher im Fahrzeughof.
+ */
+function baueAnkunft(s: Sammler, v: Vorlagen | undefined, layout: Layout) {
+  const m = (name: string, x: number, z: number, dreh = 0, mass = 0.62) => {
+    if (v?.[name]) s.modell(v[name].scene.clone(), x, z, dreh, mass);
+  };
+  const M = layout.mauer;
+  // Wachhaus neben dem Tor (innen)
+  m('security-gatehouse', M.x0 + 2.2, -1.8, Math.PI / 2, 0.36);
+  // Absperrung entlang des Gehwegs vom Bus zur Aufnahme und Sicherheitsbogen an der Tür
+  m('queue-barrier-stanchion-run', -10.2, -0.5, 0);
+  m('queue-barrier-stanchion-run', -10.2, 2.6, 0);
+  m('walk-through-security-arch', GATE_X + 0.5, 1, Math.PI / 2);
+  // Sirenen auf den Dächern der vier Eckwachtürme (Dach in 3,5 Höhe, Turm steht auf der Mauerecke)
+  if (v?.['pa-horn-post']) {
+    for (const [cx, cy] of [[M.x0, M.y0], [M.x1, M.y0], [M.x0, M.y1], [M.x1, M.y1]]) {
+      s.modell(v['pa-horn-post'].scene.clone(), cx, cy, Math.PI / 4, 0.3, undefined, 3.45);
+    }
+  }
+  m('speed-limit-sign', STRASSE_SPUR_X + 1.4, -4, Math.PI / 2, 0.5);
+}
+
+/** Höhe der Gittertür je Türart */
+export const tuerHoehe = (kind: string) => (kind === 'tor' ? 2.4 : kind === 'zelle' ? 1.25 : 1.1);
+
+/** Gittertür (Rahmen + Stäbe), eine Kachel breit entlang +x, Drehpunkt im Ursprung */
+export function baueTuer(hh: number, kind = 'zelle', v?: Vorlagen): THREE.Mesh {
+  const asset = v ? tuerAsset(kind, v) : null;
+  if (asset) return asset;
+  const s = new Sammler();
+  for (const x of [0.03, 0.97]) s.box(x, hh / 2, 0, 0.06, hh, 0.06, COL.tuerRahmen, 0, 0.015);
+  s.box(0.5, hh - 0.03, 0, 0.98, 0.07, 0.07, COL.tuerRahmen, 0, 0.015);
+  s.box(0.5, 0.05, 0, 0.98, 0.05, 0.05, COL.tuerRahmen, 0, 0.015);
+  for (let i = 0; i < 5; i++) s.box(0.14 + i * 0.18, hh / 2 - 0.02, 0, 0.03, hh - 0.1, 0.03, COL.chrom, 0, 0.008);
+  return s.mesh();
+}
+
+/** Türblatt aus den Polyfork-Modellen (Drehpunkt = Scharnier bei x=0, Blatt reicht bis x≈1). */
+const TUER_ASSET: Record<string, { name: string; blatt: string }> = {
+  zelle: { name: 'barred-cell-door', blatt: 'door' },
+  schleuse: { name: 'fire-door-set', blatt: 'door-leaf' },
+  hof: { name: 'fire-door-set', blatt: 'door-leaf' },
+  kantine: { name: 'door-set-single', blatt: 'door-leaf' },
+  duschen: { name: 'door-set-single', blatt: 'door-leaf' },
+  bibliothek: { name: 'door-set-single', blatt: 'door-leaf' },
+};
+const TUER_MASS = 0.62;
+
+function tuerAsset(kind: string, v: Vorlagen): THREE.Mesh | null {
+  const def = TUER_ASSET[kind];
+  const g = def && v[def.name];
+  if (!g) return null;
+  let blatt: THREE.Object3D | undefined;
+  g.scene.traverse((o) => { if (o.name === def.blatt) blatt = o; });
+  if (!blatt) return null;
+  const b = blatt.clone();
+  if (def.name === 'fire-door-set') { b.matrix.identity(); b.matrix.decompose(b.position, b.quaternion, b.scale); } // im Modell steht das Blatt offen
+  b.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(b);
+  const breite = box.max.x - box.min.x;
+  const streck = 0.96 / (breite * TUER_MASS);
+  const s = new Sammler();
+  s.modell(b, 0.5, 0, 0, TUER_MASS, undefined, 0, streck);
+  return s.mesh();
+}
+
+/** Maßstab des Zaun-Assets: ein Lauf ist 4 m lang und 3 m hoch → 3 Kacheln lang, ca. 2,3 hoch */
+const ZAUN_MASS = 0.75;
+const ZAUN_LAUF = 4 * ZAUN_MASS;
+
+/**
+ * Außenzaun aus dem Polyfork-Asset „perimeter-security-fence-run“ (Pfosten, Maschen, Stacheldraht-Ausleger).
+ * Die Läufe werden je Seite gleichmäßig auf die Länge gestreckt; die Ausleger zeigen nach außen.
+ */
+function baueAussenzaun(s: Sammler, vorlage: THREE.Object3D, layout: Layout) {
+  const M = layout.mauer;
+  const seite = (x0: number, y0: number, x1: number, y1: number, dreh: number) => {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const n = Math.max(1, Math.round(len / ZAUN_LAUF));
+    const sx = len / n / ZAUN_LAUF;
+    for (let i = 0; i < n; i++) {
+      const f = (i + 0.5) / n;
+      s.modell(vorlage.clone(), x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, dreh, ZAUN_MASS, undefined, 0, sx);
+    }
+  };
+  seite(M.x0, M.y0, M.x1, M.y0, Math.PI);       // Nord, Ausleger nach Norden
+  seite(M.x0, M.y1, M.x1, M.y1, 0);             // Süd
+  seite(M.x1, M.y0, M.x1, M.y1, Math.PI / 2);   // Ost
+  // West: Lücke fürs Tor
+  seite(M.x0, M.y0, M.x0, TOR_Y, -Math.PI / 2);
+  seite(M.x0, TOR_Y + TOR_W, M.x0, M.y1, -Math.PI / 2);
+  // Torpfeiler aus Beton, oben Flutlichtköpfe (leuchten nach innen in den Hof)
+  for (const gy of [TOR_Y - 0.2, TOR_Y + TOR_W + 0.2]) {
+    s.box(M.x0, 1.5, gy, 0.45, 3.0, 0.45, '#8c8a82', 0, 0.02);
+    s.box(M.x0, 3.05, gy, 0.6, 0.1, 0.6, '#4a4e54', 0, 0.02);
+    for (const dz of [-0.17, 0.17]) {
+      s.box(M.x0 + 0.12, 3.3, gy + dz, 0.3, 0.3, 0.26, '#2c3034', 0, 0.01);   // Gehäuse
+    }
+  }
+  // Laufschiene des Schiebetors im Boden
+  s.box(M.x0, 0.02, TOR_Y + TOR_W / 2, 0.12, 0.04, TOR_W + 0.4, '#3c4045', 0, 0.01);
+}
+
+/** Torflügel (eine Kachel breit, entlang +x, Drehpunkt im Ursprung) aus dem Zaun-Asset */
+export function baueTorFluegel(v: Vorlagen): THREE.Mesh | null {
+  const z = v['perimeter-security-fence-run'];
+  if (!z) return null;
+  const s = new Sammler();
+  s.modell(z.scene.clone(), 0.5, 0, 0, ZAUN_MASS, undefined, 0, 1 / ZAUN_LAUF);
+  s.box(0.5, 0.06, 0, 1, 0.1, 0.06, '#3c4045', 0, 0.01); // Laufrolle unten
+  return s.mesh();
 }

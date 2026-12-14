@@ -18,6 +18,7 @@ Die Figuren-Modelle in diesem Ordner stammen von **Polyfork** (bezogen über cin
 | `lifting-barrier-arm`, `walk-through-security-arch`, `site-lighting-tower` | Schranke, Sicherheitsbogen, Lichtmast |
 | `lacquer-tree`, `village-elm`, `myrtle-bush`, `acanthus-clump` | Bäume und Büsche |
 | `task-chair`, `sit-stand-desk`, `tambour-storage-cupboard`, `mop-bucket-trolley`, `whiteboard`, `ball-bin`, `wall-clock` | Einrichtung |
+| `perimeter-security-fence-run` (Außenzaun und Tor), `security-gatehouse`, `queue-barrier-stanchion-run`, `floodlight-mast`, `pa-horn-post`, `speed-limit-sign` | Ankunftsbereich: Wachhaus, Absperrung, Flutlicht, Lautsprecher, Schild |
 | `police-cruiser.glb` | Police Cruiser |
 
 ## Änderungen (laut CC BY 4.0 anzugeben)
@@ -25,6 +26,10 @@ Die Figuren-Modelle in diesem Ordner stammen von **Polyfork** (bezogen über cin
 Die Modelle wurden für „Prison Tycoon“ verändert: Kleidung, Haut-, Haar- und Mützenfarben werden im Spiel einzeln umgefärbt,
 einzelne Teile (Taschen, Werkzeug, Rucksack, Mützen bei Häftlingen) werden ausgeblendet, die spitze Nase wurde zu einem Block
 abgeflacht. Die Dateien selbst sind unverändert.
+
+### Türen (14.12.)
+
+`barred-cell-door` (Zellentür), `fire-door-set` (Schleusen, Hof), `door-set-single` (Kantine, Duschen, Bibliothek): Polyfork, CC BY 4.0. Im Spiel wird nur das Türblatt verwendet, in der Breite gestreckt.
 
 ## Sichtbar im Spiel
 
