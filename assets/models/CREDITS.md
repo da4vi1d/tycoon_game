@@ -14,7 +14,7 @@ Die Figuren-Modelle in diesem Ordner stammen von **Polyfork** (bezogen über cin
 | `police-officer.glb` | Police Officer |
 | `uniformed-floor-guard.glb` | Uniformed Floor Guard |
 | `yellow-school-bus`, `city-taxi`, `garbage-truck` | Fahrzeuge (Bus gelb → grau umgefärbt) |
-| `yard-basketball-post`, `beach-shower-post`, `servery-counter`, `gate-seating-row`, `ppe-locker-bank` | Korb, Dusche, Ausgabe, Bänke, Spinde |
+| `yard-basketball-post`, `beach-shower-post`, `servery-counter`, `gate-seating-row`, `locker-bank` | Korb, Dusche, Ausgabe, Bänke, Spinde |
 | `lifting-barrier-arm`, `walk-through-security-arch`, `site-lighting-tower` | Schranke, Sicherheitsbogen, Lichtmast |
 | `lacquer-tree`, `village-elm`, `myrtle-bush`, `acanthus-clump` | Bäume und Büsche |
 | `task-chair`, `sit-stand-desk`, `tambour-storage-cupboard`, `mop-bucket-trolley`, `whiteboard`, `ball-bin`, `wall-clock` | Einrichtung |
@@ -36,7 +36,7 @@ abgeflacht. Die Dateien selbst sind unverändert.
 Neu dazugekommen, jeweils Polyfork, CC BY 4.0, als Einzelteile (nicht die ganzen Kits): `material-pallet`, `stretch-wrapped-pallet-load`
 (Lager), `manual-pallet-jack`, `forklift-battery-charger`, `pedestal-drawer-unit`, `site-tool-vault`, `tool-case`, `wet-floor-sign`.
 `fire-door-set` dient jetzt als Feuertür für Büros, Umkleide, Krankenstation und die Technikräume,
-`ppe-locker-bank` als Spinde (Umkleide, Wärterbüro, Rückgabe), `task-chair`, `whiteboard`. Alles andere (Krankenliegen, Medizinschränke,
+`locker-bank` als Spinde (Umkleide, Wärterbüro, Rückgabe), `task-chair`, `whiteboard`. Alles andere (Krankenliegen, Medizinschränke,
 Waschmaschinen, Regale, Schaltschränke) ist im Code aus einfachen Formen gebaut. Die Gitter-Schiebetüren der Schleusen sind Eigenbau.
 
 ## Sichtbar im Spiel

@@ -11,7 +11,7 @@ const mitte = (r: Rect) => ({ cx: (r.x0 + r.x1) / 2, cz: (r.y0 + r.y1) / 2, w: r
 
 /** Welche fertigen Modelle wofür gebraucht werden (Dateiname ohne .glb) */
 const MODELL: Partial<Record<Prop['kind'], string>> = {
-  korb: 'yard-basketball-post', dusche: 'beach-shower-post', ausgabe: 'servery-counter', bank: 'gate-seating-row', schrank: 'ppe-locker-bank',
+  korb: 'yard-basketball-post', dusche: 'beach-shower-post', ausgabe: 'servery-counter', bank: 'gate-seating-row', schrank: 'locker-bank',
   stuhl: 'task-chair',
 };
 
@@ -42,7 +42,7 @@ export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
   // Fertiges Modell vorhanden? Dann das nehmen, sonst die Code-Form unten.
   const name = MODELL[p.kind];
   const viertel = (p.rot ?? 0) * (Math.PI / 2);
-  if (p.kind === 'spind' && reihe(s, v, 'ppe-locker-bank', r, 0.78, 0.55, viertel)) return;
+  if (p.kind === 'spind' && reihe(s, v, 'locker-bank', r, 0.62, 0.62, viertel)) return;
   if (v && name && v[name]) {
     const dreh = p.kind === 'ausgabe' ? 0 : p.kind === 'bank' ? 0 : p.kind === 'korb' ? Math.PI / 2 : 0;
     const k = p.kind === 'bank' ? 0.75 : p.kind === 'ausgabe' ? 0.7 : p.kind === 'schrank' ? 0.7 : p.kind === 'stuhl' ? 0.55 : 0.62;
