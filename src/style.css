@@ -297,3 +297,11 @@ textarea {
   resize: none;
 }
 .error { color: var(--red); }
+
+/* ---------- Icons & Gruppen-Knöpfe ---------- */
+.ico { display: block; flex: none; width: calc(var(--px) * 9); height: calc(var(--px) * 9); fill: currentColor; shape-rendering: crispEdges; }
+button svg.ico { width: calc(var(--px) * 9); height: calc(var(--px) * 9); }
+button.group { display: flex; align-items: center; gap: calc(var(--px) * 4); }
+button.group .badge { margin-left: 0; }
+.upgrade h3 { display: flex; align-items: center; gap: calc(var(--px) * 4); }
+.upgrade h3 .ico { color: var(--b4); }

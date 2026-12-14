@@ -229,7 +229,7 @@ export const BALANCE = {
 
   upgrades: {
     zellen: {
-      name: 'Zelle bauen',
+      name: 'Zelle',
       beschreibung: 'Mehr Betten – mehr Häftlinge – mehr Pauschale.',
       basisKosten: 20,
       kostenFaktor: 1.15,
@@ -237,7 +237,7 @@ export const BALANCE = {
       wirkung: 2,
     },
     aufnahme: {
-      name: 'Aufnahmeschalter',
+      name: 'Aufnahme',
       beschreibung: 'Neue Häftlinge werden schneller eingecheckt.',
       basisKosten: 60,
       kostenFaktor: 1.25,
@@ -245,7 +245,7 @@ export const BALANCE = {
       wirkung: 0.5,
     },
     block: {
-      name: 'Neuer Zellenblock',
+      name: 'Block',
       beschreibung: 'Ein weiterer Block mit Platz für 12 Zellen und eigenen Duschen.',
       basisKosten: 2500,
       kostenFaktor: 4,
@@ -253,7 +253,7 @@ export const BALANCE = {
       wirkung: 1,
     },
     duschen: {
-      name: 'Duschen ausbauen',
+      name: 'Duschen',
       beschreibung: 'Ein Duschplatz mehr – in jedem Block.',
       basisKosten: 80,
       kostenFaktor: 1.35,
@@ -261,7 +261,7 @@ export const BALANCE = {
       wirkung: 1,
     },
     generator: {
-      name: 'Generator ausbauen',
+      name: 'Strom',
       beschreibung: 'Ein weiterer Generator im Stromraum: mehr Strom für Licht, Pumpen und neue Blöcke.',
       basisKosten: 200,
       kostenFaktor: 1.4,
@@ -269,7 +269,7 @@ export const BALANCE = {
       wirkung: 6,
     },
     pumpe: {
-      name: 'Pumpen ausbauen',
+      name: 'Wasser',
       beschreibung: 'Eine weitere Pumpe samt Tank im Wasserwerk. Pumpen brauchen selbst Strom.',
       basisKosten: 150,
       kostenFaktor: 1.35,
@@ -277,7 +277,7 @@ export const BALANCE = {
       wirkung: 8,
     },
     komfort: {
-      name: 'Bessere Betten',
+      name: 'Betten',
       beschreibung: 'Erst dickere Matratzen, dann Wolldecken – in allen Zellen. Gut geschlafen = weniger Stress.',
       basisKosten: 400,
       kostenFaktor: 3,
@@ -296,7 +296,7 @@ export const BALANCE = {
       maxStufe: 1,
     },
     fernseher: {
-      name: 'Fernseher',
+      name: 'TV',
       beschreibung: 'Ein kleiner Fernseher aufs Regal, in jeder Zelle. Macht deutlich zufriedener.',
       basisKosten: 6000,
       kostenFaktor: 1,
@@ -307,7 +307,7 @@ export const BALANCE = {
       braucht: 'regal',
     },
     ausruestung: {
-      name: 'Schutzausrüstung',
+      name: 'Schutz',
       beschreibung: 'Weste, Helm, Schild: Die Wachen beenden Riots schneller, die Reparatur wird billiger.',
       basisKosten: 800,
       kostenFaktor: 3,
@@ -315,7 +315,7 @@ export const BALANCE = {
       maxStufe: 3,
     },
     kantine: {
-      name: 'Kantine ausbauen',
+      name: 'Küche',
       beschreibung: 'Mehr Tische, mehr Ausgabe: mehr Portionen pro Minute (Köche braucht es trotzdem).',
       basisKosten: 120,
       kostenFaktor: 1.3,
@@ -323,7 +323,7 @@ export const BALANCE = {
       wirkung: 2,
     },
     vertrag: {
-      name: 'Staatsvertrag',
+      name: 'Vertrag',
       beschreibung: 'Bessere Konditionen: höhere Pauschale pro Häftling.',
       basisKosten: 150,
       kostenFaktor: 1.35,
