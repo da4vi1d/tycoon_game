@@ -55,6 +55,7 @@ import * as fmt from './ui/format';
 import { bindUiScale } from './ui/scale';
 import { alarmEnabled, alarmPermission, notify, setTitleAlarm, toggleAlarm } from './ui/alarm';
 import { World } from './world/world';
+import { World3D } from './world3d/world3d';
 import type { Room } from './world/layout';
 
 const TICK_MS = 250;
@@ -274,7 +275,10 @@ $('staff-cards').append(...staffCards.map((c) => c.el));
 
 // ---------- Darstellung ----------
 
-let world: World | null = null;
+/** 3D-Welt (Low-Poly) statt Pixelwelt: Adresse mit ?3d=1 öffnen */
+const use3d = new URLSearchParams(location.search).get('3d') === '1';
+let world: World | World3D | null = null;
+$('credits3d').hidden = !use3d;
 
 function syncWorld() {
   world?.setState({
@@ -293,6 +297,7 @@ function syncWorld() {
     guards: state.staff.wache,
     guardGear: state.levels.ausruestung,
     ...dayPhase(state),
+    hour: clock(state).hour + clock(state).minute / 60,
     hof: { sitz: state.levels.hof > 0, basket: state.levels.basketball > 0, gym: state.levels.gym > 0 },
     bibliothek: state.levels.bibliothek,
     condition: Object.fromEntries(
@@ -694,7 +699,7 @@ bindUiScale();
 render();
 showWelcome(offline);
 
-World.create($('world'), { onRoomClick, onHover })
+(use3d ? World3D.create : World.create)($('world'), { onRoomClick, onHover })
   .then((w) => {
     world = w;
     syncWorld();

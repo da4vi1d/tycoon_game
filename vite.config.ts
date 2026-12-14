@@ -9,6 +9,7 @@ export default defineConfig({
       input: {
         main: 'index.html',
         figuren: 'figuren.html',
+        proto3d: 'proto3d.html',
       },
     },
   },

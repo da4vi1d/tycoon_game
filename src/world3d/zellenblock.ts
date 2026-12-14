@@ -1,0 +1,281 @@
+/**
+ * Baut aus dem bestehenden Grundriss (layout.ts) die 3D-Szene eines Zellenblocks.
+ * Der Grundriss bleibt unverändert – hier wird nur anders gezeichnet.
+ */
+import * as THREE from 'three';
+import { buildLayout, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
+import { COL, Sammler } from './model';
+import { zeichneProp, zeichneZaun } from './props';
+import type { Vorlagen } from './agent';
+
+export interface Ausschnitt { x0: number; y0: number; x1: number; y1: number }
+
+const T = 0.16; // Wanddicke
+const H_HOCH = 1.7;
+const H_NIEDRIG = 0.5;
+const H_TRENN = 1.15;
+
+const inside = (a: Ausschnitt, x: number, y: number) => x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1;
+const rnd = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+
+/** Ganze Welt (alle Räume, Hof, Mauer, Straße) oder nur der Zellenblock */
+export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?: Vorlagen, layoutIn?: Layout, mitFahrzeugen = true) {
+  const layout: Layout = layoutIn ?? (ganz
+    ? buildLayout(12, 4, { furnish: { bed: 1, shelf: true, tv: true }, showers: 4, generators: 2, tanks: 2, hof: { sitz: true, basket: true, gym: true }, bibliothek: 2 })
+    : buildLayout(12, 1, { furnish: { bed: 1, shelf: true, tv: true }, showers: 4 }));
+  const s = new Sammler();
+  const A = ausschnitt;
+
+  // --- Boden: Schachbrett je Raumtyp -------------------------------------------------------
+  const roomTypeAt = (gx: number, gy: number): RoomType | undefined => layout.roomAt(gx, gy)?.type;
+  const BODEN: Partial<Record<RoomType, [string, string]>> = {
+    zelle: [COL.bodenZelle, COL.bodenZelle2], duschen: [COL.bodenDusche, COL.bodenDusche2],
+    aufnahme: ['#8c8a82', '#837f77'], verwaltung: ['#8a8478', '#80796c'], kantine: ['#a39478', '#998a6e'],
+    wachraum: ['#6b7480', '#626b77'], strom: ['#585b60', '#4f5256'], wasser: ['#4f6670', '#475d67'],
+    hof: ['#8d8b82', '#868479'], bibliothek: ['#8a7a62', '#7f7059'], schleuse: ['#6b6b70', '#626268'],
+  };
+  const M = layout.mauer;
+  const imHof = (gx: number, gy: number) => gx >= M.x0 && gx < M.x1 && gy >= M.y0 && gy < M.y1;
+  for (let gx = A.x0; gx < A.x1; gx++) {
+    for (let gy = A.y0; gy < A.y1; gy++) {
+      const t = roomTypeAt(gx, gy);
+      const k = (gx + gy) & 1;
+      if (!t) {
+        // Gelände innerhalb der Mauer: Kies; sonst Rasen (liegt als Ebene darunter)
+        if (ganz && imHof(gx, gy)) s.box(gx + 0.5, -0.04, gy + 0.5, 1, 0.08, 1, k ? '#7b786d' : '#777469', 0, 0.004);
+        continue;
+      }
+      const f = BODEN[t] ?? [COL.bodenFlur, COL.bodenFlur2];
+      s.box(gx + 0.5, -0.04, gy + 0.5, 1, 0.08, 1, k ? f[0] : f[1], 0, 0.004);
+    }
+  }
+  if (ganz) {
+    // Basketballfeld-Linien, Straße mit Mittelstrich
+    const P = layout.props.some((p) => p.kind === 'korb');
+    if (P) {
+      s.box(10.5, 0.002, -11, 6.8, 0.012, 0.05, '#e6e1d4', 0, 0.001);
+      s.cyl(10.5, 0.004, -11, 0.9, 0.9, 0.01, '#e6e1d4', 18);
+      s.cyl(10.5, 0.006, -11, 0.84, 0.84, 0.012, '#7d7a6e', 18);
+    }
+    s.box(-21.5, -0.1, 0, 3, 0.1, 80, '#2c2f33', 0, 0.01);
+    for (let y = -38; y < 40; y += 3) s.box(-21.5, -0.04, y, 0.1, 0.02, 1.4, '#c9a02c', 0, 0.002);
+  }
+  // gelbe Leitlinie im Flur
+  for (let gx = Math.max(A.x0, -2); gx < Math.min(A.x1, 18); gx++) s.box(gx + 0.5, 0.005, 1.0, 0.98, 0.012, 0.05, COL.gelb, 0, 0.002);
+
+  // --- Wände -----------------------------------------------------------------------------
+  const postH = new Map<string, number>();
+  const post = (x: number, y: number, h: number) => {
+    const k = `${x},${y}`;
+    postH.set(k, Math.max(postH.get(k) ?? 0, h));
+  };
+  const wand = (cx: number, cz: number, laenge: number, quer: boolean, h: number, gitter: boolean) => {
+    // quer = Wand läuft entlang x (Kante axis 'y'); sonst entlang z
+    const w = quer ? laenge : T;
+    const d = quer ? T : laenge;
+    if (gitter) {
+      // niedriger Sockel + Gitterstäbe + Handlauf
+      s.box(cx, 0.17, cz, w, 0.34, d, COL.wand);
+      s.box(cx, 0.03, cz, w + 0.02, 0.06, d + 0.02, COL.wandSockel);
+      s.box(cx, h - 0.03, cz, quer ? w : T + 0.04, 0.06, quer ? T + 0.04 : d, COL.gitter);
+      const n = 6;
+      for (let i = 0; i < n; i++) {
+        const o = -laenge / 2 + (laenge / n) * (i + 0.5);
+        s.box(quer ? cx + o : cx, (0.34 + h) / 2, quer ? cz : cz + o, 0.035, h - 0.34, 0.035, COL.gitter, 0, 0.01);
+      }
+    } else {
+      const fleck = rnd(cx * 13 + cz * 7);
+      const ton = fleck < 0.25 ? '#7b7d79' : fleck > 0.8 ? '#969893' : COL.wand;
+      s.box(cx, h / 2, cz, w, h, d, ton);
+      if (fleck > 0.45 && fleck < 0.7) s.box(cx + (quer ? 0.2 : 0), h * 0.62, cz + (quer ? 0 : 0.2), quer ? 0.1 : T + 0.012, h * 0.7, quer ? T + 0.012 : 0.1, '#5f625f', 0, 0.002); // Wasserfleck
+      s.box(cx, 0.11, cz, w + 0.025, 0.22, d + 0.025, COL.wandSockel);
+      s.box(cx, h + 0.02, cz, w + 0.03, 0.05, d + 0.03, COL.wandKappe);
+    }
+  };
+  const typ = (t?: RoomType) => t;
+  for (const e of layout.wallEdges) {
+    const mx = e.axis === 'x' ? e.gx : e.gx + 0.5;
+    const my = e.axis === 'x' ? e.gy + 0.5 : e.gy;
+    if (!inside(A, mx, my)) continue;
+    const ext = !typ(e.a) ? 'hinten' : !typ(e.b) ? 'vorn' : null;
+    const zelleFlur = (typ(e.a) === 'zelle' && typ(e.b) === 'flur') || (typ(e.a) === 'flur' && typ(e.b) === 'zelle');
+    const zelleZelle = typ(e.a) === 'zelle' && typ(e.b) === 'zelle';
+    let h = H_NIEDRIG;
+    let gitter = false;
+    if (ext === 'hinten') h = H_HOCH;
+    else if (ext === 'vorn') h = H_NIEDRIG;
+    else if (zelleFlur) { h = 1.25; gitter = true; }
+    else if (zelleZelle) h = H_TRENN;
+    else h = 0.8;
+    wand(mx, my, 1, e.axis === 'y', h, gitter);
+    if (ext === 'hinten') stacheldraht(s, mx, my, e.axis === 'y', h);
+    const [p1, p2] = e.axis === 'x' ? [[e.gx, e.gy], [e.gx, e.gy + 1]] : [[e.gx, e.gy], [e.gx + 1, e.gy]];
+    post(p1[0], p1[1], h);
+    post(p2[0], p2[1], h);
+  }
+  for (const d of layout.doors) {
+    if (!inside(A, d.cx, d.cy)) continue;
+    const tor = d.kind === 'tor';
+    // Zellentür: Gitterfüllung mit gelbem Rahmen, steht in der Öffnung
+    const quer = d.axis === 'y';
+    const cx = quer ? d.gx + 0.5 : d.gx;
+    const cz = quer ? d.gy : d.gy + 0.5;
+    const hh = tor ? 1.6 : d.kind === 'zelle' ? 1.25 : 1.1;
+    const seite = (o: number) => s.box(quer ? cx + o : cx, hh / 2, quer ? cz : cz + o, quer ? 0.06 : 0.06, hh, 0.06, COL.tuerRahmen, 0, 0.015);
+    seite(-0.47); seite(0.47);
+    s.box(cx, hh - 0.03, cz, quer ? 0.98 : 0.07, 0.07, quer ? 0.07 : 0.98, COL.tuerRahmen, 0, 0.015);
+    for (let i = 0; i < 5; i++) {
+      const o = -0.36 + i * 0.18;
+      s.box(quer ? cx + o : cx, hh / 2 - 0.02, quer ? cz : cz + o, 0.03, hh - 0.1, 0.03, COL.chrom, 0, 0.008);
+    }
+    post(quer ? d.gx : d.gx, quer ? d.gy : d.gy, 1.25);
+  }
+  for (const [k, h] of postH) {
+    const [x, y] = k.split(',').map(Number);
+    s.box(x, h / 2, y, T + 0.03, h, T + 0.03, COL.wand);
+    s.box(x, h + 0.02, y, T + 0.06, 0.05, T + 0.06, COL.wandKappe);
+  }
+
+  // --- Möbel -------------------------------------------------------------------------------
+  for (const p of layout.props) {
+    const r = p.rect;
+    if (!inside(A, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)) continue;
+    if (p.kind === 'hochbett') hochbett(s, p);
+    else if (p.kind === 'klo') klo(s, r);
+    else if (p.kind === 'regal') regal(s, p);
+    else if (p.kind === 'dusche') dusche(s, r);
+    else zeichneProp(s, p, vorlagen);
+  }
+
+  // --- Wandkritzeleien in den Zellen (Strichlisten, Poster) -----------------------------
+  for (const c of layout.cells) {
+    if (!inside(A, c.rect.x0 + 1, c.rect.y0 + 1)) continue;
+    const nord = c.side === 'n';
+    if (!nord) continue; // Rückwand der Südzellen ist niedrig und zeigt weg von der Kamera
+    const z = nord ? c.rect.y0 + T / 2 + 0.006 : c.rect.y1 - T / 2 - 0.006;
+    const x0 = c.rect.x0 + 1.75 + rnd(c.index * 5) * 0.2;
+    const n = 3 + Math.floor(rnd(c.index * 3) * 9);
+    for (let i = 0; i < n; i++) {
+      const gx = x0 + (i % 5) * 0.055 + Math.floor(i / 5) * 0.35;
+      if (gx > c.rect.x1 - 0.2) break;
+      s.box(gx, 1.0, z, 0.014, 0.17, 0.01, '#d8d4c6', 0, 0.001);
+    }
+    if (c.index % 3 === 0) s.box(c.rect.x0 + 1.4, 1.0, z, 0.3, 0.42, 0.012, c.index % 2 ? '#8a3b2e' : '#3e5568', 0, 0.002); // Poster
+    // Lampe (Käfiglampe) an der Rückwand
+    s.box(c.rect.x0 + 1.5, 1.45, z + (nord ? 0.06 : -0.06), 0.16, 0.07, 0.1, '#2a2d30', 0, 0.01);
+    s.box(c.rect.x0 + 1.5, 1.405, z + (nord ? 0.06 : -0.06), 0.12, 0.02, 0.07, '#ffd9a0', 0, 0.002);
+  }
+  // Rostflecken, Risse und dunkle Flecken am Boden
+  for (let n = 0; n < 46; n++) {
+    const gx = A.x0 + rnd(n * 11 + 1) * (A.x1 - A.x0);
+    const gy = A.y0 + rnd(n * 17 + 2) * (A.y1 - A.y0);
+    if (!roomTypeAt(Math.floor(gx), Math.floor(gy))) continue;
+    const art = rnd(n * 3 + 5);
+    if (art < 0.55) s.cyl(gx, 0.006, gy, 0.18 + rnd(n) * 0.4, 0.2 + rnd(n * 2) * 0.4, 0.008, art < 0.1 ? COL.blut : COL.schmutz, 9);
+    else s.box(gx, 0.007, gy, 0.5 + rnd(n) * 0.9, 0.006, 0.02, '#2a2927', rnd(n * 7) * 3, 0.001); // Riss
+  }
+
+  // --- Dreck & Kleinkram (macht den Raum lebendig) ----------------------------------------
+  let i = 0;
+  for (let gx = A.x0; gx < A.x1; gx++) {
+    for (let gy = A.y0; gy < A.y1; gy++) {
+      const t = roomTypeAt(gx, gy);
+      if (!t) continue;
+      const q = rnd(gx * 31 + gy * 17 + 3);
+      if (q > 0.22) continue;
+      const cols = ['#b9b5a6', '#7a3a30', '#5d6872', '#8a7b4a', '#4d4034'];
+      const c = cols[Math.floor(rnd(++i) * cols.length)];
+      s.box(gx + 0.15 + rnd(i * 3) * 0.7, 0.012, gy + 0.15 + rnd(i * 7) * 0.7, 0.07 + rnd(i) * 0.08, 0.02, 0.05 + rnd(i * 5) * 0.07, c, rnd(i * 9) * 3, 0.004);
+    }
+  }
+
+  // Putzeimer, Mülltonne
+  s.cyl(6.4, 0.18, 1.55, 0.15, 0.12, 0.36, '#8a7a2a', 8);
+  s.cyl(6.4, 0.38, 1.55, 0.15, 0.15, 0.03, '#44484c', 8);
+  s.cyl(13.6, 0.26, 0.45, 0.2, 0.17, 0.52, '#3c4247', 8);
+  s.cyl(13.6, 0.53, 0.45, 0.21, 0.21, 0.04, '#2b2f33', 8);
+
+  if (ganz && mitFahrzeugen) {
+    const gelb = (c: THREE.Color) => (c.r > 0.55 && c.g > 0.3 && c.b < 0.12 ? new THREE.Color('#cfd3d4') : c); // gelber Schulbus -> grauer Gefangenentransport
+    if (vorlagen?.['yellow-school-bus']) s.modell(vorlagen['yellow-school-bus'].scene.clone(), -21.5, -6.5, Math.PI / 2 + Math.PI, 0.62, gelb);
+    else zeichneProp(s, { kind: 'bus', rect: { x0: -22.4, y0: -9, x1: -20.6, y1: -4.5 }, room: 'aussen' });
+    if (vorlagen?.['city-taxi']) s.modell(vorlagen['city-taxi'].scene.clone(), -22.2, -17, Math.PI, 0.62);
+    if (vorlagen?.['garbage-truck']) s.modell(vorlagen['garbage-truck'].scene.clone(), -20.9, 19, 0, 0.62);
+    if (vorlagen?.['lifting-barrier-arm']) s.modell(vorlagen['lifting-barrier-arm'].scene.clone(), -19, 0.5, Math.PI / 2, 0.62);
+    if (vorlagen?.['walk-through-security-arch']) s.modell(vorlagen['walk-through-security-arch'].scene.clone(), 1, -11, 0, 0.62);
+  }
+  if (ganz) zeichneZaun(s, layout.fenceEdges, layout.fencePosts, (x, y) => inside(A, x, y));
+
+  // --- Sockel + Rasen ---------------------------------------------------------------------
+  const rooms = layout.rooms.filter((r) => ['zelle', 'duschen'].includes(r.type) || r.id === 'flur');
+  void rooms;
+  const bx0 = A.x0, bx1 = A.x1, by0 = A.y0, by1 = A.y1;
+  if (!ganz) s.box((bx0 + bx1) / 2, -0.32, (by0 + by1) / 2, bx1 - bx0 + 0.2, 0.5, by1 - by0 + 0.2, COL.sockel, 0, 0.03);
+
+  const lampen: { x: number; y: number; z: number }[] = [];
+  for (const c of layout.cells) if (inside(A, c.rect.x0 + 1, c.rect.y0 + 1) && c.index % 4 < 2) lampen.push({ x: c.rect.x0 + 1.5, y: 1.3, z: c.side === 'n' ? c.rect.y0 + 0.5 : c.rect.y1 - 0.5 });
+  return { layout, mesh: s.mesh(), dreiecke: s.dreiecke, lampen };
+}
+
+function hochbett(s: Sammler, p: Prop) {
+  const r = p.rect;
+  const cx = (r.x0 + r.x1) / 2;
+  const cz = (r.y0 + r.y1) / 2;
+  const L = r.y1 - r.y0 - 0.1;
+  const B = r.x1 - r.x0 - 0.16;
+  const kopfN = !p.flip; // Kopfende nach Norden (kleineres y)
+  const kz = kopfN ? r.y0 + 0.2 : r.y1 - 0.2;
+  const dicke = (p.variant ?? 0) >= 1 ? 0.13 : 0.08;
+  const decke = (p.variant ?? 0) >= 2 ? COL.decke2 : COL.decke1;
+  for (const px of [-1, 1]) for (const pz of [-1, 1]) s.box(cx + px * (B / 2 + 0.02), 0.4, cz + pz * (L / 2), 0.07, 0.8, 0.07, COL.bettRahmen, 0, 0.015);
+  for (const y of [0.3, 0.72]) {
+    s.box(cx, y - 0.03, cz, B + 0.08, 0.05, L + 0.05, COL.bettRahmen, 0, 0.012);
+    s.box(cx, y + dicke / 2 - 0.01, cz, B, dicke, L - 0.02, COL.matratze, 0, 0.04);
+    s.box(cx, y + dicke + 0.0, cz + (kopfN ? 0.12 : -0.12), B - 0.02, 0.035, L * 0.62, decke, 0, 0.015);
+    s.box(cx, y + dicke + 0.04, kz, B * 0.8, 0.07, 0.24, COL.kissen, 0, 0.03);
+  }
+  // Leiter an der Ostseite
+  for (let i = 0; i < 4; i++) s.box(r.x1 - 0.02, 0.16 + i * 0.17, cz + (kopfN ? -0.28 : 0.28) * -1 + (kopfN ? 0.2 : -0.2), 0.04, 0.035, 0.28, COL.holzHell, 0, 0.01);
+}
+
+function klo(s: Sammler, r: Rect) {
+  const cz = (r.y0 + r.y1) / 2;
+  s.box(r.x1 - 0.2, 0.17, cz, 0.28, 0.34, 0.34, COL.porzellan, 0, 0.06);
+  s.box(r.x1 - 0.1, 0.5, cz, 0.12, 0.34, 0.34, COL.porzellan, 0, 0.04);
+  s.box(r.x1 - 0.2, 0.355, cz, 0.3, 0.03, 0.36, '#d9dede', 0, 0.01);
+}
+
+function regal(s: Sammler, p: Prop) {
+  const r = p.rect;
+  const cx = (r.x0 + r.x1) / 2;
+  const z = r.y0 + 0.2;
+  s.box(cx, 0.55, z, 0.9, 0.06, 0.3, COL.holz, 0, 0.012);
+  s.box(cx, 0.28, z, 0.9, 0.56, 0.3, COL.holzHell, 0, 0.02);
+  s.box(cx, 0.28, z + 0.01, 0.82, 0.46, 0.3, '#7b5530', 0, 0.01);
+  for (let i = 0; i < 4; i++) s.box(cx - 0.3 + i * 0.12, 0.38, z + 0.08, 0.07, 0.2 + (i % 2) * 0.04, 0.16, ['#c9503a', '#4f8fc0', '#d8c15a', '#5d9b5a'][i], 0, 0.008);
+  if ((p.variant ?? 0) >= 1) {
+    s.box(cx, 0.72, z, 0.46, 0.26, 0.2, COL.tv, 0, 0.02);
+    s.box(cx, 0.73, z + 0.105, 0.4, 0.2, 0.012, COL.tvGlas, 0, 0.004);
+    s.box(cx, 0.57, z, 0.12, 0.04, 0.12, COL.tv, 0, 0.01);
+  }
+}
+
+function dusche(s: Sammler, r: Rect) {
+  const cx = (r.x0 + r.x1) / 2;
+  const z = r.y0 + 0.1;
+  s.box(cx, 0.9, z, 0.04, 1.8, 0.04, COL.chrom, 0, 0.01);
+  s.box(cx, 1.55, z + 0.1, 0.22, 0.05, 0.22, COL.chrom, 0, 0.02);
+  s.box(cx, 0.01, z + 0.45, 0.8, 0.02, 0.8, '#78b9c0', 0, 0.005);
+}
+
+/** Stacheldraht: Draht mit Zacken und schrägen Pfosten oben auf der Mauer */
+function stacheldraht(s: Sammler, mx: number, my: number, quer: boolean, h: number) {
+  const y = h + 0.24;
+  s.box(mx, y, my, quer ? 1 : 0.02, 0.02, quer ? 0.02 : 1, '#1e2023', 0, 0.001);
+  s.box(mx, y - 0.1, my, quer ? 1 : 0.02, 0.02, quer ? 0.02 : 1, '#1e2023', 0, 0.001);
+  for (const o of [-0.45, 0, 0.45]) s.box(quer ? mx + o : mx, h + 0.13, quer ? my : my + o, 0.03, 0.26, 0.03, '#2a2d30', 0, 0.002);
+  for (let i = 0; i < 5; i++) {
+    const o = -0.4 + i * 0.2;
+    s.box(quer ? mx + o : mx, y - 0.05, quer ? my : my + o, 0.035, 0.035, 0.035, '#6e747a', 0.8, 0.001);
+  }
+}

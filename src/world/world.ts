@@ -108,6 +108,8 @@ export interface WorldState {
   bibliothek: number;
   /** Zustand der Räume je Raumtyp: -1 Ruine, 0 ranzig … 3 top */
   condition: Record<string, number>;
+  /** Uhrzeit in Stunden (0–24, mit Bruchteil) – nur die 3D-Welt nutzt sie für das Tageslicht */
+  hour?: number;
 }
 
 /** Bodensorten ohne Zustand (nur eine Stufe) */
