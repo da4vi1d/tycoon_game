@@ -30,10 +30,23 @@ function reihe(s: Sammler, v: Vorlagen | undefined, name: string, r: Rect, breit
   return true;
 }
 
-/** Kleinteile (Prop 'ding', variant = Index): Modell und Maßstab */
-const DINGE: { name: string; mass: number }[] = [
+/** Farbe entsättigen und abdunkeln: Teile aus bunten Kits (Sportplatz, Baustelle) werden grau und gebraucht */
+const verblassen = (c: THREE.Color): THREE.Color => {
+  const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
+  return new THREE.Color(l * 0.8 + c.r * 0.2, l * 0.8 + c.g * 0.2, l * 0.8 + c.b * 0.2).multiplyScalar(0.8);
+};
+
+/** Kleinteile (Prop 'ding', variant = Index): Modell, Maßstab, Höhe über dem Boden, ggf. Umfärbung */
+const DINGE: { name: string; mass: number; y?: number; grau?: boolean }[] = [
   { name: 'manual-pallet-jack', mass: 0.5 }, { name: 'forklift-battery-charger', mass: 0.62 }, { name: 'pedestal-drawer-unit', mass: 0.62 },
   { name: 'site-tool-vault', mass: 0.5 }, { name: 'tool-case', mass: 0.62 }, { name: 'wet-floor-sign', mass: 0.62 },
+  // 6–13: Küche (Restaurant-Kit, Einzelteile)
+  { name: 'commercial-range', mass: 0.8 }, { name: 'extraction-canopy', mass: 0.8, y: 1.35 }, { name: 'stainless-prep-table', mass: 0.85 },
+  { name: 'drinks-fridge', mass: 0.8 }, { name: 'wire-shelving-rack', mass: 0.85 }, { name: 'waste-sorting-station', mass: 0.8 },
+  { name: 'bus-tub-trolley', mass: 0.75 }, { name: 'back-bar-shelf-unit', mass: 0.6 },
+  // 14–18: Hof (Stadion-/Skatepark-Kit, grau verwittert)
+  { name: 'ground-litter-bin', mass: 1.0, grau: true }, { name: 'site-lighting-tower', mass: 0.4, grau: true }, { name: 'abandoned-shopping-trolley', mass: 0.8, grau: true },
+  { name: 'blocking-sled', mass: 0.85, grau: true }, { name: 'ball-cart', mass: 0.85, grau: true },
 ];
 
 export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
@@ -59,7 +72,16 @@ export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
       s.box(cx, 0.46, cz, w, 0.06, d, kantine ? '#7d7466' : COL.holz);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) s.box(cx + sx * (w / 2 - 0.06), 0.22, cz + sz * (d / 2 - 0.06), 0.06, 0.44, 0.06, COL.bettRahmen);
       if (kantine) for (const sz of [-1, 1]) s.box(cx, 0.26, cz + sz * (d / 2 + 0.2), w, 0.05, 0.22, '#5e5a52'); // Bänke
-      else { s.box(cx - w * 0.2, 0.52, cz, 0.3, 0.05, 0.22, '#b9b6a8'); s.box(cx + w * 0.2, 0.56, cz, 0.2, 0.12, 0.16, '#2c3034'); } // Papiere, Monitor
+      else if (p.room === 'bibliothek') {
+        // Lesetisch: aufgeschlagene Bücher, Bücherstapel, Tischlampe
+        s.box(cx - w * 0.25, 0.51, cz - d * 0.15, 0.3, 0.04, 0.22, '#b9b6a8');
+        s.box(cx - w * 0.05, 0.52, cz + d * 0.15, 0.24, 0.05, 0.18, '#8a3b2e');
+        s.box(cx + w * 0.15, 0.53, cz - d * 0.1, 0.22, 0.07, 0.16, '#3e5568');
+        s.box(cx + w * 0.35, 0.49, cz, 0.12, 0.02, 0.12, '#2a2d30');
+        s.cyl(cx + w * 0.35, 0.62, cz, 0.012, 0.012, 0.26, '#2a2d30', 5);
+        s.box(cx + w * 0.35, 0.78, cz, 0.16, 0.07, 0.14, '#3c3f43');
+        s.box(cx + w * 0.35, 0.74, cz, 0.12, 0.02, 0.1, '#ffd9a0', 0, 0.002);
+      } else { s.box(cx - w * 0.2, 0.52, cz, 0.3, 0.05, 0.22, '#b9b6a8'); s.box(cx + w * 0.2, 0.56, cz, 0.2, 0.12, 0.16, '#2c3034'); } // Papiere, Monitor
       break;
     }
     case 'schrank':
@@ -121,13 +143,29 @@ export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
       for (const sx of [-1, 1]) s.cyl(cx + sx * (w / 2 - 0.1), 0.9, cz, 0.05, 0.05, 1.8, '#4d5660', 8);
       s.box(cx, 1.78, cz, w - 0.1, 0.05, 0.05, COL.chrom);
       break;
-    case 'buecherregal':
-      s.box(cx, 0.8, cz, w, 1.6, d, COL.holz);
+    case 'buecherregal': {
+      // offenes Regal: Rückwand, Seitenwände, Böden und Bücher; Buchseite nach +z (rot 0), +x (1), −z (2), −x (3)
+      const rot = (p.rot ?? 0) % 4;
+      const fx = rot === 1 ? 1 : rot === 3 ? -1 : 0, fz = rot === 0 ? 1 : rot === 2 ? -1 : 0;
+      const L = rot % 2 === 0 ? w : d, T = rot % 2 === 0 ? d : w;
+      // lokal: o = entlang des Regals, f = Richtung Buchseite (von der Mitte aus), y = Höhe
+      const put = (o: number, y: number, f: number, l: number, h: number, t: number, c: string) =>
+        s.box(cx + (rot % 2 === 0 ? o : fx * f), y, cz + (rot % 2 === 0 ? fz * f : o), rot % 2 === 0 ? l : t, h, rot % 2 === 0 ? t : l, c, 0, 0.005);
+      put(0, 0.8, -T / 2 + 0.03, L, 1.6, 0.06, '#4a3623'); // Rückwand
+      for (const so of [-1, 1]) put(so * (L / 2 - 0.03), 0.8, 0, 0.06, 1.6, T, COL.holz);
+      put(0, 1.6, 0, L, 0.05, T, COL.holz);
       for (let i = 0; i < 4; i++) {
-        s.box(cx, 0.24 + i * 0.4, cz + d / 2 - 0.02, w - 0.08, 0.04, 0.03, COL.holzHell);
-        for (let j = 0; j < Math.floor(w / 0.16); j++) s.box(cx - w / 2 + 0.1 + j * 0.15, 0.4 + i * 0.4, cz + d / 2 - 0.05, 0.1, 0.24 + ((j * 5 + i) % 3) * 0.04, 0.12, ['#8a3b2e', '#3e5568', '#6f7a3a', '#b9b6a8', '#5d4a6e'][(j + i * 2) % 5], 0, 0.005);
+        put(0, 0.04 + i * 0.4, 0, L - 0.1, 0.04, T, COL.holzHell);
+        const farben = ['#8a3b2e', '#3e5568', '#6f7a3a', '#b9b6a8', '#5d4a6e', '#7a6a3a'];
+        let o = -L / 2 + 0.12;
+        for (let j = 0; o < L / 2 - 0.14; j++) {
+          const bw = 0.07 + ((j * 7 + i * 3) % 3) * 0.025, bh = 0.24 + ((j * 5 + i) % 3) * 0.05;
+          if ((j * 11 + i * 5) % 9 !== 0) put(o + bw / 2, 0.06 + i * 0.4 + bh / 2, T / 2 - 0.12, bw, bh, 0.16, farben[(j + i * 2) % farben.length]);
+          o += bw + 0.012;
+        }
       }
       break;
+    }
     case 'wachturm':
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) s.cyl(cx + sx * (w / 2 - 0.1), 1.2, cz + sz * (d / 2 - 0.1), 0.07, 0.09, 2.4, '#4a4f57', 6);
       s.box(cx, 2.4, cz, w, 0.1, d, '#3a3f44');
@@ -282,7 +320,7 @@ export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
     }
     case 'ding': {
       const d = DINGE[p.variant ?? 0];
-      if (d && v?.[d.name]) s.modell(v[d.name].scene.clone(), cx, cz, viertel, d.mass);
+      if (d && v?.[d.name]) s.modell(v[d.name].scene.clone(), cx, cz, viertel, d.mass, d.grau ? verblassen : undefined, d.y ?? 0);
       break;
     }
     case 'tafel':

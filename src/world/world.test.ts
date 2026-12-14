@@ -132,7 +132,10 @@ describe('Layout', () => {
         for (const b of c.beds) expect(seen.has(`${Math.floor(b.x)},${Math.floor(b.y)}`)).toBe(true);
       }
       expect(seen.has('-5,-3')).toBe(true); // Verwaltung
-      expect(seen.has('-10,-11')).toBe(true); // Kantine, hinterste Ecke
+      expect(seen.has('12,-5')).toBe(true); // Kantine, hinterste Ecke
+      expect(seen.has('11,-14')).toBe(true); // Küche
+      expect(seen.has('-12,-12')).toBe(true); // Bibliothek
+      expect(seen.has('26,-21')).toBe(true); // Hof
       expect(seen.has('-7,6')).toBe(true); // Wachraum
       for (let w = 0; w < L.wings; w++) for (const sp of L.showers[w]) expect(seen.has(`${Math.floor(sp.x)},${Math.floor(sp.y)}`)).toBe(true);
     }
@@ -147,7 +150,7 @@ describe('Layout', () => {
       expect(L.props.filter((p) => p.kind === 'tisch' && p.room === 'kantine')).toHaveLength(t);
       expect(L.seats).toHaveLength(t * SEATS_PER_TABLE);
       for (const s of L.seats) expect(L.roomAt(s.x, s.y)?.type).toBe('kantine');
-      for (const s of L.cookSpots) expect(L.roomAt(s.x, s.y)?.type).toBe('kantine');
+      for (const s of L.cookSpots) expect(L.roomAt(s.x, s.y)?.type).toBe('kueche');
       // Sitzplätze liegen nicht auf einem Tisch
       for (const s of L.seats) {
         for (const p of L.props.filter((p) => p.kind === 'tisch')) {
@@ -490,7 +493,7 @@ describe('Tagesablauf (Kantine, Nachtruhe)', () => {
       c.update(0.05);
       c.persons.forEach((p, k) => {
         expect(crossesWall(L, before[k][0], before[k][1], p.x, p.y), `${before[k]} → ${p.x},${p.y}`).toBe(false);
-        expect(['zelle', 'flur', 'kantine', 'duschen']).toContain(L.roomAt(p.x, p.y)?.type);
+        expect(['zelle', 'flur', 'kantine', 'duschen', 'schleuse']).toContain(L.roomAt(p.x, p.y)?.type);
       });
       onStep?.();
     }

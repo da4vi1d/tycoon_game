@@ -15,7 +15,7 @@ describe('Schleusen (funktional)', () => {
   const offen = (c: Crowd, id: string) => c.gateOpen(id);
 
   it('jede Schleuse hat zwei Tore, die sich gegenseitig kennen, und je ein festes Gitter plus Schiebeflügel', () => {
-    for (const id of ['nord', 'sued', 'hof']) {
+    for (const id of ['nord', 'sued', 'hof', 'kant', 'bib']) {
       const a = L.gates.find((g) => g.id.startsWith(id) && g.id.endsWith('o'))!;
       const b = L.gates.find((g) => g.id.startsWith(id) && g.id.endsWith('w'))!;
       expect(a.partner).toBe(b.id);
@@ -97,6 +97,8 @@ describe('Schleusen (funktional)', () => {
     const c = new Crowd(L);
     c.sync(2, true);
     c.setSchedule({ meal: false, night: false, riot: true });
+    c.persons[0].x = -1;
+    c.persons[0].y = -12;
     c.update(0.1);
     expect(offen(c, 'hof-w')).toBe(true);
   });

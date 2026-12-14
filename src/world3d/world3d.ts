@@ -239,8 +239,18 @@ export class World3D {
       }
     }
 
-    // kaltes Licht in den Querfluren und Räumen der Flügel
-    for (const [x, z] of [[-14, -14], [-8, -18], [-19, -10], [-12, 23]]) {
+    // Flutlichttürme im Hof (Baustellen-Lichtmasten): leuchten nur nachts
+    for (const pr of L.props) {
+      if (pr.kind !== 'ding' || pr.variant !== 15) continue;
+      const p = new THREE.PointLight('#fff0c8', 12, 15, 1.4);
+      p.position.set((pr.rect.x0 + pr.rect.x1) / 2, 2.6, (pr.rect.y0 + pr.rect.y1) / 2);
+      this.scene.add(p);
+      this.lichtListe.push(p);
+      this.lampen.push({ licht: p, basis: 12 });
+      this.flutLichter.push(p);
+    }
+    // kaltes Licht in den Querfluren und Räumen der Flügel (dazu Bibliothek, Küche und Kantine)
+    for (const [x, z] of [[-14, -14], [-8, -18], [-19, -10], [-12, 23], [-9, -9.5], [6, -12.5], [8, -7]]) {
       const p = new THREE.PointLight('#a9d6ff', 4, 7, 1.6);
       p.position.set(x, 1.5, z);
       this.scene.add(p);

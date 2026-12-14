@@ -7,11 +7,11 @@
  *
  * Koordinaten in Kacheln (gx rechts-unten, gy links-unten, siehe iso.ts).
  *
- *            Kantine ── Flur (Nordarm)
- *            Verwaltung   │
- *   Tor →  Aufnahme ── Flur ═══ Zellengang (Zellen links & rechts, je 3×3)
- *                        │
- *                        ╞═══ weiterer Zellengang (ab 13. Zellenpaar) …
+ *   Verwaltungsflügel ─ Querflur            Hof (Nordosten, nur Maschendraht)
+ *   Bibliothek ──────── Schleuse ┐          Küche + Kantine (Schleuse)
+ *   Tor →  Aufnahme ─────── Flur ═══ Zellengang (Zellen links & rechts, je 4×4)
+ *   Fahrzeughof                 │
+ *                               ╞═══ weiterer Zellengang (ab 13. Zellenpaar) …
  */
 import type { StaffId, UpgradeId } from '../game/balance';
 import { UNITS } from './iso';
@@ -26,7 +26,7 @@ export interface Rect {
 
 export type RoomType =
   | 'zelle' | 'flur' | 'aufnahme' | 'verwaltung' | 'kantine' | 'duschen' | 'wachraum' | 'strom' | 'wasser' | 'hof' | 'bibliothek' | 'schleuse'
-  | 'umkleide' | 'krankenstation' | 'rueckgabe' | 'lager' | 'waescherei' | 'schalterbuero';
+  | 'umkleide' | 'krankenstation' | 'rueckgabe' | 'lager' | 'waescherei' | 'schalterbuero' | 'kueche';
 
 export interface Room {
   id: string;
@@ -102,24 +102,35 @@ export const STRASSE: Rect = { x0: -32, y0: -40, x1: -29, y1: 40 };
 /** Die Fahrzeuge fahren auf dieser x-Linie (Mitte der rechten Spur, Front zeigt nach +y) */
 export const STRASSE_SPUR_X = -30.5;
 
-/** Hof (Freigelände, innerhalb der Mauer) – zwei kleine Zipfel am Flur, Hauptfläche dahinter */
+/**
+ * Hof (Nordosten, Freigelände innerhalb der Mauer): eine große Fläche, nur von Maschendraht umgeben.
+ * Die Hof-Schleuse sitzt am nördlichen Ende des Hauptflurs (Tore bei x = 0 und x = 2).
+ */
 export const HOF_RECTS: Rect[] = [
-  { x0: 0, y0: -14, x1: 2, y1: -12 },
-  { x0: 0, y0: -10, x1: 2, y1: -8 },
-  { x0: 2, y0: -14, x1: 18, y1: -8 },
+  { x0: 0, y0: -22, x1: 28, y1: -17 },
+  { x0: 2, y0: -17, x1: 28, y1: -15 },
+  // Südteil des Hofs neben der Kantine: freie Fläche zum Herumstehen und Sitzen
+  { x0: 13, y0: -15, x1: 28, y1: -4 },
 ];
-/** Schleuse zwischen Flur und Hof: zwei Gittertüren hintereinander */
-export const SCHLEUSE: Rect = { x0: 0, y0: -12, x1: 2, y1: -10 };
+export const SCHLEUSE: Rect = { x0: 0, y0: -17, x1: 2, y1: -15 };
 /** Weg zum Hof: Querlinie y der Schleuse */
-export const SCHLEUSE_Y = -11;
-export const BIBLIOTHEK: Rect = { x0: 0, y0: -8, x1: 7, y1: -4 };
-/** y-Linie des Eingangs der Bibliothek (Westwand, zwei Kacheln hoch) */
-export const BIB_DOOR_Y = -5;
+export const SCHLEUSE_Y = -16;
+/**
+ * Bibliothek (Westseite des Hauptflurs, zwischen Verwaltungsflügel und Aufnahme): ein Raum mit der Schleuse in der Ostwand,
+ * die Streifen darum gehören zur Bibliothek.
+ */
+export const BIB_RECTS: Rect[] = [
+  { x0: -14, y0: -13, x1: -2, y1: -10 },
+  { x0: -14, y0: -10, x1: -4, y1: -8 },
+  { x0: -14, y0: -8, x1: -2, y1: -6 },
+];
+export const BIB_SCHLEUSE: Rect = { x0: -4, y0: -10, x1: -2, y1: -8 };
+export const BIBLIOTHEK: Rect = { x0: -14, y0: -13, x1: -2, y1: -6 };
 /** Wege im Hof und in der Bibliothek laufen auf diesen freien Linien (zwischen den Möbeln) */
-export const HOF_LANE_Y = -11.75;
-export const BIB_LANE_Y = -5.9;
+export const HOF_LANE_Y = -16.5;
+export const BIB_LANE_Y = -9.5;
 /** Basketballplatz im Hof (Boden mit Linien) */
-export const PLATZ: Rect = { x0: 7, y0: -13, x1: 14, y1: -9 };
+export const PLATZ: Rect = { x0: 9, y0: -21, x1: 16, y1: -17 };
 
 /** Höhe der oberen Matratze in Bildschirmpixeln: so weit steht eine Figur oben über dem Boden */
 export const BUNK_LIFT = 22;
@@ -127,11 +138,24 @@ export const BUNK_LIFT = 22;
 /** Kantine: Tische kommen mit dem Ausbau dazu (Stufe 0 = 1 Tisch), mehr passen nicht in den Raum */
 export const MAX_TABLES = 6;
 export const SEATS_PER_TABLE = 6;
-export const KANTINE: Rect = { x0: -12, y0: -13, x1: -2, y1: -5 };
-/** Türkachse der Kantine: hier kommt man aus dem Nordarm des Flurs herein */
-export const KANTINE_DOOR_Y = -6.5;
-/** Gang in der Kantine zwischen Tischen und Ostwand */
-export const KANTINE_AISLE_X = -3.25;
+/**
+ * Küche und Kantine (Nordosten, östlich des Hauptflurs, südlich vom Hof). Die Küche liegt im Norden, in der Wand
+ * zwischen Küche und Speisesaal ist die Ausgabe-Durchreiche, die Köche stehen dahinter.
+ * Die Kantinen-Schleuse (Tore bei x = 0 und x = 2) liegt zwischen Hauptflur und Speisesaal und steht zum Essen offen.
+ */
+export const KUECHE: Rect = { x0: 0, y0: -15, x1: 13, y1: -11 };
+export const KANTINE_RECTS: Rect[] = [
+  { x0: 0, y0: -11, x1: 13, y1: -9 },
+  { x0: 2, y0: -9, x1: 13, y1: -7 },
+  { x0: 0, y0: -7, x1: 13, y1: -4 },
+];
+export const KANTINE_SCHLEUSE: Rect = { x0: 0, y0: -9, x1: 2, y1: -7 };
+export const KANTINE: Rect = { x0: 0, y0: -11, x1: 13, y1: -4 };
+/** Weg in die Kantine: Linie y durch die Schleuse (zweite Kachel) und Gang in der Kantine zwischen Schleuse und Tischen */
+export const KANTINE_DOOR_Y = -8.5;
+export const KANTINE_AISLE_X = 2.9;
+/** Wand zwischen Küche und Speisesaal; die Ausgabe sitzt in dieser Linie */
+export const AUSGABE_Y = -11;
 /**
  * Verwaltungsflügel (Nordwesten, eigenes Gebäude): Querflur mit Schleuse zum Hauptflur,
  * nördlich davon Büro, Wärterbüro (Wachraum) und Umkleide, südlich die Krankenstation.
@@ -242,8 +266,8 @@ export interface Gate {
   y1: number;
   /** Das Gegentor derselben Schleuse (nie gleichzeitig offen) */
   partner: string | null;
-  /** Wann das Tor von selbst offen steht: nie / tagsüber bei Massenbewegungen / im Freigang (Hof) */
-  mass: 'nie' | 'tag' | 'hof';
+  /** Wann das Tor von selbst offen steht: nie / tagsüber bei Massenbewegungen / im Freigang (Hof) / zum Essen (Kantine) / in der Freizeit (Bibliothek) */
+  mass: 'nie' | 'tag' | 'hof' | 'essen' | 'bib';
 }
 
 /**
@@ -378,10 +402,10 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   for (let w = 0; w < wings; w++) {
     flurRects.push({ x0: 0, y0: w * WING_PITCH, x1: WING_LEN, y1: w * WING_PITCH + 2 });
   }
-  // Hauptflur zwischen Aufnahme und den Zellengängen: nach Norden bis zum Verwaltungsflügel (Nordarm, Kantine, Hof),
+  // Hauptflur zwischen Aufnahme und den Zellengängen: nach Norden bis zur Hof-Schleuse (Verwaltungsflügel, Bibliothek, Küche, Kantine, Hof),
   // nach Süden bis zum Versorgungsflügel
   flurRects.push({ x0: -2, y0: 0, x1: 0, y1: Math.max(SPINE_MIN_Y1, (wings - 1) * WING_PITCH + 2) });
-  flurRects.push({ x0: -2, y0: -15, x1: 0, y1: 0 });
+  flurRects.push({ x0: -2, y0: -17, x1: 0, y1: 0 });
   // Querflure der beiden Flügel (hinter je einer Schleuse)
   flurRects.push({ ...NORD_FLUR }, { ...SUED_FLUR });
   rooms.push({ id: 'flur', type: 'flur', name: 'Flur', rects: flurRects, group: 'flur' });
@@ -411,9 +435,13 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
     name: 'Kantine',
     upgrade: 'kantine',
     staff: 'koch',
-    rects: [KANTINE],
+    rects: KANTINE_RECTS,
     group: 'kantine',
   };
+  // Küche: eigener Raum nördlich der Kantine (Köche, Herde, Kühlung); gehört zum Kantine-Ausbau
+  const kueche: Room = { id: 'kueche', type: 'kueche', name: 'Küche', upgrade: 'kantine', staff: 'koch', rects: [KUECHE], group: 'kueche' };
+  const kantineSchleuse: Room = { id: 'schleuse-kantine', type: 'schleuse', name: 'Schleuse', rects: [KANTINE_SCHLEUSE], group: 'schleuse-kantine' };
+  const bibSchleuse: Room = { id: 'schleuse-bib', type: 'schleuse', name: 'Schleuse', rects: [BIB_SCHLEUSE], group: 'schleuse-bib' };
   // Verwaltungsflügel: Büro (Staatsvertrag), Wärterbüro (Wachen), Umkleide, Krankenstation
   const verwaltung: Room = { id: 'verwaltung', type: 'verwaltung', name: 'Verwaltung', upgrade: 'vertrag', rects: [BUERO], group: 'verwaltung' };
   const wachraum: Room = { id: 'wachraum', type: 'wachraum', name: 'Wärterbüro', staff: 'wache', rects: [WACHRAUM], group: 'wachraum' };
@@ -429,11 +457,11 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   const hofOpt = opts.hof ?? { sitz: false, basket: false, gym: false };
   const bibLevel = Math.max(0, Math.min(2, Math.floor(opts.bibliothek ?? 0)));
   const hof: Room = { id: 'hof', type: 'hof', name: 'Hof', upgrade: 'hof', rects: HOF_RECTS, group: 'hof' };
-  const bibliothek: Room = { id: 'bibliothek', type: 'bibliothek', name: 'Bibliothek', upgrade: 'bibliothek', rects: [BIBLIOTHEK], group: 'bibliothek' };
+  const bibliothek: Room = { id: 'bibliothek', type: 'bibliothek', name: 'Bibliothek', upgrade: 'bibliothek', rects: BIB_RECTS, group: 'bibliothek' };
   const schleuse: Room = { id: 'schleuse', type: 'schleuse', name: 'Schleuse', rects: [SCHLEUSE], group: 'schleuse' };
   rooms.push(
     aufnahme, schalterbuero, rueckgabe, kantine, verwaltung, wachraum, umkleide, krankenstation, nordSchleuse,
-    waescherei, lager, stromraum, wasserwerk, suedSchleuse, hof, bibliothek, schleuse,
+    waescherei, lager, stromraum, wasserwerk, suedSchleuse, hof, bibliothek, schleuse, kueche, kantineSchleuse, bibSchleuse,
   );
   const doors: Door[] = [];
   const gates: Gate[] = [];
@@ -457,12 +485,15 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
     }
     gates.push({ id, gx, y0, y1: y0 + 2, partner, mass });
   };
-  // Bibliothek: Tür in der Westwand (vom Nordarm des Flurs)
-  addDoor(0, BIB_DOOR_Y - 1, 'x', 'bibliothek');
-  addDoor(0, BIB_DOOR_Y, 'x', 'bibliothek');
   // Hof-Schleuse: zwei Gittertore hintereinander (Flur → Schleuse → Hof), nur im Freigang offen
   addGate('hof-w', 0, SCHLEUSE_Y - 1, 'hof-o', 'hof', 'erste');
   addGate('hof-o', 2, SCHLEUSE_Y - 1, 'hof-w', 'hof', 'erste');
+  // Kantinen-Schleuse (Flur → Schleuse → Speisesaal): steht zur Essenszeit offen
+  addGate('kant-w', 0, KANTINE_SCHLEUSE.y0, 'kant-o', 'essen', 'erste');
+  addGate('kant-o', 2, KANTINE_SCHLEUSE.y0, 'kant-w', 'essen', 'erste');
+  // Bibliotheks-Schleuse (Flur → Schleuse → Bibliothek): offen in der Freizeit
+  addGate('bib-o', -2, BIB_SCHLEUSE.y0, 'bib-w', 'bib', 'erste');
+  addGate('bib-w', -4, BIB_SCHLEUSE.y0, 'bib-o', 'bib', 'erste');
   // Verwaltungsflügel: Schleuse zwischen Hauptflur und Querflur (Tore bei x = −2 und x = −4)
   addGate('nord-o', -2, NORD_SCHLEUSE.y0, 'nord-w', 'nie');
   addGate('nord-w', -4, NORD_SCHLEUSE.y0, 'nord-o', 'nie');
@@ -563,23 +594,24 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
     const cx = SCHALTER_X0 + i * SCHALTER_PITCH;
     props.push({ kind: 'tresen', rect: { x0: cx - 0.6875, y0: -0.8125, x1: cx + 0.6875, y1: -0.1875 }, room: 'aufnahme' });
   }
-  // Kantine ↔ Nordarm des Flurs (Ostwand der Kantine)
-  addDoor(-2, -7, 'x', 'kantine');
-  addDoor(-2, -6, 'x', 'kantine');
+  // Küche: Dienst-Tür zum Hauptflur (Lieferungen, Personal)
+  feuertuer(0, -13, 'x');
+  // Wand zwischen Küche und Speisesaal: nur die Durchreiche (Ausgabe) ist offen
+  for (let gx = 4; gx < 12; gx++) openings.add(edgeKey(gx, AUSGABE_Y, 'y'));
 
-  // Kantine: Essensausgabe an der Nordwand (die Köche stehen dahinter), Tische davor
+  // Kantine: Essensausgabe in der Wand zwischen Küche und Speisesaal (die Köche stehen in der Küche dahinter), Tische davor
   // Die Ausgabe besteht aus 5 Stücken à 1,5 Kacheln – ein langes Möbel ließe sich nicht richtig
   // tiefensortieren (die Köche dahinter würden mal davor, mal dahinter gezeichnet)
   for (let i = 0; i < 5; i++) {
-    const x0 = -11.5 + i * 1.5;
-    props.push({ kind: 'ausgabe', rect: { x0, y0: -12, x1: x0 + 1.5, y1: -11.375 }, room: 'kantine' });
+    const x0 = 4 + i * 1.5;
+    props.push({ kind: 'ausgabe', rect: { x0, y0: AUSGABE_Y - 0.1, x1: x0 + 1.5, y1: AUSGABE_Y + 0.525 }, room: 'kantine' });
   }
-  // je Ausgabe-Stück ein Koch, mittig dahinter (Reihenfolge: erst die Mitte, dann nach außen)
-  const cookSpots = [2, 1, 3, 0, 4].map((i) => ({ x: -11.5 + i * 1.5 + 0.75, y: -12.5 }));
+  // je Ausgabe-Stück ein Koch, mittig dahinter in der Küche (Reihenfolge: erst die Mitte, dann nach außen)
+  const cookSpots = [2, 1, 3, 0, 4].map((i) => ({ x: 4 + i * 1.5 + 0.75, y: AUSGABE_Y - 0.7 }));
   const seats: { x: number; y: number }[] = [];
   // Tische in zwei Spalten × drei Reihen; neue Tische kommen erst nah an der Ausgabe dazu
-  const rowY = [-10, -8.25, -6.5];
-  const colX = [-7.5, -11.5];
+  const rowY = [-9, -7.25, -5.5];
+  const colX = [4, 8.5];
   for (let t = 0; t < tables; t++) {
     const yc = rowY[Math.floor(t / 2)];
     const x0 = colX[t % 2];
@@ -719,59 +751,108 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
     return { gx, gy };
   });
 
-  // --- Hof, Bibliothek: Einrichtung oder Ruine ---
+  // --- Küche: Herde mit Abzug an der Nordwand, Arbeitstische, Kühlung, Regale (Köche stehen vor der Ausgabe) ---
+  props.push({ kind: 'ding', variant: 6, rect: { x0: 4.2, y0: -14.8, x1: 5.0, y1: -14.1 }, room: 'kueche' });
+  props.push({ kind: 'ding', variant: 6, rect: { x0: 5.2, y0: -14.8, x1: 6.0, y1: -14.1 }, room: 'kueche' });
+  props.push({ kind: 'ding', variant: 7, rect: { x0: 4.2, y0: -14.9, x1: 6.0, y1: -14.1 }, room: 'kueche' });
+  props.push({ kind: 'ding', variant: 8, rect: { x0: 7.0, y0: -13.9, x1: 8.2, y1: -13.3 }, room: 'kueche' });
+  props.push({ kind: 'ding', variant: 8, rect: { x0: 8.5, y0: -13.9, x1: 9.7, y1: -13.3 }, room: 'kueche' });
+  props.push({ kind: 'ding', variant: 9, rect: { x0: 10.4, y0: -14.8, x1: 11.2, y1: -14.2 }, room: 'kueche' });
+  props.push({ kind: 'ding', variant: 10, rect: { x0: 11.7, y0: -14.8, x1: 12.4, y1: -14.2 }, room: 'kueche' });
+  props.push({ kind: 'ding', variant: 11, rect: { x0: 0.4, y0: -14.8, x1: 1.0, y1: -14.2 }, room: 'kueche' });
+  props.push({ kind: 'ding', variant: 12, rect: { x0: 2.2, y0: -14.8, x1: 3.0, y1: -14.2 }, room: 'kueche', rot: 0 });
+  props.push({ kind: 'ding', variant: 13, rect: { x0: 12.2, y0: -14.6, x1: 12.8, y1: -13.2 }, room: 'kueche', rot: 3 });
+
+  // --- Hof: Asphalt, Maschendraht, Sitzbereich, Basketball, Gym (Ruine: Schutt) ---
   const spots: Layout['spots'] = { sitz: [], platz: [], gym: [], lesen: [] };
   const rubble = (list: Rect[], room: string) => {
     for (const r of list) props.push({ kind: 'schutt', rect: r, room, variant: 0 });
   };
+  // Dinge, die zum Hof gehören, auch wenn er noch Ruine ist: Mülltonnen, Flutlichtmasten, Schmierereien
+  props.push({ kind: 'ding', variant: 14, rect: { x0: 26.4, y0: -21.5, x1: 27.4, y1: -20.5 }, room: 'hof' });
+  props.push({ kind: 'ding', variant: 14, rect: { x0: 26.4, y0: -16.5, x1: 27.4, y1: -15.5 }, room: 'hof' });
+  props.push({ kind: 'ding', variant: 14, rect: { x0: 1.2, y0: -21.5, x1: 2.2, y1: -20.5 }, room: 'hof' });
+  props.push({ kind: 'ding', variant: 15, rect: { x0: 25.2, y0: -17.8, x1: 25.8, y1: -17.2 }, room: 'hof' });
+  props.push({ kind: 'ding', variant: 15, rect: { x0: 7.2, y0: -21.8, x1: 7.8, y1: -21.2 }, room: 'hof' });
+  props.push({ kind: 'ding', variant: 16, rect: { x0: 6.2, y0: -15.15, x1: 7.4, y1: -15.0 }, room: 'hof' });
   if (!hofOpt.sitz) {
     rubble(
       [
-        { x0: 4, y0: -13, x1: 5, y1: -12 },
-        { x0: 6, y0: -10, x1: 7, y1: -9 },
-        { x0: 9, y0: -12, x1: 10, y1: -11 },
-        { x0: 12, y0: -10, x1: 13, y1: -9 },
-        { x0: 15, y0: -13, x1: 16, y1: -12 },
-        { x0: 16, y0: -10, x1: 17, y1: -9 },
+        { x0: 4, y0: -21, x1: 5, y1: -20 },
+        { x0: 6, y0: -18.5, x1: 7, y1: -17.5 },
+        { x0: 11, y0: -20, x1: 12, y1: -19 },
+        { x0: 14, y0: -18.5, x1: 15, y1: -17.5 },
+        { x0: 19, y0: -21, x1: 20, y1: -20 },
+        { x0: 23, y0: -19, x1: 24, y1: -18 },
+        { x0: 16, y0: -12, x1: 17, y1: -11 },
+        { x0: 22, y0: -9, x1: 23, y1: -8 },
+        { x0: 25, y0: -13, x1: 26, y1: -12 },
       ],
       'hof',
     );
   } else {
-    // Sitzbereich: zwei Bänke im Westen des Hofs, davor/dazwischen stehen sie herum
-    props.push({ kind: 'bank', rect: { x0: 3, y0: -13, x1: 5, y1: -12 }, room: 'hof' });
-    props.push({ kind: 'bank', rect: { x0: 3, y0: -9.5, x1: 5, y1: -8.5 }, room: 'hof' });
-    spots.sitz.push({ x: 3.5, y: -11.4 }, { x: 4.5, y: -11.4 }, { x: 3.5, y: -10.1 }, { x: 4.5, y: -10.1 }, { x: 5.8, y: -10.6 });
+    // Sitzbereich im Westen des Hofs: zwei Sitzreihen, davor/dazwischen stehen sie herum
+    props.push({ kind: 'bank', rect: { x0: 3, y0: -21.4, x1: 5.4, y1: -20.6 }, room: 'hof' });
+    props.push({ kind: 'bank', rect: { x0: 3, y0: -19.4, x1: 5.4, y1: -18.6 }, room: 'hof' });
+    spots.sitz.push({ x: 3.8, y: -20.0 }, { x: 4.8, y: -20.0 }, { x: 3.8, y: -18.0 }, { x: 4.8, y: -18.0 }, { x: 7.6, y: -19.9 });
+    // Südteil: zwei weitere Sitzreihen, Mülleimer, Flutlichtturm; Platz zum Stehen
+    props.push({ kind: 'bank', rect: { x0: 15, y0: -13.4, x1: 17.4, y1: -12.6 }, room: 'hof' });
+    props.push({ kind: 'bank', rect: { x0: 19, y0: -9.4, x1: 21.4, y1: -8.6 }, room: 'hof' });
+    props.push({ kind: 'ding', variant: 14, rect: { x0: 14.0, y0: -6.5, x1: 15.0, y1: -5.5 }, room: 'hof' });
+    props.push({ kind: 'ding', variant: 14, rect: { x0: 26.0, y0: -11.0, x1: 27.0, y1: -10.0 }, room: 'hof' });
+    props.push({ kind: 'ding', variant: 15, rect: { x0: 26.4, y0: -6.0, x1: 27.0, y1: -5.4 }, room: 'hof' });
+    spots.sitz.push({ x: 15.6, y: -14.0 }, { x: 16.6, y: -14.0 }, { x: 19.6, y: -10.0 }, { x: 20.6, y: -10.0 });
+    for (const [x, y] of [[18.5, -12.5], [22, -13], [24, -9.5], [17.5, -6.5], [22.5, -6.5]]) spots.platz.push({ x, y });
     if (hofOpt.basket) {
-      props.push({ kind: 'korb', rect: { x0: 7, y0: -11.5, x1: 8, y1: -10.5 }, room: 'hof' });
-      props.push({ kind: 'korb', rect: { x0: 13, y0: -11.5, x1: 14, y1: -10.5 }, room: 'hof' });
-      for (const [x, y] of [[9, -11], [10.5, -12.2], [10.5, -9.8], [12, -11.4], [11.5, -10.2], [9.2, -12.4]]) spots.platz.push({ x, y });
+      props.push({ kind: 'korb', rect: { x0: 9, y0: -19.5, x1: 10, y1: -18.5 }, room: 'hof' });
+      props.push({ kind: 'korb', rect: { x0: 15, y0: -19.5, x1: 16, y1: -18.5 }, room: 'hof', rot: 2 });
+      for (const [x, y] of [[11, -18.5], [12.5, -20.2], [12.5, -17.8], [14, -19.2], [11.5, -19.8], [13.4, -18.4]]) spots.platz.push({ x, y });
     }
     if (hofOpt.gym) {
-      props.push({ kind: 'hantelbank', rect: { x0: 15, y0: -13, x1: 17, y1: -12 }, room: 'hof' });
-      props.push({ kind: 'hantelbank', rect: { x0: 15, y0: -11, x1: 17, y1: -10 }, room: 'hof' });
-      props.push({ kind: 'klimmzug', rect: { x0: 15, y0: -9.5, x1: 17, y1: -8.5 }, room: 'hof' });
-      for (const [x, y] of [[16, -11.5], [14.6, -12.5], [14.6, -9.9], [14.6, -11.5], [17.5, -11.5]]) spots.gym.push({ x, y });
+      props.push({ kind: 'hantelbank', rect: { x0: 18, y0: -21.6, x1: 20, y1: -20.6 }, room: 'hof' });
+      props.push({ kind: 'hantelbank', rect: { x0: 21, y0: -21.6, x1: 23, y1: -20.6 }, room: 'hof' });
+      props.push({ kind: 'klimmzug', rect: { x0: 24, y0: -21.6, x1: 26, y1: -20.6 }, room: 'hof' });
+      props.push({ kind: 'hantelbank', rect: { x0: 18, y0: -19.9, x1: 20, y1: -18.9 }, room: 'hof' });
+      props.push({ kind: 'ding', variant: 17, rect: { x0: 22, y0: -19.8, x1: 23.4, y1: -18.8 }, room: 'hof', rot: 1 });
+      props.push({ kind: 'ding', variant: 18, rect: { x0: 24.5, y0: -19.8, x1: 25.3, y1: -19.2 }, room: 'hof' });
+      for (const [x, y] of [[19, -18.2], [22.5, -18.2], [25, -18.2], [21.4, -19.9]]) spots.gym.push({ x, y });
     }
   }
+  // --- Bibliothek: Regale an Nord-, West- und Südwand, Lesetische mit Stühlen (Ruine: Schutt) ---
   if (bibLevel === 0) {
     rubble(
       [
-        { x0: 2, y0: -6.5, x1: 3, y1: -5.5 },
-        { x0: 4, y0: -7.5, x1: 5, y1: -6.5 },
-        { x0: 5.5, y0: -5, x1: 6.5, y1: -4 },
+        { x0: -12, y0: -12, x1: -11, y1: -11 },
+        { x0: -9, y0: -7.5, x1: -8, y1: -6.5 },
+        { x0: -6, y0: -11.5, x1: -5, y1: -10.5 },
       ],
       'bibliothek',
     );
   } else {
-    // Regale an der Nordwand und ein Lesetisch; Stufe 2: zwei Regale an der Südwand dazu
-    props.push({ kind: 'buecherregal', rect: { x0: 1, y0: -7.5, x1: 3, y1: -6.5 }, room: 'bibliothek' });
-    props.push({ kind: 'buecherregal', rect: { x0: 4, y0: -7.5, x1: 6, y1: -6.5 }, room: 'bibliothek' });
-    props.push({ kind: 'tisch', rect: { x0: 3, y0: -5.5, x1: 5, y1: -4.5 }, room: 'bibliothek' });
-    spots.lesen.push({ x: 3.5, y: -6 }, { x: 4.5, y: -6 }, { x: 2, y: -5 }, { x: 6, y: -5.9 }, { x: 5.5, y: -5.9 });
+    // Stufe 1: Regale an der Nordwand, je ein Lesetisch nördlich und südlich der Gasse; Stufe 2: dazu Regale an West- und Südwand und ein zweiter Tisch je Reihe
+    for (let i = 0; i < 4; i++) props.push({ kind: 'buecherregal', rect: { x0: -13 + i * 2.1, y0: -13, x1: -11 + i * 2.1, y1: -12.35 }, room: 'bibliothek' });
+    const tisch = (x0: number, yc: number) => {
+      props.push({ kind: 'tisch', rect: { x0, y0: yc - 0.45, x1: x0 + 2.4, y1: yc + 0.45 }, room: 'bibliothek' });
+    };
+    tisch(-11.7, -11.2);
+    tisch(-11.7, -7.8);
+    for (const x of [-11.1, -9.9]) {
+      props.push({ kind: 'stuhl', rect: { x0: x - 0.25, y0: -10.35, x1: x + 0.25, y1: -9.85 }, room: 'bibliothek', rot: 2 });
+      props.push({ kind: 'stuhl', rect: { x0: x - 0.25, y0: -8.9, x1: x + 0.25, y1: -8.4 }, room: 'bibliothek' });
+      spots.lesen.push({ x, y: -10.4 }, { x, y: -8.6 });
+    }
+    spots.lesen.push({ x: -8.5, y: -12.0 }, { x: -12.7, y: -9.2 });
     if (bibLevel >= 2) {
-      props.push({ kind: 'buecherregal', rect: { x0: 1, y0: -4.8, x1: 3, y1: -4 }, room: 'bibliothek' });
-      props.push({ kind: 'buecherregal', rect: { x0: 5, y0: -4.8, x1: 7, y1: -4 }, room: 'bibliothek' });
-      spots.lesen.push({ x: 2, y: -6 }, { x: 6.4, y: -6 });
+      // West- und Nordostecke: Regale an der Westwand (Buchseite nach Osten) und ein fünftes an der Nordwand
+      for (const y0 of [-12.2, -8.4]) props.push({ kind: 'buecherregal', rect: { x0: -13.95, y0, x1: -13.3, y1: y0 + 1.8 }, room: 'bibliothek', rot: 1 });
+      props.push({ kind: 'buecherregal', rect: { x0: -4.6, y0: -13, x1: -2.6, y1: -12.35 }, room: 'bibliothek' });
+      tisch(-7.3, -11.2);
+      tisch(-7.3, -7.8);
+      for (const x of [-6.7, -5.5]) {
+        props.push({ kind: 'stuhl', rect: { x0: x - 0.25, y0: -10.35, x1: x + 0.25, y1: -9.85 }, room: 'bibliothek', rot: 2 });
+        props.push({ kind: 'stuhl', rect: { x0: x - 0.25, y0: -8.9, x1: x + 0.25, y1: -8.4 }, room: 'bibliothek' });
+        spots.lesen.push({ x, y: -10.4 }, { x, y: -8.6 });
+      }
     }
   }
 

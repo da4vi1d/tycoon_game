@@ -223,6 +223,8 @@ export class Crowd {
     const massPhase = (g: Gate): boolean => {
       if (night || g.mass === 'nie') return false;
       if (g.mass === 'hof') return !!riot || phase === 'freizeit' || phase === 'einschluss';
+      if (g.mass === 'essen') return !!riot || !!meal || phase === 'essen';
+      if (g.mass === 'bib') return !!riot || phase === 'freizeit' || phase === 'freizeitInnen' || phase === 'einschluss';
       return !!riot || !!meal || !!shower || phase === 'wecken' || phase === 'essen' || phase === 'duschen' || phase === 'freizeit' || phase === 'freizeitInnen' || phase === 'einschluss';
     };
     for (const gs of this.gateStates.values()) {
@@ -1037,7 +1039,7 @@ export class Patrol {
       { x: WACHRAUM_SPOT.x, y: NORD_LANE_O },
       { x: SPINE_X, y: NORD_LANE_O },
     ];
-    if (mode === 'hof') return [...bis, { x: SPINE_X, y: HOF_LANE_Y }, { x: 10, y: HOF_LANE_Y }];
+    if (mode === 'hof') return [...bis, { x: SPINE_X, y: HOF_LANE_Y }, { x: 14, y: HOF_LANE_Y }];
     return [...bis, { x: SPINE_X, y: laneY }, { x: WING_LEN - 0.5, y: laneY }];
   }
 

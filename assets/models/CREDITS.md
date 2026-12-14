@@ -42,3 +42,16 @@ Waschmaschinen, Regale, Schaltschränke) ist im Code aus einfachen Formen gebaut
 ## Sichtbar im Spiel
 
 Die Namensnennung steht im 3D-Prototyp (`proto3d.html`) und im Hauptspiel im Burger-Menü unter „Credits“ (nur bei `?3d=1`).
+
+### Kantine, Küche, Hof und Bibliothek (Etappe 4)
+
+Neu dazugekommen, jeweils Polyfork, CC BY 4.0, als **Einzelteile aus den Kits** herausgelöst (die Kits selbst liegen nicht im Repo):
+- aus „Modern Restaurant Cafe“: `commercial-range` (Herd), `extraction-canopy` (Abzugshaube), `stainless-prep-table` (Arbeitstisch),
+  `drinks-fridge` (Kühlschrank), `wire-shelving-rack` (Regal), `waste-sorting-station` (Mülltrennung), `bus-tub-trolley` (Geschirrwagen),
+  `back-bar-shelf-unit` (Regal mit Theke)
+- aus „Stadium“: `mesh-perimeter-fence-run` (Maschendrahtzaun des Hofs), `ground-litter-bin` (Mülleimer), `blocking-sled` (Trainingsschlitten), `ball-cart` (Ballwagen)
+- aus „Skatepark“: `abandoned-shopping-trolley` (liegen gelassener Einkaufswagen)
+
+Geändert: Teile ausgeschnitten, Aufstellung und Größe angepasst; Teile aus dem Sportplatz-Kit sind im Spiel grau und abgenutzt eingefärbt.
+`site-lighting-tower` (Flutlichtturm im Hof) und `yard-basketball-post` (Basketballkorb) waren schon vorher dabei. Alles andere (Bücherregale, Lesetische,
+Hantelbänke, Klimmzugstange, Bänke im Code) ist Eigenbau.
