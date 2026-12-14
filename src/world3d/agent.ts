@@ -155,7 +155,7 @@ export class AgentFigur {
 function naseBlock(haut: string): THREE.Object3D {
   const g = new THREE.Group();
   const nase = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.065, 0.035), new THREE.MeshStandardMaterial({ color: new THREE.Color(haut).multiplyScalar(0.9), roughness: 0.85 }));
-  nase.position.set(0, 0.118, 0.122);
+  nase.position.set(0, 0.088, 0.122);
   nase.castShadow = true;
   g.add(nase);
   return g;

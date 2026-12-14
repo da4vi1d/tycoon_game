@@ -9,7 +9,8 @@ import { BALANCE } from '../game/balance';
 import { setzeTageszeit, type Lichter } from './tageszeit';
 
 const params = new URLSearchParams(location.search);
-const AUS = { x0: -2, y0: -3, x1: 22, y1: 5 };
+const WELT = params.get('welt') === '1';
+const AUS = WELT ? { x0: -26, y0: -22, x1: 30, y1: 18 } : { x0: -2, y0: -3, x1: 22, y1: 5 };
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(window.devicePixelRatio);
@@ -30,17 +31,18 @@ scene.add(hemi);
 const lampenListe: Lichter['lampen'] = [];
 const sonne = new THREE.DirectionalLight('#d6e2f0', 2.4);
 sonne.position.set(-6, 14, 9);
-sonne.target.position.set(10, 0, 1);
+sonne.target.position.set(WELT ? 4 : 10, 0, WELT ? -2 : 1);
 sonne.castShadow = true;
 sonne.shadow.mapSize.set(4096, 4096);
 const sc = sonne.shadow.camera;
-sc.left = -20; sc.right = 20; sc.top = 12; sc.bottom = -12; sc.near = 1; sc.far = 50;
+const SW = WELT ? 40 : 20, SH = WELT ? 32 : 12;
+sc.left = -SW; sc.right = SW; sc.top = SH; sc.bottom = -SH; sc.near = 1; sc.far = 80;
 sonne.shadow.bias = -0.0004;
 sonne.shadow.normalBias = 0.03;
 sonne.shadow.radius = 2;
 scene.add(sonne, sonne.target);
 
-const { mesh, dreiecke, layout, lampen } = baueZellenblock(AUS);
+const { mesh, dreiecke, layout, lampen } = baueZellenblock(AUS, WELT);
 scene.add(mesh);
 // warme Lampen in den Zellen, kaltes Neon im Gang und in den Duschen
 for (const l of lampen) {
@@ -62,14 +64,14 @@ lampenListe.push({ licht: dp, basis: 6 });
 
 // Rasen drumherum
 const grasMat = new THREE.MeshStandardMaterial({ color: '#1b1e21', roughness: 1 });
-const rasen = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), grasMat);
+const rasen = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), grasMat);
 rasen.rotation.x = -Math.PI / 2;
-rasen.position.set(10, -0.58, 1);
+rasen.position.set(WELT ? 4 : 10, WELT ? -0.09 : -0.58, WELT ? -2 : 1);
 rasen.receiveShadow = true;
 scene.add(rasen);
 
 // --- Tageszeit (?zeit=12 oder Regler unten) -----------------------------------------------
-const lichter: Lichter = { scene, sonne, hemi, gras: grasMat, renderer, lampen: lampenListe, vignette: document.getElementById('vignette'), ziel: new THREE.Vector3(10, 0, 1) };
+const lichter: Lichter = { scene, sonne, hemi, gras: grasMat, renderer, lampen: lampenListe, vignette: document.getElementById('vignette'), ziel: new THREE.Vector3(WELT ? 4 : 10, 0, WELT ? -2 : 1) };
 const anzeige = document.getElementById('zeitanzeige');
 // Spieluhr wie in der Simulation (balance.ts): gleicher Takt und gleiche Startzeit.
 // Im echten Spiel kommt die Stunde direkt aus clock(state).hour.
@@ -90,6 +92,15 @@ interface Laeufer { f: FigurAgent; weg: [number, number][]; i: number; p: number
 const laeufer: Laeufer[] = [];
 const stehend: FigurAgent[] = [];
 const vorlage = await ladeAgent();
+if (WELT && vorlage['police-cruiser']) {
+  // Polizeiauto steht auf der Straße vor dem Tor
+  const auto = vorlage['police-cruiser'].scene.clone();
+  auto.scale.setScalar(0.5);
+  auto.position.set(-21.9, 0.14, 7);
+  auto.rotation.y = 0;
+  auto.traverse((o) => { o.castShadow = true; });
+  scene.add(auto);
+}
 const alle: FigurAgent[] = [];
 const neu = (rolle: 'haeftling' | 'wache', n: number) => {
   const f = new FigurAgent(vorlage, kleidungFuer(rolle, n, rolle === 'haeftling' ? n % 5 : n % 3));
@@ -136,7 +147,7 @@ for (const { x, y } of layout.showers[0].slice(0, 3)) {
 }
 
 // --- Kamera: isometrisch (Blick aus +x,+y), Zoom ganzzahlig-freundlich --------------------
-const mitte = new THREE.Vector3(10, 0, 1);
+const mitte = new THREE.Vector3(WELT ? 4 : 10, 0, WELT ? -2 : 1);
 const kamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
 let zoom = Number(params.get('zoom') ?? 0) || 0; // Pixel pro Kachel (Breite), 0 = automatisch einpassen
 const pan = new THREE.Vector3(Number(params.get('px') ?? 0), 0, Number(params.get('py') ?? 0));

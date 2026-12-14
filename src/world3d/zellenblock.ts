@@ -4,6 +4,7 @@
  */
 import { buildLayout, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
 import { COL, Sammler } from './model';
+import { zeichneProp, zeichneZaun } from './props';
 
 export interface Ausschnitt { x0: number; y0: number; x1: number; y1: number }
 
@@ -15,24 +16,50 @@ const H_TRENN = 1.15;
 const inside = (a: Ausschnitt, x: number, y: number) => x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1;
 const rnd = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
-export function baueZellenblock(ausschnitt: Ausschnitt) {
-  const layout: Layout = buildLayout(12, 1, { furnish: { bed: 1, shelf: true, tv: true }, showers: 4 });
+/** Ganze Welt (alle Räume, Hof, Mauer, Straße) oder nur der Zellenblock */
+export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false) {
+  const layout: Layout = ganz
+    ? buildLayout(12, 4, { furnish: { bed: 1, shelf: true, tv: true }, showers: 4, generators: 2, tanks: 2, hof: { sitz: true, basket: true, gym: true }, bibliothek: 2 })
+    : buildLayout(12, 1, { furnish: { bed: 1, shelf: true, tv: true }, showers: 4 });
   const s = new Sammler();
   const A = ausschnitt;
 
   // --- Boden: Schachbrett je Raumtyp -------------------------------------------------------
   const roomTypeAt = (gx: number, gy: number): RoomType | undefined => layout.roomAt(gx, gy)?.type;
+  const BODEN: Partial<Record<RoomType, [string, string]>> = {
+    zelle: [COL.bodenZelle, COL.bodenZelle2], duschen: [COL.bodenDusche, COL.bodenDusche2],
+    aufnahme: ['#8c8a82', '#837f77'], verwaltung: ['#8a8478', '#80796c'], kantine: ['#a39478', '#998a6e'],
+    wachraum: ['#6b7480', '#626b77'], strom: ['#585b60', '#4f5256'], wasser: ['#4f6670', '#475d67'],
+    hof: ['#8d8b82', '#868479'], bibliothek: ['#8a7a62', '#7f7059'], schleuse: ['#6b6b70', '#626268'],
+  };
+  const M = layout.mauer;
+  const imHof = (gx: number, gy: number) => gx >= M.x0 && gx < M.x1 && gy >= M.y0 && gy < M.y1;
   for (let gx = A.x0; gx < A.x1; gx++) {
     for (let gy = A.y0; gy < A.y1; gy++) {
       const t = roomTypeAt(gx, gy);
-      if (!t) continue;
       const k = (gx + gy) & 1;
-      const c = t === 'zelle' ? (k ? COL.bodenZelle : COL.bodenZelle2) : t === 'duschen' ? (k ? COL.bodenDusche : COL.bodenDusche2) : k ? COL.bodenFlur : COL.bodenFlur2;
-      s.box(gx + 0.5, -0.04, gy + 0.5, 1, 0.08, 1, c, 0, 0.004);
+      if (!t) {
+        // Gelände innerhalb der Mauer: Kies; sonst Rasen (liegt als Ebene darunter)
+        if (ganz && imHof(gx, gy)) s.box(gx + 0.5, -0.04, gy + 0.5, 1, 0.08, 1, k ? '#7b786d' : '#777469', 0, 0.004);
+        continue;
+      }
+      const f = BODEN[t] ?? [COL.bodenFlur, COL.bodenFlur2];
+      s.box(gx + 0.5, -0.04, gy + 0.5, 1, 0.08, 1, k ? f[0] : f[1], 0, 0.004);
     }
   }
+  if (ganz) {
+    // Basketballfeld-Linien, Straße mit Mittelstrich
+    const P = layout.props.some((p) => p.kind === 'korb');
+    if (P) {
+      s.box(10.5, 0.002, -11, 6.8, 0.012, 0.05, '#e6e1d4', 0, 0.001);
+      s.cyl(10.5, 0.004, -11, 0.9, 0.9, 0.01, '#e6e1d4', 18);
+      s.cyl(10.5, 0.006, -11, 0.84, 0.84, 0.012, '#7d7a6e', 18);
+    }
+    s.box(-21.5, -0.1, 0, 3, 0.1, 80, '#2c2f33', 0, 0.01);
+    for (let y = -38; y < 40; y += 3) s.box(-21.5, -0.04, y, 0.1, 0.02, 1.4, '#c9a02c', 0, 0.002);
+  }
   // gelbe Leitlinie im Flur
-  for (let gx = A.x0; gx < Math.min(A.x1, 18); gx++) s.box(gx + 0.5, 0.005, 1.0, 0.98, 0.012, 0.05, COL.gelb, 0, 0.002);
+  for (let gx = Math.max(A.x0, -2); gx < Math.min(A.x1, 18); gx++) s.box(gx + 0.5, 0.005, 1.0, 0.98, 0.012, 0.05, COL.gelb, 0, 0.002);
 
   // --- Wände -----------------------------------------------------------------------------
   const postH = new Map<string, number>();
@@ -85,12 +112,13 @@ export function baueZellenblock(ausschnitt: Ausschnitt) {
     post(p2[0], p2[1], h);
   }
   for (const d of layout.doors) {
-    if (d.kind !== 'zelle' || !inside(A, d.cx, d.cy)) continue;
+    if (!inside(A, d.cx, d.cy)) continue;
+    const tor = d.kind === 'tor';
     // Zellentür: Gitterfüllung mit gelbem Rahmen, steht in der Öffnung
     const quer = d.axis === 'y';
     const cx = quer ? d.gx + 0.5 : d.gx;
     const cz = quer ? d.gy : d.gy + 0.5;
-    const hh = 1.25;
+    const hh = tor ? 1.6 : d.kind === 'zelle' ? 1.25 : 1.1;
     const seite = (o: number) => s.box(quer ? cx + o : cx, hh / 2, quer ? cz : cz + o, quer ? 0.06 : 0.06, hh, 0.06, COL.tuerRahmen, 0, 0.015);
     seite(-0.47); seite(0.47);
     s.box(cx, hh - 0.03, cz, quer ? 0.98 : 0.07, 0.07, quer ? 0.07 : 0.98, COL.tuerRahmen, 0, 0.015);
@@ -114,6 +142,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt) {
     else if (p.kind === 'klo') klo(s, r);
     else if (p.kind === 'regal') regal(s, p);
     else if (p.kind === 'dusche') dusche(s, r);
+    else zeichneProp(s, p);
   }
 
   // --- Wandkritzeleien in den Zellen (Strichlisten, Poster) -----------------------------
@@ -164,11 +193,14 @@ export function baueZellenblock(ausschnitt: Ausschnitt) {
   s.cyl(13.6, 0.26, 0.45, 0.2, 0.17, 0.52, '#3c4247', 8);
   s.cyl(13.6, 0.53, 0.45, 0.21, 0.21, 0.04, '#2b2f33', 8);
 
+  if (ganz) zeichneProp(s, { kind: 'bus', rect: { x0: -22.4, y0: -9, x1: -20.6, y1: -4.5 }, room: 'aussen' });
+  if (ganz) zeichneZaun(s, layout.fenceEdges, layout.fencePosts, (x, y) => inside(A, x, y));
+
   // --- Sockel + Rasen ---------------------------------------------------------------------
   const rooms = layout.rooms.filter((r) => ['zelle', 'duschen'].includes(r.type) || r.id === 'flur');
   void rooms;
   const bx0 = A.x0, bx1 = A.x1, by0 = A.y0, by1 = A.y1;
-  s.box((bx0 + bx1) / 2, -0.32, (by0 + by1) / 2, bx1 - bx0 + 0.2, 0.5, by1 - by0 + 0.2, COL.sockel, 0, 0.03);
+  if (!ganz) s.box((bx0 + bx1) / 2, -0.32, (by0 + by1) / 2, bx1 - bx0 + 0.2, 0.5, by1 - by0 + 0.2, COL.sockel, 0, 0.03);
 
   const lampen: { x: number; y: number; z: number }[] = [];
   for (const c of layout.cells) if (inside(A, c.rect.x0 + 1, c.rect.y0 + 1) && c.index % 4 < 2) lampen.push({ x: c.rect.x0 + 1.5, y: 1.3, z: c.side === 'n' ? c.rect.y0 + 0.5 : c.rect.y1 - 0.5 });

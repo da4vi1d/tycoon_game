@@ -13,6 +13,7 @@ Die Figuren-Modelle in diesem Ordner stammen von **Polyfork** (bezogen über cin
 | `suburban-resident.glb` | Suburban Resident |
 | `police-officer.glb` | Police Officer |
 | `uniformed-floor-guard.glb` | Uniformed Floor Guard |
+| `police-cruiser.glb` | Police Cruiser (Anbieter und Lizenz laut David wie die Figuren, noch zu bestätigen) |
 
 ## Änderungen (laut CC BY 4.0 anzugeben)
 
