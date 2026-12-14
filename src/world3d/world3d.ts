@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { Crowd, Patrol } from '../world/crowd';
 import { Fleet, VEHICLE_LEN, vehicleKindFor } from '../world/vehicles';
 import { type Door, MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
-import type { WorldHooks, WorldState } from '../world/world';
+import type { WorldHooks, WorldState } from './../world/state';
 import { FigurAgent, kleidungFuer, ladeAgent, type Kleidung, type Vorlagen } from './agent';
 import { Sammler } from './model';
 import { setzeTageszeit, type Lichter } from './tageszeit';

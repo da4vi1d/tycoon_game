@@ -54,7 +54,6 @@ import * as saves from './game/save';
 import * as fmt from './ui/format';
 import { bindUiScale } from './ui/scale';
 import { alarmEnabled, alarmPermission, notify, setTitleAlarm, toggleAlarm } from './ui/alarm';
-import { World } from './world/world';
 import { World3D } from './world3d/world3d';
 import type { Room } from './world/layout';
 
@@ -275,10 +274,7 @@ $('staff-cards').append(...staffCards.map((c) => c.el));
 
 // ---------- Darstellung ----------
 
-/** 3D-Welt (Low-Poly) statt Pixelwelt: Adresse mit ?3d=1 öffnen */
-const use3d = new URLSearchParams(location.search).get('3d') === '1';
-let world: World | World3D | null = null;
-$('credits3d').hidden = !use3d;
+let world: World3D | null = null;
 
 function syncWorld() {
   world?.setState({
@@ -699,7 +695,7 @@ bindUiScale();
 render();
 showWelcome(offline);
 
-(use3d ? World3D.create : World.create)($('world'), { onRoomClick, onHover })
+World3D.create($('world'), { onRoomClick, onHover })
   .then((w) => {
     world = w;
     syncWorld();

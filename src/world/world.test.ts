@@ -1,25 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../game/balance';
-import { FLOOR_KINDS, FLOOR_VARIANTS, MAT, floorTile, post, prop, propBoxes, wallAlongX, wallAlongY, WALL_H, WALL_T, type FloorKind } from './blocks';
-import { Camera, defaultZoom } from './camera';
 import { ARRIVAL_LEAD, Crowd, MAX_WALK_IN, Patrol, WALK_SPEED } from './crowd';
-import { DIRS, gridToWorld, worldToGrid } from './iso';
-import {
-  FIG_H,
-  FIG_W,
-  FRAME_COUNT,
-  SKIN_COUNT,
-  BUBBLE,
-  appearanceKey,
-  drawFigure,
-  drawAngryBubble,
-  drawDirtBubble,
-  drawHungerBubble,
-  drawShadow,
-  randomAppearance,
-  type Appearance,
-  type Role,
-} from './figures';
+import { gridToWorld, worldToGrid } from './iso';
 import {
   BEDS_PER_CELL,
   BUNK_LIFT,
@@ -41,25 +23,6 @@ import {
 } from './layout';
 
 const FULL: Furnish = { bed: 2, shelf: true, tv: true };
-import { C, PALETTE, ROLE_COLORS, paletteIndex } from './palette';
-import { PixelGrid } from './pixels';
-
-const ORANGE = C.haeftling;
-const BLUE = C.wache;
-
-describe('Palette', () => {
-  it('hat genau 64 Farben, alle im Format #rrggbb', () => {
-    expect(PALETTE).toHaveLength(64);
-    for (const c of PALETTE) expect(c).toMatch(/^#[0-9a-f]{6}$/);
-  });
-  it('kennt die Rollen- und Betonfarben des Styleguides', () => {
-    for (const c of Object.values(C)) expect(() => paletteIndex(c)).not.toThrow();
-  });
-  it('weist Farben außerhalb der Palette ab', () => {
-    const g = new PixelGrid(2, 2);
-    expect(() => g.set(0, 0, '#123456')).toThrow();
-  });
-});
 
 describe('Isometrie', () => {
   it('rechnet Gitter ↔ Weltpixel hin und zurück (Kachel 64×32)', () => {
@@ -68,205 +31,6 @@ describe('Isometrie', () => {
     const g = worldToGrid(gridToWorld(3.25, -2.5).x, gridToWorld(3.25, -2.5).y);
     expect(g.gx).toBeCloseTo(3.25);
     expect(g.gy).toBeCloseTo(-2.5);
-  });
-});
-
-describe('Männchen-Generator', () => {
-  const roles: Role[] = ['haeftling', 'wache', 'koch'];
-  const sample = (role: Role): Appearance => ({ role, skin: 1, hairStyle: 'kurz', hair: 1 });
-
-  function allFrames(a: Appearance) {
-    const out: { dir: string; anim: string; f: number; g: PixelGrid }[] = [];
-    for (const dir of DIRS) {
-      for (const anim of ['stand', 'walk'] as const) {
-        for (let f = 0; f < FRAME_COUNT[anim]; f++) out.push({ dir, anim, f, g: drawFigure(a, dir, anim, f) });
-      }
-    }
-    return out;
-  }
-
-  it('zeichnet nur Palettenfarben (kein reines Schwarz) – für alle Rollen, Frisuren, Hauttöne', () => {
-    for (const role of roles) {
-      for (let skin = 0; skin < SKIN_COUNT; skin++) {
-        for (const hairStyle of ['kahl', 'kurz', 'lang', 'stacheln'] as const) {
-          for (const { g } of allFrames({ role, skin, hairStyle, hair: 3 })) {
-            for (const c of g.usedColors()) {
-              expect(PALETTE).toContain(c);
-              expect(c).not.toBe('#000000');
-            }
-          }
-        }
-      }
-    }
-  });
-
-  it('Rollenfarben sind exklusiv: Orange nur beim Häftling, Blau nur bei der Wache', () => {
-    const used = (role: Role) => new Set(allFrames(sample(role)).flatMap(({ g }) => [...g.usedColors()]));
-    expect(used('haeftling').has(ORANGE)).toBe(true);
-    expect(used('haeftling').has(BLUE)).toBe(false);
-    expect(used('wache').has(BLUE)).toBe(true);
-    expect(used('wache').has(ORANGE)).toBe(false);
-    expect(used('koch').has(ORANGE)).toBe(false);
-    expect(used('koch').has(BLUE)).toBe(false);
-    expect(used('koch').has('#ffffff')).toBe(true);
-  });
-
-  it('Schutzausrüstung: jede Stufe sieht anders aus, bleibt in der Palette und im Maß', () => {
-    const keys = new Set<string>();
-    for (const gear of [0, 1, 2, 3]) {
-      const a = { ...sample('wache'), gear };
-      keys.add(allFrames(a).map(({ g }) => g.data.join()).join('|'));
-      for (const { g } of allFrames(a)) {
-        for (const c of g.usedColors()) {
-          expect(PALETTE).toContain(c);
-          expect(c).not.toBe(ORANGE);
-        }
-        expect(g.w).toBe(24);
-      }
-    }
-    expect(keys.size).toBe(4);
-    // Ausrüstung gibt es nur bei Wachen
-    const h0 = drawFigure(sample('haeftling'), 'SE', 'stand', 0).data.join();
-    const h3 = drawFigure({ ...sample('haeftling'), gear: 3 }, 'SE', 'stand', 0).data.join();
-    expect(h3).toBe(h0);
-    expect(appearanceKey({ ...sample('wache'), gear: 2 })).not.toBe(appearanceKey(sample('wache')));
-  });
-
-  it('Figur ist ca. 20 × 40 px (Kochmütze ragt darüber hinaus), Standpunkt liegt im Sprite', () => {
-    const box = (g: PixelGrid) => {
-      let x0 = g.w, x1 = -1, y0 = g.h, y1 = -1;
-      for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if (g.get(x, y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-      return { w: x1 - x0 + 1, h: y1 - y0 + 1 };
-    };
-    for (const role of ['haeftling', 'wache'] as Role[]) {
-      for (const { g } of allFrames(sample(role))) {
-        const b = box(g);
-        expect(b.w).toBeLessThanOrEqual(22); // 20 + je 1 px Outline
-        expect(b.h).toBeGreaterThanOrEqual(40);
-        expect(b.h).toBeLessThanOrEqual(46); // 40 + Outline + Mütze/Stacheln
-      }
-    }
-    const cook = box(drawFigure(sample('koch'), 'SE', 'stand', 0));
-    const prisoner = box(drawFigure(sample('haeftling'), 'SE', 'stand', 0));
-    expect(cook.h).toBeGreaterThan(prisoner.h + 5); // hohe Kochmütze = Silhouette
-    expect(FIG_W).toBe(24);
-    expect(FIG_H).toBeGreaterThan(cook.h);
-  });
-
-  it('erzeugt jede Richtung einzeln: links-unten ist nicht das Spiegelbild von rechts-unten', () => {
-    const a = sample('haeftling');
-    const se = drawFigure(a, 'SE', 'stand', 0);
-    const sw = drawFigure(a, 'SW', 'stand', 0);
-    let sameAsMirror = true;
-    for (let y = 0; y < se.h; y++) for (let x = 0; x < se.w; x++) if (se.get(x, y) !== sw.get(se.w - 1 - x, y)) sameAsMirror = false;
-    expect(sameAsMirror).toBe(false);
-  });
-
-  it('Licht kommt in jeder Richtung von links: linke Rumpfkante heller als rechte', () => {
-    const lum = (hex: string) => parseInt(hex.slice(1, 3), 16) + parseInt(hex.slice(3, 5), 16) + parseInt(hex.slice(5, 7), 16);
-    for (const dir of DIRS) {
-      const g = drawFigure(sample('wache'), dir, 'stand', 0);
-      const y = 30 + 6; // Mitte des Rumpfs
-      const left = g.colorAt(6, y)!;
-      const right = g.colorAt(17, y)!;
-      expect(lum(left)).toBeGreaterThan(lum(right));
-    }
-  });
-
-  it('Gehen hat 4, Stehen 2 Frames, und die Frames unterscheiden sich', () => {
-    expect(FRAME_COUNT).toEqual({ stand: 2, walk: 4 });
-    const a = sample('haeftling');
-    const walk = [0, 1, 2, 3].map((f) => drawFigure(a, 'SE', 'walk', f).data.join());
-    expect(new Set(walk).size).toBe(4);
-    const stand = [0, 1].map((f) => drawFigure(a, 'SE', 'stand', f).data.join());
-    expect(new Set(stand).size).toBe(2);
-  });
-
-  it('Zufallserscheinung ist reproduzierbar (gleicher Häftling, gleiches Aussehen)', () => {
-    expect(randomAppearance(17, 'haeftling')).toEqual(randomAppearance(17, 'haeftling'));
-    const set = new Set(Array.from({ length: 40 }, (_, i) => JSON.stringify(randomAppearance(i, 'haeftling'))));
-    expect(set.size).toBeGreaterThan(15);
-  });
-
-  it('Schlagschatten: flache Ellipse, 20 × 8 px', () => {
-    const s = drawShadow();
-    expect([s.w, s.h]).toEqual([20, 8]);
-    expect([...s.usedColors()]).toEqual([C.b0]);
-  });
-});
-
-describe('Bausteine (Boden, Wände, Möbel)', () => {
-  const kinds: FloorKind[] = FLOOR_KINDS;
-  const luminance = (hex: string) => 0.299 * parseInt(hex.slice(1, 3), 16) + 0.587 * parseInt(hex.slice(3, 5), 16) + 0.114 * parseInt(hex.slice(5, 7), 16);
-
-  const everything = () => {
-    const grids: { name: string; g: PixelGrid }[] = [];
-    for (const k of kinds) for (let v = 0; v < FLOOR_VARIANTS; v++) for (const h of [false, true]) grids.push({ name: `boden ${k}`, g: floorTile(k, v, h) });
-    grids.push({ name: 'wand x', g: wallAlongX().grid }, { name: 'wand y', g: wallAlongY().grid }, { name: 'pfosten', g: post().grid });
-    for (const furnish of ALL_FURNISH) {
-      for (const p of buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS, furnish }).props) {
-        grids.push({ name: `möbel ${p.kind} v${p.variant ?? 0}`, g: prop(p.kind, p.rect, p.flip, p.variant).grid });
-      }
-    }
-    return grids;
-  };
-
-  it('nutzen nur Palettenfarben und keine Rollenfarben', () => {
-    for (const { name, g } of everything()) {
-      for (const c of g.usedColors()) {
-        expect(PALETTE, name).toContain(c);
-        expect(ROLE_COLORS as readonly string[], `${name}: ${c}`).not.toContain(c);
-      }
-    }
-  });
-
-  it('Bodenkacheln 64×32 schließen nahtlos aneinander (keine Lücken im Raster)', () => {
-    const t = floorTile('flur', 0);
-    expect([t.w, t.h]).toEqual([64, 32]);
-    expect(t.get(31, 0)).not.toBe(0); // obere Spitze: 2 px breit
-    expect(t.get(32, 0)).not.toBe(0);
-    expect(t.get(30, 0)).toBe(0);
-    expect(t.get(0, 0)).toBe(0); // Ecken sind leer
-    // 5×5 Kacheln nebeneinander gelegt: der Innenbereich muss lückenlos gefüllt sein
-    const area = new PixelGrid(64 * 6, 32 * 6);
-    for (let gy = 0; gy < 5; gy++) {
-      for (let gx = 0; gx < 5; gx++) area.blit(t, 192 + (gx - gy) * 32 - 32, (gx + gy) * 16);
-    }
-    // das Feld 5×5 ergibt eine große Raute (Spitze bei x=192, y=0); ein Rechteck in ihrer Mitte muss voll sein
-    for (let y = 48; y < 112; y++) {
-      for (let x = 160; x < 224; x++) expect(area.get(x, y), `Lücke bei ${x},${y}`).not.toBe(0);
-    }
-  });
-
-  it('große Flächen: Böden und Wandseiten nur aus den dunklen/mittleren Tönen (≤ #7f708a)', () => {
-    const limit = luminance(C.b3);
-    for (const k of ['draussen', 'flur', 'zelle'] as FloorKind[]) {
-      const t = floorTile(k, 0);
-      const count = new Map<string, number>();
-      for (const v of t.data) if (v) count.set(PALETTE[v - 1], (count.get(PALETTE[v - 1]) ?? 0) + 1);
-      const [main] = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
-      expect(luminance(main)).toBeLessThanOrEqual(limit);
-    }
-    const wall = wallAlongX().grid;
-    expect(wall.usedColors().has(C.b3)).toBe(true); // linke Wandseite
-    expect(wall.usedColors().has(C.b2)).toBe(true); // rechte Wandseite
-  });
-
-  it('keine weißen Wände', () => {
-    expect(wallAlongX().grid.usedColors().has('#ffffff')).toBe(false);
-    expect(wallAlongY().grid.usedColors().has('#ffffff')).toBe(false);
-    expect(post().grid.usedColors().has('#ffffff')).toBe(false);
-  });
-
-  it('Wand ist 20 px hoch (Cutaway) und 8 px dick', () => {
-    expect(WALL_H).toBe(20);
-    const p = post();
-    // Pfosten: 4×4 Einheiten → 16 px breit im Bild; Höhe = 20 + 8 (Grundraute) + Rand/Outline
-    expect(p.grid.h).toBe(WALL_H + 8 + 2);
-    expect(p.grid.w).toBe(16 + 2);
-    const w = wallAlongX();
-    // dünne Seite 4 Einheiten = 8 px: so weit liegt der Ursprung vom linken Rand weg (nur Rand 1 + 0)
-    expect(w.ox).toBe(1 + 4 * 2);
   });
 });
 
@@ -425,29 +189,6 @@ describe('Layout', () => {
     expect(L.rooms.find((r) => r.id === 'flur')!.upgrade).toBeUndefined();
   });
 
-  it('kein Möbelstück ragt in eine Wand (auch nicht in Türöffnungen)', () => {
-    for (const n of [2, 13, 30]) {
-      const L = buildLayout(n, MAX_TABLES, { showers: MAX_SHOWERS, furnish: FULL });
-      // Wände als Rechtecke in Einheiten (1 Kachel = 16), Pfosten inklusive
-      const t = WALL_T / 2;
-      const walls = L.wallEdges.map((e) =>
-        e.axis === 'y'
-          ? { x0: e.gx * 16 - t, x1: e.gx * 16 + 16 + t, y0: e.gy * 16 - t, y1: e.gy * 16 + t }
-          : { x0: e.gx * 16 - t, x1: e.gx * 16 + t, y0: e.gy * 16 - t, y1: e.gy * 16 + 16 + t },
-      );
-      // Türen: die offenen Kanten blockieren zwar keine Wand, ein Möbelstück davor wäre aber im Weg
-      for (const p of L.props) {
-        for (const b of propBoxes(p.kind, p.rect, p.flip, p.variant)) {
-          const r = { x0: p.rect.x0 * 16 + b.x0, x1: p.rect.x0 * 16 + b.x1, y0: p.rect.y0 * 16 + b.y0, y1: p.rect.y0 * 16 + b.y1 };
-          for (const w of walls) {
-            const overlap = r.x0 < w.x1 && r.x1 > w.x0 && r.y0 < w.y1 && r.y1 > w.y0;
-            expect(overlap, `${p.kind} in ${p.room} berührt Wand ${JSON.stringify(w)}`).toBe(false);
-          }
-        }
-      }
-    }
-  });
-
   it('Möbel stehen nicht in Türen (Verwaltung ↔ Aufnahme, Zellentüren)', () => {
     const L = buildLayout(6);
     const doors = [
@@ -524,18 +265,6 @@ describe('Crowd (Gewusel)', () => {
           expect(wallDepth(e), `${p.kind} in ${p.room} an Wand ${e.axis}:${e.gx},${e.gy}`).toBeGreaterThan(propDepth(p));
         }
       }
-    }
-  });
-
-  it('Hochbett: unten steht man am Boden, oben genau auf der oberen Matratze', () => {
-    const L = buildLayout(4);
-    for (const c of L.cells) {
-      expect(c.beds[0].z).toBe(0);
-      expect(c.beds[1].z).toBe(BUNK_LIFT);
-      expect(c.beds[0].rect).toEqual(c.beds[1].rect); // beide Schlafplätze gehören zu einem Möbel
-      const boxes = propBoxes('hochbett', c.beds[0].rect, c.side === 's');
-      const matratzen = boxes.filter((b) => b.mat === MAT.matratze).map((b) => b.z1);
-      expect(Math.max(...matratzen)).toBe(BUNK_LIFT);
     }
   });
 
@@ -792,61 +521,3 @@ describe('Tagesablauf (Kantine, Nachtruhe)', () => {
   });
 });
 
-describe('Stimmungssymbole', () => {
-  it('Hunger, Dreck und Wut: 12 × 14 Blasen nur aus Palettenfarben, ohne Rollenfarben, unterscheidbar', () => {
-    const grids = [drawHungerBubble(), drawDirtBubble(), drawAngryBubble()];
-    for (const g of grids) {
-      expect([g.w, g.h]).toEqual([BUBBLE.w, BUBBLE.h]);
-      for (const col of g.usedColors()) {
-        expect(PALETTE).toContain(col);
-        expect(ROLE_COLORS as readonly string[]).not.toContain(col);
-      }
-    }
-    expect([...grids[0].data]).not.toEqual([...grids[1].data]);
-    expect(grids[2].usedColors()).toContain('#e83b3b'); // Wut in Rot (Styleguide)
-  });
-});
-
-describe('Kamera', () => {
-  it('zoomt nur ganzzahlig und verschiebt nur um ganze Bildschirmpixel', () => {
-    const cam = new Camera();
-    cam.setView(1920, 1080);
-    cam.zoomTo(2.6);
-    expect(Number.isInteger(cam.zoom)).toBe(true);
-    cam.centerOn(123.37, -45.91);
-    const o = cam.offset();
-    expect(Number.isInteger(o.x)).toBe(true);
-    expect(Number.isInteger(o.y)).toBe(true);
-    cam.panScreen(13.3, -7.7);
-    expect(Number.isInteger(cam.offset().x)).toBe(true);
-  });
-
-  it('Zoom hält den Punkt unter dem Mauszeiger fest', () => {
-    const cam = new Camera();
-    cam.setView(1600, 900);
-    cam.centerOn(100, 50);
-    const before = cam.screenToWorld(1200, 300);
-    cam.zoomTo(cam.zoom + 2, 1200, 300);
-    const after = cam.screenToWorld(1200, 300);
-    expect(after.x).toBeCloseTo(before.x, 0);
-    expect(after.y).toBeCloseTo(before.y, 0);
-  });
-
-  it('begrenzt den Zoom (1× bis 6×) und die Verschiebung', () => {
-    const cam = new Camera();
-    cam.setView(800, 600);
-    cam.setLimits({ x0: 0, y0: 0, x1: 100, y1: 100 });
-    cam.zoomTo(99);
-    expect(cam.zoom).toBe(6);
-    cam.zoomTo(-3);
-    expect(cam.zoom).toBe(1);
-    cam.centerOn(5000, -5000);
-    expect([cam.cx, cam.cy]).toEqual([100, 0]);
-  });
-
-  it('Startzoom: 4K bei 125 % (3840 Bildschirmpixel) → 2×, Full-HD → 1×', () => {
-    expect(defaultZoom(3840)).toBe(2);
-    expect(defaultZoom(1920)).toBe(1);
-    expect(defaultZoom(800)).toBe(1);
-  });
-});
