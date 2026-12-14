@@ -66,6 +66,9 @@ export class World3D {
   private statisch: THREE.Mesh | null = null;
   private lichtListe: THREE.Light[] = [];
   private lampen: Lichter['lampen'] = [];
+  private flutFlaechen: THREE.Mesh[] = [];
+  private flutLichter: THREE.PointLight[] = [];
+  private flutGlanz = new THREE.MeshBasicMaterial({ color: '#2c3034' });
   private sonne = new THREE.DirectionalLight('#d6e2f0', 2.4);
   private hemi = new THREE.HemisphereLight('#8fa4ba', '#3a3633', 1);
   private grasMat = new THREE.MeshStandardMaterial({ color: GRAS_GRUND, roughness: 1 });
@@ -196,6 +199,24 @@ export class World3D {
       this.lichtListe.push(p);
       this.lampen.push({ licht: p, basis: 4.5 });
     }
+    // Flutlichter auf den Torpfeilern: leuchten nur nachts, strahlen nach innen in den Hof
+    for (const m of this.flutFlaechen) { this.scene.remove(m); m.geometry.dispose(); }
+    this.flutFlaechen = [];
+    this.flutLichter = [];
+    for (const gy of [TOR_Y - 0.2, TOR_Y + TOR_W + 0.2]) {
+      for (const dz of [-0.17, 0.17]) {
+        const f = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.2), this.flutGlanz);
+        f.position.set(L.mauer.x0 + 0.28, 3.3, gy + dz);
+        this.scene.add(f);
+        this.flutFlaechen.push(f);
+      }
+      const p = new THREE.PointLight('#fff0c8', 14, 16, 1.4);
+      p.position.set(L.mauer.x0 + 1.2, 3.2, gy);
+      this.scene.add(p);
+      this.lichtListe.push(p);
+      this.lampen.push({ licht: p, basis: 14 });
+      this.flutLichter.push(p);
+    }
     const flur = L.rooms.find((r) => r.id === 'flur');
     const fr = flur?.rects[0];
     if (fr) {
@@ -230,6 +251,9 @@ export class World3D {
       { scene: this.scene, sonne: this.sonne, hemi: this.hemi, gras: this.grasMat, renderer: this.renderer, lampen: this.lampen, vignette: document.getElementById('vignette'), ziel: this.ziel },
       h,
     );
+    // Leuchtflächen der Flutlichter: nachts hell, tags dunkel
+    const an = this.flutLichter.some((l) => l.visible && l.intensity > 7);
+    this.flutGlanz.color.set(an ? '#fff2b8' : '#2c3034');
   }
 
   // ---------- Zustand aus der Simulation ----------

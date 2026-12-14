@@ -286,23 +286,18 @@ function baueAnkunft(s: Sammler, v: Vorlagen | undefined, layout: Layout) {
     if (v?.[name]) s.modell(v[name].scene.clone(), x, z, dreh, mass);
   };
   const M = layout.mauer;
-  const F = FAHRZEUGHOF;
   // Wachhaus neben dem Tor (innen)
   m('security-gatehouse', M.x0 + 2.2, -1.8, Math.PI / 2, 0.36);
   // Absperrung entlang des Gehwegs vom Bus zur Aufnahme und Sicherheitsbogen an der Tür
   m('queue-barrier-stanchion-run', -10.2, -0.5, 0);
   m('queue-barrier-stanchion-run', -10.2, 2.6, 0);
   m('walk-through-security-arch', GATE_X + 0.5, 1, Math.PI / 2);
-  // Flutlichter 1,3 Kacheln innerhalb des Zauns (Süd- und Westseite des Hofs), Lautsprecher dazwischen
-  const lichter: [number, number, number][] = [
-    [M.x0 + 1.4, TOR_Y + TOR_W + 2, -Math.PI / 2],
-    [M.x0 + 1.4, F.y1 - 1.3, -Math.PI / 4],
-    [-17, F.y1 - 1.3, 0],
-    [F.x1 - 2, F.y1 - 1.3, 0],
-  ];
-  for (const [x, z, dreh] of lichter) m('floodlight-mast', x, z, dreh, 0.22);
-  m('pa-horn-post', M.x0 + 1.4, F.y1 - 6, 0);
-  m('pa-horn-post', -21.5, F.y1 - 1.3, 0);
+  // Sirenen auf den Dächern der vier Eckwachtürme (Dach in 3,5 Höhe, Turm steht auf der Mauerecke)
+  if (v?.['pa-horn-post']) {
+    for (const [cx, cy] of [[M.x0, M.y0], [M.x1, M.y0], [M.x0, M.y1], [M.x1, M.y1]]) {
+      s.modell(v['pa-horn-post'].scene.clone(), cx, cy, Math.PI / 4, 0.3, undefined, 3.45);
+    }
+  }
   m('speed-limit-sign', STRASSE_SPUR_X + 1.4, -4, Math.PI / 2, 0.5);
 }
 
@@ -344,11 +339,13 @@ function baueAussenzaun(s: Sammler, vorlage: THREE.Object3D, layout: Layout) {
   // West: Lücke fürs Tor
   seite(M.x0, M.y0, M.x0, TOR_Y, -Math.PI / 2);
   seite(M.x0, TOR_Y + TOR_W, M.x0, M.y1, -Math.PI / 2);
-  // Torpfeiler aus Beton mit Lampe
+  // Torpfeiler aus Beton, oben Flutlichtköpfe (leuchten nach innen in den Hof)
   for (const gy of [TOR_Y - 0.2, TOR_Y + TOR_W + 0.2]) {
-    s.box(M.x0, 1.3, gy, 0.45, 2.6, 0.45, '#8c8a82', 0, 0.02);
-    s.box(M.x0, 2.65, gy, 0.6, 0.1, 0.6, '#4a4e54', 0, 0.02);
-    s.box(M.x0 + 0.26, 2.2, gy, 0.08, 0.16, 0.16, '#f2d98a', 0, 0.01);
+    s.box(M.x0, 1.5, gy, 0.45, 3.0, 0.45, '#8c8a82', 0, 0.02);
+    s.box(M.x0, 3.05, gy, 0.6, 0.1, 0.6, '#4a4e54', 0, 0.02);
+    for (const dz of [-0.17, 0.17]) {
+      s.box(M.x0 + 0.12, 3.3, gy + dz, 0.3, 0.3, 0.26, '#2c3034', 0, 0.01);   // Gehäuse
+    }
   }
   // Laufschiene des Schiebetors im Boden
   s.box(M.x0, 0.02, TOR_Y + TOR_W / 2, 0.12, 0.04, TOR_W + 0.4, '#3c4045', 0, 0.01);
