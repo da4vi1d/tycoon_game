@@ -4,6 +4,9 @@ import {
   advanceTo,
   blocks,
   buyUpgrade,
+  counters,
+  intakePerSecond,
+  serviceSeconds,
   canAfford,
   capacity,
   dirtTarget,
@@ -642,5 +645,32 @@ describe('Strom & Wasser', () => {
     const geladen = importString(exportString(s), 0);
     expect(geladen.levels.generator).toBe(7);
     expect(geladen.levels.pumpe).toBe(3);
+  });
+});
+
+describe('Aufnahme: Schalter und Computer', () => {
+  it('am Anfang ein Schalter, 1 Häftling pro Minute', () => {
+    const s = newGame(0);
+    expect(counters(s)).toBe(1);
+    expect(serviceSeconds(s)).toBe(BALANCE.aufnahmeSekunden);
+    expect(intakePerSecond(s) * 60).toBeCloseTo(60 / BALANCE.aufnahmeSekunden, 6);
+  });
+
+  it('Schalter-Upgrade: bis zu vier Schalter, mehr gibt es nicht', () => {
+    const s = newGame(0);
+    s.levels.aufnahme = 3;
+    expect(counters(s)).toBe(4);
+    s.levels.aufnahme = 99;
+    expect(counters(s)).toBe(4);
+  });
+
+  it('Computer machen jeden Schalter schneller', () => {
+    const s = newGame(0);
+    const vorher = intakePerSecond(s);
+    s.levels.computer = 2;
+    expect(serviceSeconds(s)).toBeCloseTo(BALANCE.aufnahmeSekunden / (1 + 2 * BALANCE.upgrades.computer.wirkung), 6);
+    expect(intakePerSecond(s)).toBeGreaterThan(vorher);
+    s.levels.aufnahme = 3;
+    expect(intakePerSecond(s)).toBeCloseTo(4 * (1 + 2 * BALANCE.upgrades.computer.wirkung) / BALANCE.aufnahmeSekunden, 6);
   });
 });

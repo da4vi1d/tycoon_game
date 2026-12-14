@@ -108,8 +108,20 @@ export function freizeitStress(s: GameState): number {
   return s.levels.hof * f.hof.stress + s.levels.basketball * f.basketball.stress + s.levels.gym * f.gym.stress + s.levels.bibliothek * f.bibliothek.stress;
 }
 
+/** Besetzte Schalter in der Aufnahme: 1 am Anfang, bis zu 4 mit dem Upgrade „Schalter“ */
+export function counters(s: GameState): number {
+  return 1 + Math.min(s.levels.aufnahme, BALANCE.upgrades.aufnahme.maxStufe);
+}
+
+/** Wie lange ein Schalter pro Häftling braucht (Sekunden); Computer machen es schneller */
+export function serviceSeconds(s: GameState): number {
+  const stufe = Math.min(s.levels.computer, BALANCE.upgrades.computer.maxStufe);
+  return BALANCE.aufnahmeSekunden / (1 + stufe * BALANCE.upgrades.computer.wirkung);
+}
+
+/** Neuzugänge pro Sekunde: alle Schalter zusammen */
 export function intakePerSecond(s: GameState): number {
-  return (BALANCE.aufnahmeProMinute / 60) * (1 + s.levels.aufnahme * BALANCE.upgrades.aufnahme.wirkung);
+  return counters(s) / serviceSeconds(s);
 }
 
 export function incomePerPrisoner(s: GameState): number {
