@@ -18,7 +18,7 @@ Die Figuren-Modelle in diesem Ordner stammen von **Polyfork** (bezogen über cin
 | `lifting-barrier-arm`, `walk-through-security-arch`, `site-lighting-tower` | Schranke, Sicherheitsbogen, Lichtmast |
 | `lacquer-tree`, `village-elm`, `myrtle-bush`, `acanthus-clump` | Bäume und Büsche |
 | `task-chair`, `sit-stand-desk`, `tambour-storage-cupboard`, `mop-bucket-trolley`, `whiteboard`, `ball-bin`, `wall-clock` | Einrichtung |
-| `security-gatehouse`, `queue-barrier-stanchion-run`, `floodlight-mast`, `pa-horn-post`, `speed-limit-sign` | Ankunftsbereich: Wachhaus, Absperrung, Flutlicht, Lautsprecher, Schild |
+| `perimeter-security-fence-run` (Außenzaun und Tor), `security-gatehouse`, `queue-barrier-stanchion-run`, `floodlight-mast`, `pa-horn-post`, `speed-limit-sign` | Ankunftsbereich: Wachhaus, Absperrung, Flutlicht, Lautsprecher, Schild |
 | `police-cruiser.glb` | Police Cruiser |
 
 ## Änderungen (laut CC BY 4.0 anzugeben)

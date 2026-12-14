@@ -70,14 +70,14 @@ export class Sammler {
    * Statisches GLB-Modell (Teile mit Vertex- oder Materialfarben) wird eingebacken: unten auf y=0, Mitte bei (x, z),
    * um `dreh` gedreht, `mass` Kacheln pro Meter. `farbe` darf Farben austauschen (r, g, b linear).
    */
-  modell(wurzel: THREE.Object3D, x: number, z: number, dreh = 0, mass = 0.62, farbe?: (c: THREE.Color) => THREE.Color, y = 0) {
+  modell(wurzel: THREE.Object3D, x: number, z: number, dreh = 0, mass = 0.62, farbe?: (c: THREE.Color) => THREE.Color, y = 0, streckX = 1) {
     wurzel.updateWorldMatrix(true, true);
     const box = new THREE.Box3().setFromObject(wurzel);
     const mitte = box.getCenter(new THREE.Vector3());
     const norm = new THREE.Matrix4()
       .makeTranslation(x, y, z)
       .multiply(new THREE.Matrix4().makeRotationY(dreh))
-      .multiply(new THREE.Matrix4().makeScale(mass, mass, mass))
+      .multiply(new THREE.Matrix4().makeScale(mass * streckX, mass, mass))
       .multiply(new THREE.Matrix4().makeTranslation(-mitte.x, -box.min.y, -mitte.z));
     wurzel.traverse((o) => {
       const m = o as THREE.Mesh;

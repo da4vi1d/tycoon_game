@@ -3,7 +3,7 @@
  * Der Grundriss bleibt unverändert – hier wird nur anders gezeichnet.
  */
 import * as THREE from 'three';
-import { buildLayout, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
+import { buildLayout, TOR_W, TOR_Y, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
 import { COL, Sammler } from './model';
 import { zeichneProp, zeichneZaun } from './props';
 import type { Vorlagen } from './agent';
@@ -65,7 +65,6 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     s.box((F.x0 + F.x1) / 2, -0.015, (F.y0 + F.y1) / 2, F.x1 - F.x0, 0.05, F.y1 - F.y0, '#3a3d42', 0, 0.01);
     s.box(-12.4, 0.015, 6.5, 0.1, 0.01, 12.5, '#d8d4c8', 0, 0.002); // Haltelinie / Bordstein vor der Aufnahme
     for (let x = F.x0 + 1; x < -15; x += 2.5) s.box(x, 0.015, 2, 1.2, 0.01, 0.08, '#d8d4c8', 0, 0.002);
-    s.cyl(-10.5, 0.018, 8, 2.6, 2.6, 0.006, '#4a4e54', 24); // Wendekreis
   }
   // gelbe Leitlinie im Flur
   for (let gx = Math.max(A.x0, -2); gx < Math.min(A.x1, 18); gx++) s.box(gx + 0.5, 0.005, 1.0, 0.98, 0.012, 0.05, COL.gelb, 0, 0.002);
@@ -199,7 +198,10 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
   }
   if (ganz) baueAnkunft(s, vorlagen, layout);
   if (ganz && vorlagen?.['walk-through-security-arch']) s.modell(vorlagen['walk-through-security-arch'].scene.clone(), 1, -11, 0, 0.62);
-  if (ganz) zeichneZaun(s, layout.fenceEdges, layout.fencePosts, (x, y) => inside(A, x, y), 2.4, true);
+  if (ganz) {
+    if (vorlagen?.['perimeter-security-fence-run']) baueAussenzaun(s, vorlagen['perimeter-security-fence-run'].scene, layout);
+    else zeichneZaun(s, layout.fenceEdges, layout.fencePosts, (x, y) => inside(A, x, y), 2.4, true);
+  }
 
   // --- Sockel + Rasen ---------------------------------------------------------------------
   const rooms = layout.rooms.filter((r) => ['zelle', 'duschen'].includes(r.type) || r.id === 'flur');
@@ -308,5 +310,50 @@ export function baueTuer(hh: number): THREE.Mesh {
   s.box(0.5, hh - 0.03, 0, 0.98, 0.07, 0.07, COL.tuerRahmen, 0, 0.015);
   s.box(0.5, 0.05, 0, 0.98, 0.05, 0.05, COL.tuerRahmen, 0, 0.015);
   for (let i = 0; i < 5; i++) s.box(0.14 + i * 0.18, hh / 2 - 0.02, 0, 0.03, hh - 0.1, 0.03, COL.chrom, 0, 0.008);
+  return s.mesh();
+}
+
+/** Maßstab des Zaun-Assets: ein Lauf ist 4 m lang und 3 m hoch → 3 Kacheln lang, ca. 2,3 hoch */
+const ZAUN_MASS = 0.75;
+const ZAUN_LAUF = 4 * ZAUN_MASS;
+
+/**
+ * Außenzaun aus dem Polyfork-Asset „perimeter-security-fence-run“ (Pfosten, Maschen, Stacheldraht-Ausleger).
+ * Die Läufe werden je Seite gleichmäßig auf die Länge gestreckt; die Ausleger zeigen nach außen.
+ */
+function baueAussenzaun(s: Sammler, vorlage: THREE.Object3D, layout: Layout) {
+  const M = layout.mauer;
+  const seite = (x0: number, y0: number, x1: number, y1: number, dreh: number) => {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const n = Math.max(1, Math.round(len / ZAUN_LAUF));
+    const sx = len / n / ZAUN_LAUF;
+    for (let i = 0; i < n; i++) {
+      const f = (i + 0.5) / n;
+      s.modell(vorlage.clone(), x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, dreh, ZAUN_MASS, undefined, 0, sx);
+    }
+  };
+  seite(M.x0, M.y0, M.x1, M.y0, Math.PI);       // Nord, Ausleger nach Norden
+  seite(M.x0, M.y1, M.x1, M.y1, 0);             // Süd
+  seite(M.x1, M.y0, M.x1, M.y1, Math.PI / 2);   // Ost
+  // West: Lücke fürs Tor
+  seite(M.x0, M.y0, M.x0, TOR_Y, -Math.PI / 2);
+  seite(M.x0, TOR_Y + TOR_W, M.x0, M.y1, -Math.PI / 2);
+  // Torpfeiler aus Beton mit Lampe
+  for (const gy of [TOR_Y - 0.2, TOR_Y + TOR_W + 0.2]) {
+    s.box(M.x0, 1.3, gy, 0.45, 2.6, 0.45, '#8c8a82', 0, 0.02);
+    s.box(M.x0, 2.65, gy, 0.6, 0.1, 0.6, '#4a4e54', 0, 0.02);
+    s.box(M.x0 + 0.26, 2.2, gy, 0.08, 0.16, 0.16, '#f2d98a', 0, 0.01);
+  }
+  // Laufschiene des Schiebetors im Boden
+  s.box(M.x0, 0.02, TOR_Y + TOR_W / 2, 0.12, 0.04, TOR_W + 0.4, '#3c4045', 0, 0.01);
+}
+
+/** Torflügel (eine Kachel breit, entlang +x, Drehpunkt im Ursprung) aus dem Zaun-Asset */
+export function baueTorFluegel(v: Vorlagen): THREE.Mesh | null {
+  const z = v['perimeter-security-fence-run'];
+  if (!z) return null;
+  const s = new Sammler();
+  s.modell(z.scene.clone(), 0.5, 0, 0, ZAUN_MASS, undefined, 0, 1 / ZAUN_LAUF);
+  s.box(0.5, 0.06, 0, 1, 0.1, 0.06, '#3c4045', 0, 0.01); // Laufrolle unten
   return s.mesh();
 }

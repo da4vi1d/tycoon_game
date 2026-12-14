@@ -13,7 +13,7 @@ import type { WorldHooks, WorldState } from './../world/state';
 import { FigurAgent, kleidungFuer, ladeAgent, type Kleidung, type Vorlagen } from './agent';
 import { Sammler } from './model';
 import { setzeTageszeit, type Lichter } from './tageszeit';
-import { baueTuer, baueZellenblock, tuerHoehe } from './zellenblock';
+import { baueTorFluegel, baueTuer, baueZellenblock, tuerHoehe } from './zellenblock';
 
 /** Mehr Häftlinge zeichnet die 3D-Welt nicht (jede Figur kostet viele Draw Calls) */
 export const MAX_FIGUREN_3D = 40;
@@ -176,8 +176,9 @@ export class World3D {
     this.tueren = [];
     for (const d of L.doors) {
       const hh = tuerHoehe(d.kind);
-      let m = this.tuerMeshe.get(hh);
-      if (!m) { m = baueTuer(hh); this.tuerMeshe.set(hh, m); }
+      const schluessel = d.kind === 'tor' ? -1 : hh;
+      let m = this.tuerMeshe.get(schluessel);
+      if (!m) { m = (d.kind === 'tor' ? baueTorFluegel(this.vorlage) : null) ?? baueTuer(hh); this.tuerMeshe.set(schluessel, m); }
       const pivot = new THREE.Group();
       pivot.add(m.clone());
       pivot.position.set(d.gx, 0, d.gy);
