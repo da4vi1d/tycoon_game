@@ -1,5 +1,6 @@
 import './style.css';
-import { BALANCE, STAFF_IDS, UPGRADE_IDS, type StaffId, type UpgradeId } from './game/balance';
+import { iconSvg, type IconId } from './ui/icons';
+import { BALANCE, STAFF_IDS, type StaffId, type UpgradeId } from './game/balance';
 import {
   advanceTo,
   buyUpgrade,
@@ -19,6 +20,7 @@ import {
   clock,
   cookOutput,
   dayPhase,
+  roomCondition,
   guardCover,
   riotDuration,
   repairCost,
@@ -91,6 +93,15 @@ function effectText(id: UpgradeId): string {
       return `Wasser: ${fmt.number(waterSupply(state))}\u00a0» ${fmt.number(waterSupply(next))} Einheiten/Min. (Pumpen brauchen +${fmt.decimal(BALANCE.stromProPumpenStufe)} kW)`;
     case 'ausruestung':
       return `Riot: ${fmt.decimal(riotDuration(state) / 60)}\u00a0» ${fmt.decimal(riotDuration(next) / 60)} Min. · Reparatur ${fmt.money(repairCost(state))}\u00a0» ${fmt.money(repairCost(next))}`;
+    case 'hof':
+    case 'basketball':
+    case 'gym':
+    case 'bibliothek': {
+      const verb = state.levels[id] === 0 ? 'Ruine → renoviert · ' : '';
+      const extra =
+        id === 'hof' ? ` · braucht ${Math.round(BALANCE.hofWachenAufschlag * 100)}\u00a0% mehr Wachen` : id === 'gym' ? ` · Riots ${Math.round(BALANCE.gymRiotAufschlag * 100)}\u00a0% länger` : '';
+      return `${verb}Stress: ${Math.round(stress(state))}\u00a0» ${Math.round(stress(next))}\u00a0%${extra}`;
+    }
     case 'regal':
     case 'fernseher':
       return `Zufriedenheit: ${happiness(state)}\u00a0» ${happiness(next)}\u00a0% · Stress −${fmt.decimal(happiness(next) * BALANCE.zufriedenheitGegenStress)}`;
@@ -175,7 +186,7 @@ function makeCard(id: UpgradeId): { el: HTMLElement; update: () => void } {
   const el = document.createElement('article');
   el.className = 'upgrade';
   el.innerHTML = `
-    <header><h3>${u.name}</h3><span class="level"></span></header>
+    <header><h3>${iconSvg(id, true)}${u.name}</h3><span class="level"></span></header>
     <p class="desc">${u.beschreibung}</p>
     <p class="effect"></p>
     <button class="buy"></button>`;
@@ -208,15 +219,55 @@ function makeCard(id: UpgradeId): { el: HTMLElement; update: () => void } {
   };
 }
 
-const cards: { update: () => void }[] = [];
-for (const id of UPGRADE_IDS) {
-  const card = makeCard(id);
-  cards.push(card);
-  $('upgrades').append(card.el);
+/**
+ * Die Bau-Gruppen: je ein Knopf in der Leiste, je ein Panel. „Versorgung“ hat zusätzlich Strom-/Wasser-Balken
+ * und ein eigenes Panel in index.html, die anderen Panels entstehen hier.
+ */
+interface Group {
+  id: string;
+  title: string;
+  icon: IconId;
+  upgrades: UpgradeId[];
+  panel?: HTMLElement;
+  button?: HTMLButtonElement;
+  badge?: HTMLElement;
+  cards: { el: HTMLElement; update: () => void }[];
 }
+const GROUPS: Group[] = [
+  { id: 'zellen', title: 'Zellen', icon: 'zellen', upgrades: ['zellen', 'block', 'komfort', 'regal', 'fernseher'], cards: [] },
+  { id: 'versorgung', title: 'Versorgung', icon: 'versorgung', upgrades: ['kantine', 'duschen', 'generator', 'pumpe'], cards: [] },
+  { id: 'freizeit', title: 'Freizeit', icon: 'freizeit', upgrades: ['hof', 'basketball', 'gym', 'bibliothek'], cards: [] },
+  { id: 'sicherheit', title: 'Sicherheit', icon: 'sicherheit', upgrades: ['ausruestung'], cards: [] },
+  { id: 'verwaltung', title: 'Verwaltung', icon: 'verwaltung', upgrades: ['aufnahme', 'vertrag'], cards: [] },
+];
 
-const supplyCards = (['generator', 'pumpe'] as UpgradeId[]).map((id) => makeCard(id));
-$('supply-cards').append(...supplyCards.map((c) => c.el));
+const bar = $('btn-staff').parentElement!;
+for (const g of GROUPS) {
+  g.cards = g.upgrades.map((id) => makeCard(id));
+  g.button = document.createElement('button');
+  g.button.id = `btn-${g.id}`;
+  g.button.className = 'group';
+  g.button.innerHTML = `${iconSvg(g.icon)}<span class="name">${g.title}</span> <span class="badge" hidden></span>`;
+  g.badge = g.button.querySelector<HTMLElement>('.badge')!;
+  bar.insertBefore(g.button, $('btn-staff'));
+  if (g.id === 'versorgung') {
+    g.panel = $('supply-panel');
+    $('supply-cards').append(...g.cards.map((c) => c.el));
+  } else {
+    g.panel = document.createElement('section');
+    g.panel.id = `${g.id}-panel`;
+    g.panel.className = 'popover popover-wide';
+    g.panel.hidden = true;
+    g.panel.setAttribute('aria-label', g.title);
+    const list = document.createElement('div');
+    list.className = 'upgrades';
+    list.append(...g.cards.map((c) => c.el));
+    g.panel.innerHTML = `<h2>${g.title}</h2>`;
+    g.panel.append(list);
+    $('supply-panel').before(g.panel);
+  }
+}
+$('btn-staff').querySelector('.ico-slot')!.outerHTML = iconSvg('personal');
 
 const staffCards = STAFF_IDS.map((id) => makeStaffCard(id));
 $('staff-cards').append(...staffCards.map((c) => c.el));
@@ -242,6 +293,11 @@ function syncWorld() {
     guards: state.staff.wache,
     guardGear: state.levels.ausruestung,
     ...dayPhase(state),
+    hof: { sitz: state.levels.hof > 0, basket: state.levels.basketball > 0, gym: state.levels.gym > 0 },
+    bibliothek: state.levels.bibliothek,
+    condition: Object.fromEntries(
+      ['zelle', 'flur', 'kantine', 'duschen', 'strom', 'wasser', 'aufnahme', 'verwaltung', 'wachraum', 'hof', 'bibliothek'].map((t) => [t, roomCondition(state, t)]),
+    ),
   });
 }
 
@@ -266,12 +322,15 @@ function render() {
   $('income-label').classList.toggle('negative', state.strike);
   $('stat-total').textContent = fmt.money(state.totalEarned);
 
-  let affordable = 0;
-  for (const id of UPGRADE_IDS) if (canAfford(state, id)) affordable++;
-  for (const c of cards) c.update();
-  const badge = $('build-badge');
-  badge.hidden = affordable === 0;
-  badge.textContent = String(affordable);
+  for (const g of GROUPS) {
+    for (const c of g.cards) c.update();
+    // Badge = wie viele Upgrades der Gruppe gerade bezahlbar sind (Versorgung zeigt bei Problemen stattdessen „!“, siehe renderSupply)
+    const n = g.upgrades.filter((id) => canAfford(state, id)).length;
+    if (g.id !== 'versorgung') {
+      g.badge!.hidden = n === 0;
+      g.badge!.textContent = String(n);
+    }
+  }
 
   for (const c of staffCards) c.update();
   $('staff-info').textContent =
@@ -333,12 +392,14 @@ function renderSupply() {
           ? 'Wird knapp – bald Pumpen ausbauen.'
           : 'Läuft.',
   );
-  for (const c of supplyCards) c.update();
   $('supply-info').textContent =
     `Betriebskosten ${fmt.money(utilitiesPerSecond(state) * 60)}/Min. Pumpen brauchen Strom: Fällt er aus, fließt auch kein Wasser.`;
-  const badge = $('supply-badge');
-  badge.hidden = !(problem || tight);
-  badge.textContent = '!';
+  const badge = GROUPS.find((g) => g.id === 'versorgung')!.badge!;
+  const buyable = ['kantine', 'duschen', 'generator', 'pumpe'].filter((id) => canAfford(state, id as UpgradeId)).length;
+  const alert = !!(problem || tight);
+  badge.hidden = !alert && buyable === 0;
+  badge.textContent = alert ? '!' : String(buyable);
+  badge.classList.toggle('badge-alert', alert);
   // Banner und Alarm
   const banner = $('supply-banner');
   banner.hidden = !problem;
@@ -441,16 +502,13 @@ function showWelcome(r: StepResult) {
 
 // ---------- Leiste: Bauen & Menü ----------
 
-const buildPanel = $('build-panel');
 const staffPanel = $('staff-panel');
-const supplyPanel = $('supply-panel');
 const menu = $('menu');
 const roomPanel = $('room-panel');
 
 function closePanels() {
-  buildPanel.hidden = true;
+  for (const g of GROUPS) g.panel!.hidden = true;
   staffPanel.hidden = true;
-  supplyPanel.hidden = true;
   menu.hidden = true;
   roomPanel.hidden = true;
 }
@@ -461,8 +519,7 @@ function toggle(el: HTMLElement) {
   el.hidden = !wasHidden;
 }
 
-$('btn-build').addEventListener('click', () => toggle(buildPanel));
-$('btn-supply').addEventListener('click', () => toggle(supplyPanel));
+for (const g of GROUPS) g.button!.addEventListener('click', () => toggle(g.panel!));
 $('btn-staff').addEventListener('click', () => toggle(staffPanel));
 $('btn-menu').addEventListener('click', () => toggle(menu));
 addEventListener('keydown', (e) => {
@@ -482,6 +539,7 @@ function onRoomClick(room: Room | null) {
   roomCards = room.upgrade ? [makeCard(room.upgrade)] : [];
   if (room.staff) roomCards.push(makeStaffCard(room.staff));
   if (room.type === 'wachraum') roomCards.push(makeCard('ausruestung'));
+  if (room.type === 'hof') roomCards.push(makeCard('basketball'), makeCard('gym'));
   $('room-title').textContent = room.type === 'zelle' ? 'Zellenblock' : room.name;
   // Zellen: Neuer-Block-Karte gleich dazu (das ist das Upgrade, das man braucht, wenn der Block voll ist)
   if (room.type === 'zelle') roomCards.push(makeCard('komfort'), makeCard('regal'), makeCard('fernseher'), makeCard('block'));
@@ -496,7 +554,8 @@ function onHover(room: Room | null, x: number, y: number) {
     tip.hidden = true;
     return;
   }
-  tip.innerHTML = `<strong>${room.name}</strong> <span>klicken zum ${room.type === 'zelle' ? 'Ausbauen' : 'Verbessern'}</span>`;
+  const ruin = (room.type === 'hof' && state.levels.hof === 0) || (room.type === 'bibliothek' && state.levels.bibliothek === 0);
+  tip.innerHTML = `<strong>${room.name}${ruin ? ' (Ruine)' : ''}</strong> <span>klicken zum ${ruin ? 'Renovieren' : room.type === 'zelle' ? 'Ausbauen' : 'Verbessern'}</span>`;
   tip.style.left = `${x + 16}px`;
   tip.style.top = `${y + 16}px`;
   tip.hidden = false;

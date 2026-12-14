@@ -217,19 +217,68 @@ export const BALANCE = {
   versorgungWarnung: 0.85,
 
   /**
-   * NUR DARSTELLUNG: Wann die Männchen in die Kantine gehen und wann Nachtruhe ist (Spielstunden).
-   * Die Rechnung oben verteilt das Essen gleichmäßig über den Tag.
+   * TAGESABLAUF (Spielstunden 0–24, 1 Stunde = 30 Sek. echte Zeit). Die Phasen sagen den Männchen, wo sie sein dürfen,
+   * und welche Türen offen sind. Reine Darstellung: Hunger, Dreck usw. rechnen weiter gleichmäßig über den Tag.
+   * `von` bis `bis` (bis ist exklusiv); die Nacht läuft über Mitternacht (22 → 6).
+   * Phasen: nachtruhe · wecken (Zählappell) · essen · einschluss · duschen · freizeit (Hof, Bibliothek, Zelle) ·
+   * freizeitInnen (nur Bibliothek/Gang, Hof zu). Es muss genau `mahlzeitenProTag` Mal „essen“ geben (Test).
    */
-  essenszeiten: [7, 12, 18],
-  /** Duschzeit morgens (Spielstunde) und Dauer in Stunden */
-  duschzeit: 6,
-  duschDauerStunden: 1,
-  essensDauerStunden: 1.5,
-  nachtruhe: { von: 22, bis: 6 },
+  tagesplan: [
+    { von: 22, bis: 6, phase: 'nachtruhe' },
+    { von: 6, bis: 7, phase: 'wecken' },
+    { von: 7, bis: 8, phase: 'essen' },
+    { von: 8, bis: 10, phase: 'einschluss' },
+    { von: 10, bis: 11, phase: 'duschen' },
+    { von: 11, bis: 12, phase: 'einschluss' },
+    { von: 12, bis: 13, phase: 'essen' },
+    { von: 13, bis: 16, phase: 'freizeit' },
+    { von: 16, bis: 18, phase: 'einschluss' },
+    { von: 18, bis: 19, phase: 'essen' },
+    { von: 19, bis: 20, phase: 'freizeitInnen' },
+    { von: 20, bis: 22, phase: 'einschluss' },
+  ] as { von: number; bis: number; phase: 'nachtruhe' | 'wecken' | 'essen' | 'einschluss' | 'duschen' | 'freizeit' | 'freizeitInnen' }[],
+
+  // ---------- Hof, Bibliothek, Freizeit ----------
+
+  /**
+   * Freizeit-Wirkung je Stufe (wirkt über den ganzen Tag gleichmäßig, nicht nur in der Freizeit):
+   * `stress` = so viele Stress-Punkte weniger, `zufrieden` = so viele Punkte Zufriedenheit mehr
+   * (Zufriedenheit zieht noch einmal Stress ab, siehe zufriedenheitGegenStress).
+   */
+  freizeit: {
+    hof: { stress: 5, zufrieden: 0 },
+    basketball: { stress: 8, zufrieden: 20 },
+    gym: { stress: 15, zufrieden: 0 },
+    bibliothek: { stress: 3, zufrieden: 30 },
+  },
+
+  /** Gym: stärkere Häftlinge – Riots dauern um diesen Anteil länger (0.25 = +25 %) */
+  gymRiotAufschlag: 0.25,
+
+  /** Mit Hof braucht es mehr Wachen: so viel Anteil mehr Wachen pro Häftling nötig (0.25 = +25 %) */
+  hofWachenAufschlag: 0.25,
+
+  /**
+   * Zustand der Räume (nur Optik): „ranzig“ (0) bis „top“ (3). Jede Zahl ist eine Schwelle der Ausbaustufe des Raums:
+   * [2, 6, 12] = ab Stufe 2 Zustand 1, ab Stufe 6 Zustand 2, ab Stufe 12 Zustand 3.
+   * Zellen zählen Betten + Regal + Fernseher zusammen, Fluren gilt der Zustand der Zellen.
+   */
+  zustandSchwellen: {
+    zelle: [1, 2, 4],
+    kantine: [2, 6, 12],
+    duschen: [2, 5, 9],
+    strom: [1, 3, 5],
+    wasser: [1, 3, 5],
+    aufnahme: [2, 5, 9],
+    verwaltung: [2, 5, 9],
+    wachraum: [1, 2, 3],
+    hof: [1, 2, 3],
+    bibliothek: [1, 2, 2],
+  } as Record<string, number[]>,
 
   upgrades: {
     zellen: {
-      name: 'Zelle bauen',
+      name: 'Zelle',
       beschreibung: 'Mehr Betten – mehr Häftlinge – mehr Pauschale.',
       basisKosten: 20,
       kostenFaktor: 1.15,
@@ -237,7 +286,7 @@ export const BALANCE = {
       wirkung: 2,
     },
     aufnahme: {
-      name: 'Aufnahmeschalter',
+      name: 'Aufnahme',
       beschreibung: 'Neue Häftlinge werden schneller eingecheckt.',
       basisKosten: 60,
       kostenFaktor: 1.25,
@@ -245,7 +294,7 @@ export const BALANCE = {
       wirkung: 0.5,
     },
     block: {
-      name: 'Neuer Zellenblock',
+      name: 'Block',
       beschreibung: 'Ein weiterer Block mit Platz für 12 Zellen und eigenen Duschen.',
       basisKosten: 2500,
       kostenFaktor: 4,
@@ -253,7 +302,7 @@ export const BALANCE = {
       wirkung: 1,
     },
     duschen: {
-      name: 'Duschen ausbauen',
+      name: 'Duschen',
       beschreibung: 'Ein Duschplatz mehr – in jedem Block.',
       basisKosten: 80,
       kostenFaktor: 1.35,
@@ -261,7 +310,7 @@ export const BALANCE = {
       wirkung: 1,
     },
     generator: {
-      name: 'Generator ausbauen',
+      name: 'Strom',
       beschreibung: 'Ein weiterer Generator im Stromraum: mehr Strom für Licht, Pumpen und neue Blöcke.',
       basisKosten: 200,
       kostenFaktor: 1.4,
@@ -269,7 +318,7 @@ export const BALANCE = {
       wirkung: 6,
     },
     pumpe: {
-      name: 'Pumpen ausbauen',
+      name: 'Wasser',
       beschreibung: 'Eine weitere Pumpe samt Tank im Wasserwerk. Pumpen brauchen selbst Strom.',
       basisKosten: 150,
       kostenFaktor: 1.35,
@@ -277,7 +326,7 @@ export const BALANCE = {
       wirkung: 8,
     },
     komfort: {
-      name: 'Bessere Betten',
+      name: 'Betten',
       beschreibung: 'Erst dickere Matratzen, dann Wolldecken – in allen Zellen. Gut geschlafen = weniger Stress.',
       basisKosten: 400,
       kostenFaktor: 3,
@@ -296,7 +345,7 @@ export const BALANCE = {
       maxStufe: 1,
     },
     fernseher: {
-      name: 'Fernseher',
+      name: 'TV',
       beschreibung: 'Ein kleiner Fernseher aufs Regal, in jeder Zelle. Macht deutlich zufriedener.',
       basisKosten: 6000,
       kostenFaktor: 1,
@@ -307,7 +356,7 @@ export const BALANCE = {
       braucht: 'regal',
     },
     ausruestung: {
-      name: 'Schutzausrüstung',
+      name: 'Schutz',
       beschreibung: 'Weste, Helm, Schild: Die Wachen beenden Riots schneller, die Reparatur wird billiger.',
       basisKosten: 800,
       kostenFaktor: 3,
@@ -315,15 +364,49 @@ export const BALANCE = {
       maxStufe: 3,
     },
     kantine: {
-      name: 'Kantine ausbauen',
+      name: 'Küche',
       beschreibung: 'Mehr Tische, mehr Ausgabe: mehr Portionen pro Minute (Köche braucht es trotzdem).',
       basisKosten: 120,
       kostenFaktor: 1.3,
       /** + Portionen pro Minute pro Level */
       wirkung: 2,
     },
+    hof: {
+      name: 'Hof',
+      beschreibung: 'Den Hof renovieren: Sitzbereich im Freien. Häftlinge sind draußen ruhiger. Braucht mehr Wachen.',
+      basisKosten: 3000,
+      kostenFaktor: 1,
+      wirkung: 1,
+      maxStufe: 1,
+    },
+    basketball: {
+      name: 'Basketball',
+      beschreibung: 'Basketballplatz im Hof: weniger Stress, zufriedenere Häftlinge.',
+      basisKosten: 6000,
+      kostenFaktor: 1,
+      wirkung: 1,
+      maxStufe: 1,
+      braucht: 'hof',
+    },
+    gym: {
+      name: 'Gym',
+      beschreibung: 'Hanteln und Klimmzugstange: baut den meisten Stress ab – aber stärkere Häftlinge machen Riots länger.',
+      basisKosten: 10000,
+      kostenFaktor: 1,
+      wirkung: 1,
+      maxStufe: 1,
+      braucht: 'hof',
+    },
+    bibliothek: {
+      name: 'Bibliothek',
+      beschreibung: 'Bibliothek renovieren (Stufe 2: mehr Bücher). Macht zufrieden, auch abends nutzbar.',
+      basisKosten: 4000,
+      kostenFaktor: 3,
+      wirkung: 1,
+      maxStufe: 2,
+    },
     vertrag: {
-      name: 'Staatsvertrag',
+      name: 'Vertrag',
       beschreibung: 'Bessere Konditionen: höhere Pauschale pro Häftling.',
       basisKosten: 150,
       kostenFaktor: 1.35,

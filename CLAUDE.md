@@ -25,9 +25,11 @@ Entscheidungen mit ✅ in Plan und Styleguide sind gesetzt – nicht eigenmächt
 | `src/game/sim.test.ts` | Vitest-Tests der Simulation |
 | `src/main.ts` | UI und Spielschleife |
 | `src/ui/format.ts` | Zahlen-/Zeitformatierung (de-DE) |
+| `src/ui/icons.ts` | Pixel-Icons (9×9-Textraster → SVG) für Leistenknöpfe und Karten |
 | `src/ui/scale.ts` | UI-Pixel (`--px`) in ganzen Bildschirmpixeln, damit Rahmen und Pixel-Schrift scharf bleiben |
 | `src/world/world.ts` | Pixelwelt (PixiJS): Szene, Kamera-Eingabe, Klick auf Räume. Liest nur `beds` + `prisoners` aus der Simulation |
 | `src/world/layout.ts` | Grundriss der Welt (reine Geometrie): Räume, Wände, Türen, Möbel, Wege |
+| `src/world/vehicles.ts` | Fahrzeuge (Bus, Polizeiauto) für die Ankunft – reine Darstellung, Fahrplan kommt aus `crowd.ts` |
 | `src/world/crowd.ts` | Wo die Männchen laufen (reine Logik, rein darstellend) |
 | `src/world/figures.ts` | Männchen-Generator (Pixeldaten, kein DOM) |
 | `src/world/blocks.ts` | Platzhalter-Grafik: Boden, Wände, Möbel als Iso-Blöcke |
