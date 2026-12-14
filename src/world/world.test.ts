@@ -166,8 +166,11 @@ describe('Layout', () => {
     expect(wall(0)).toBe(false);
     expect(wall(1)).toBe(false);
     expect(wall(-1)).toBe(true);
-    expect(wall(2)).toBe(false); // eigener Ausgang für Entlassene
-    expect(wall(3)).toBe(true);
+    expect(wall(2)).toBe(true);
+    expect(wall(4)).toBe(true);
+    expect(wall(5)).toBe(false); // eigener Ausgang der Rückgabe für Entlassene (zwei Kacheln)
+    expect(wall(6)).toBe(false);
+    expect(wall(7)).toBe(false); // dahinter beginnt nichts mehr
   });
 
   it('Räume überlappen nicht, jede Zelle hat ein Upgrade (Zellen bauen)', () => {
@@ -330,18 +333,25 @@ describe('Crowd (Gewusel)', () => {
     const L = buildLayout(26); // zwei Zellengänge
     const c = new Crowd(L);
     c.sync(24, true);
+    c.setIntake(1, 10);
     c.sync(25); // ein Neuzugang für Zelle 12 (zweiter Gang)
     const p = c.persons[24];
     expect([p.x, p.y]).toEqual([SPAWN.x, SPAWN.y]);
+    expect(p.zivil).toBe(true);
     let t = 0;
     const bed = L.cells[12].beds[0];
-    while (t < 120 && !(Math.abs(p.x - bed.x) < 1e-6 && Math.abs(p.y - bed.y) < 1e-6)) {
+    const waren = new Set<string>();
+    while (t < 400 && !(Math.abs(p.x - bed.x) < 1e-6 && Math.abs(p.y - bed.y) < 1e-6)) {
+      if (p.delay <= 0) waren.add(L.roomAt(p.x, p.y)?.type ?? 'draussen');
       const [x, y] = [p.x, p.y];
       c.update(0.05);
       t += 0.05;
       expect(crosses(L, x, y, p.x, p.y), `Schritt ${x},${y} → ${p.x},${p.y}`).toBe(false);
     }
-    expect(t).toBeLessThan(120);
+    expect(t).toBeLessThan(400);
+    // Ablauf: Aufnahme → Umkleide (Zivil weg) → Krankenstation → Zelle
+    expect(p.zivil).toBe(false);
+    for (const r of ['aufnahme', 'umkleide', 'krankenstation', 'zelle']) expect(waren.has(r), r).toBe(true);
     // so lange wie die Strecke bei Schritttempo dauert (grob)
     const dist = Math.abs(bed.x - SPAWN.x) + Math.abs(bed.y - SPAWN.y);
     expect(t).toBeGreaterThanOrEqual(dist / WALK_SPEED - 0.5);
@@ -357,13 +367,19 @@ describe('Crowd (Gewusel)', () => {
       expect(c.leaving).toHaveLength(1);
       const p = c.leaving[0];
       let t = 0;
-      while (c.leaving.length > 0 && t < 200) {
+      const waren = new Set<string>();
+      while (c.leaving.length > 0 && t < 600) {
         const [x, y] = [p.x, p.y];
         c.update(0.05);
         t += 0.05;
+        waren.add(L.roomAt(p.x, p.y)?.type ?? 'draussen');
         expect(crosses(L, x, y, p.x, p.y), `Schritt ${x},${y} → ${p.x},${p.y}`).toBe(false);
       }
       expect(c.leaving).toHaveLength(0);
+      // Ablauf: Umkleide (Zivil an), Rückgabe, dann nach draußen
+      expect(p.zivil).toBe(true);
+      expect(waren.has('umkleide')).toBe(true);
+      expect(waren.has('rueckgabe')).toBe(true);
       expect(p.x).toBeLessThan(GATE_X);
     }
   });
@@ -377,7 +393,7 @@ describe('Crowd (Gewusel)', () => {
     let maxAtDesk = 0;
     let sawQueue = false;
     const done: number[] = [];
-    for (let t = 0; t < 120 && done.length < 3; t += 0.05) {
+    for (let t = 0; t < 400 && done.length < 3; t += 0.05) {
       c.update(0.05);
       maxAtDesk = Math.max(maxAtDesk, c.intakeWaiting.atDesk);
       if (c.intakeWaiting.queue >= 1) sawQueue = true;
@@ -541,22 +557,22 @@ describe('Tagesablauf (Kantine, Nachtruhe)', () => {
     for (const p of c.persons) expect(L.roomAt(p.x, p.y)?.type).toBe('zelle');
   });
 
-  it('Wachen: laufen ihre Runde (Wachraum → Aufnahme → Gang), nie durch Wände', () => {
+  it('Wachen: laufen ihre Runde (Wärterbüro → Querflur → Schleuse → Hauptflur → Gang), nie durch Wände', () => {
     const L = buildLayout(24);
     const pt = new Patrol(L);
     pt.sync(4);
     const visited = new Set<string>();
-    for (let t = 0; t < 120; t += 0.05) {
+    for (let t = 0; t < 400; t += 0.05) {
       const before = pt.guards.map((g) => [g.x, g.y]);
       pt.update(0.05);
       pt.guards.forEach((g, k) => {
         expect(crossesWall(L, before[k][0], before[k][1], g.x, g.y), `${before[k]} → ${g.x},${g.y}`).toBe(false);
         const r = L.roomAt(g.x, g.y)?.type;
-        expect(['wachraum', 'aufnahme', 'flur']).toContain(r);
+        expect(['wachraum', 'schleuse', 'flur']).toContain(r);
         visited.add(r!);
       });
     }
-    expect(visited).toEqual(new Set(['wachraum', 'aufnahme', 'flur']));
+    expect(visited).toEqual(new Set(['wachraum', 'schleuse', 'flur']));
     // beide Gänge bekommen Wachen
     expect(new Set(pt.guards.map((g) => g.route[g.route.length - 1].y)).size).toBe(2);
   });

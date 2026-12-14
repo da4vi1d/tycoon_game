@@ -11,18 +11,42 @@ const mitte = (r: Rect) => ({ cx: (r.x0 + r.x1) / 2, cz: (r.y0 + r.y1) / 2, w: r
 
 /** Welche fertigen Modelle wofür gebraucht werden (Dateiname ohne .glb) */
 const MODELL: Partial<Record<Prop['kind'], string>> = {
-  korb: 'yard-basketball-post', dusche: 'beach-shower-post', ausgabe: 'servery-counter', bank: 'gate-seating-row', schrank: 'ppe-locker-bank',
+  korb: 'yard-basketball-post', dusche: 'beach-shower-post', ausgabe: 'servery-counter', bank: 'gate-seating-row', schrank: 'locker-bank',
+  stuhl: 'task-chair',
 };
+
+/** Modell mehrfach nebeneinander (Spinde, Regale): so viele Stück, wie in die lange Seite des Rechtecks passen */
+function reihe(s: Sammler, v: Vorlagen | undefined, name: string, r: Rect, breite: number, mass: number, dreh: number): boolean {
+  const g = v?.[name];
+  if (!g) return false;
+  const { cx, cz, w, d } = mitte(r);
+  const laengs = w >= d;
+  const n = Math.max(1, Math.round((laengs ? w : d) / breite));
+  const schritt = (laengs ? w : d) / n;
+  for (let i = 0; i < n; i++) {
+    const o = -((laengs ? w : d) / 2) + schritt * (i + 0.5);
+    s.modell(g.scene.clone(), laengs ? cx + o : cx, laengs ? cz : cz + o, dreh, mass);
+  }
+  return true;
+}
+
+/** Kleinteile (Prop 'ding', variant = Index): Modell und Maßstab */
+const DINGE: { name: string; mass: number }[] = [
+  { name: 'manual-pallet-jack', mass: 0.5 }, { name: 'forklift-battery-charger', mass: 0.62 }, { name: 'pedestal-drawer-unit', mass: 0.62 },
+  { name: 'site-tool-vault', mass: 0.5 }, { name: 'tool-case', mass: 0.62 }, { name: 'wet-floor-sign', mass: 0.62 },
+];
 
 export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
   const r = p.rect;
   const { cx, cz, w, d } = mitte(r);
   // Fertiges Modell vorhanden? Dann das nehmen, sonst die Code-Form unten.
   const name = MODELL[p.kind];
+  const viertel = (p.rot ?? 0) * (Math.PI / 2);
+  if (p.kind === 'spind' && reihe(s, v, 'locker-bank', r, 0.62, 0.62, viertel)) return;
   if (v && name && v[name]) {
     const dreh = p.kind === 'ausgabe' ? 0 : p.kind === 'bank' ? 0 : p.kind === 'korb' ? Math.PI / 2 : 0;
-    const k = p.kind === 'bank' ? 0.75 : p.kind === 'ausgabe' ? 0.7 : p.kind === 'schrank' ? 0.7 : 0.62;
-    s.modell(v[name].scene.clone(), cx, cz, dreh, k);
+    const k = p.kind === 'bank' ? 0.75 : p.kind === 'ausgabe' ? 0.7 : p.kind === 'schrank' ? 0.7 : p.kind === 'stuhl' ? 0.55 : 0.62;
+    s.modell(v[name].scene.clone(), cx, cz, dreh + viertel, k);
     return;
   }
   if (v && p.kind === 'baum') {
@@ -135,6 +159,150 @@ export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
     case 'schutt':
       for (let i = 0; i < 5; i++) s.box(cx - w * 0.3 + (i % 3) * w * 0.3, 0.08 + (i % 2) * 0.05, cz - d * 0.2 + (i % 2) * d * 0.4, 0.3 + (i % 3) * 0.1, 0.16 + (i % 2) * 0.1, 0.25, ['#6e6a62', '#5a5750', '#7d7466'][i % 3], i * 0.7, 0.01);
       break;
+    case 'krankenbett': {
+      // Liege: Stahlrahmen, weiße Matratze mit Kissen, Seitengitter; Variante 1 = Untersuchungsliege (höher, ohne Kissen)
+      const hoch = (p.variant ?? 0) === 1;
+      const lang = Math.max(w, d);
+      const laengs = w >= d;
+      const put = (x: number, y: number, z: number, l: number, h: number, b: number, c: string) =>
+        s.box(cx + (laengs ? x : z), y, cz + (laengs ? z : x), laengs ? l : b, h, laengs ? b : l, c, 0, 0.01);
+      const br = Math.min(w, d);
+      for (const sx of [-0.45, 0.45]) for (const sz of [-1, 1]) put(sx * lang, 0.15, sz * (br / 2 - 0.08), 0.06, 0.3, 0.06, '#8a9096');
+      put(0, hoch ? 0.52 : 0.4, 0, lang, 0.06, br, '#8a9096');
+      put(0, hoch ? 0.6 : 0.48, 0, lang - 0.06, 0.12, br - 0.08, hoch ? '#4f7f8c' : '#e6e8e4');
+      if (!hoch) {
+        put(-lang * 0.38, 0.6, 0, 0.3, 0.1, br * 0.6, '#f2f3ef');
+        put(lang * 0.1, 0.57, 0, lang * 0.55, 0.05, br - 0.06, '#9bb3bd');
+        for (const sz of [-1, 1]) put(lang * 0.05, 0.66, sz * (br / 2 - 0.02), lang * 0.5, 0.03, 0.02, '#8a9096');
+      }
+      break;
+    }
+    case 'medschrank':
+      s.box(cx, 0.55, cz, w, 1.1, d, '#dfe2de');
+      s.box(cx, 1.12, cz, w + 0.04, 0.04, d + 0.04, '#aab0ad');
+      for (const o of [-0.25, 0.25]) {
+        s.box(cx + w * o, 0.75, cz + d / 2 + 0.006, w * 0.42, 0.55, 0.012, '#9ec3cf', 0, 0.002);
+        s.box(cx + w * o, 0.28, cz + d / 2 + 0.006, w * 0.42, 0.3, 0.012, '#cfd3cf', 0, 0.002);
+      }
+      s.box(cx, 0.95, cz + d / 2 + 0.016, 0.16, 0.05, 0.008, '#c0392b', 0, 0.001); // rotes Kreuz
+      s.box(cx, 0.95, cz + d / 2 + 0.016, 0.05, 0.16, 0.008, '#c0392b', 0, 0.001);
+      break;
+    case 'lagerregal': {
+      // Stahlregal: Pfosten, drei Böden, Kartons und Kisten
+      const st = '#44505c';
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) s.box(cx + sx * (w / 2 - 0.03), 0.8, cz + sz * (d / 2 - 0.03), 0.05, 1.6, 0.05, st, 0, 0.005);
+      const farben = ['#a08358', '#8f7550', '#6f7a84', '#b09468', '#7a5c3c'];
+      for (let i = 0; i < 3; i++) {
+        const y = 0.12 + i * 0.5;
+        s.box(cx, y, cz, w, 0.04, d, '#6a7580', 0, 0.004);
+        for (let j = 0; j < Math.max(2, Math.floor(w / 0.5)); j++) {
+          const k = (i * 3 + j) % farben.length;
+          s.box(cx - w / 2 + 0.28 + j * 0.5, y + 0.16 + (k % 2) * 0.04, cz, 0.38, 0.28 + (k % 2) * 0.08, d * 0.8, farben[k], 0, 0.01);
+        }
+      }
+      break;
+    }
+    case 'palette': {
+      const name = (p.variant ?? 0) === 0 ? 'material-pallet' : 'stretch-wrapped-pallet-load';
+      if (v?.[name]) { s.modell(v[name].scene.clone(), cx, cz, ((cx * 3 + cz) % 1.2) - 0.6, 0.62); break; }
+      s.box(cx, 0.08, cz, w, 0.12, d, '#8a7048');
+      s.box(cx, 0.45, cz, w * 0.9, 0.6, d * 0.9, '#a39a86');
+      break;
+    }
+    case 'waschmaschine':
+    case 'trockner': {
+      // Industriemaschine: Gehäuse, Bullauge nach Süden (zur Kamera), Bedienfeld oben
+      const gross = p.kind === 'trockner';
+      s.box(cx, gross ? 0.5 : 0.45, cz, w * 0.94, gross ? 1.0 : 0.9, d * 0.9, gross ? '#8a9199' : '#d8dcdc');
+      s.box(cx, gross ? 1.02 : 0.92, cz, w * 0.96, 0.05, d * 0.92, '#4a5058');
+      s.box(cx, gross ? 0.9 : 0.8, cz + d * 0.45, w * 0.8, 0.12, 0.02, '#2c3136'); // Bedienfeld
+      s.cyl(cx, gross ? 0.5 : 0.42, cz + d * 0.45 + 0.01, w * 0.3, w * 0.3, 0.04, '#2a2f33', 12);
+      const glas = new THREE.CylinderGeometry(w * 0.24, w * 0.24, 0.05, 12);
+      glas.rotateX(Math.PI / 2);
+      glas.translate(cx, gross ? 0.5 : 0.42, cz + d * 0.45 + 0.025);
+      s.geo(glas, '#6d8d9b');
+      break;
+    }
+    case 'schaltschrank': {
+      // Elektro-Schaltschrank: graues Gehäuse mit Türen zur Raummitte (+x), gelb-schwarzer Warnstreifen
+      const quer = d > w;
+      const fx = quer ? cx + w / 2 + 0.006 : cx;
+      const fz = quer ? cz : cz + d / 2 + 0.006;
+      s.box(cx, 0.8, cz, w, 1.6, d, '#6b747c');
+      for (const o of [-0.25, 0.25]) s.box(fx, 0.85, fz + (quer ? d * o : 0), quer ? 0.012 : w * 0.46, 1.3, quer ? d * 0.46 : 0.012, '#7d868e', 0, 0.002);
+      s.box(fx + (quer ? 0.004 : 0), 0.1, fz + (quer ? 0 : 0.004), quer ? 0.014 : w, 0.14, quer ? d : 0.014, '#c9a02c', 0, 0.002);
+      for (const i of [0, 1, 2]) s.box(fx + (quer ? 0.01 : 0), 1.42 - i * 0.07, fz + (quer ? -d * 0.2 + i * 0.14 : 0), 0.02, 0.03, 0.02, i === 0 ? '#58b45a' : i === 1 ? '#d8a82a' : '#c9503a', 0, 0.002);
+      break;
+    }
+    case 'umkleidebank':
+      s.box(cx, 0.36, cz, w, 0.06, d * 0.8, '#7a5532');
+      for (const sx of [-1, 1]) s.box(cx + sx * (w / 2 - 0.1), 0.17, cz, 0.06, 0.34, d * 0.7, '#2c3034');
+      break;
+    case 'spind':
+      s.box(cx, 0.7, cz, w, 1.4, d, '#4d5660');
+      break;
+    case 'waeschewagen': {
+      // Rollwagen mit Wäschebergen (weiß/grau/orange: Häftlingsoveralls)
+      s.box(cx, 0.12, cz, w * 0.9, 0.04, d * 0.9, '#6a7580', 0, 0.004);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) s.cyl(cx + sx * (w * 0.4), 0.05, cz + sz * (d * 0.4), 0.04, 0.04, 0.08, '#1c1f24', 6);
+      for (const [dx, dz, c] of [[-0.2, -0.15, '#d9601b'], [0.15, 0.1, '#e6e1d4'], [0, 0.2, '#8a9096'], [-0.1, 0.05, '#c75a18']] as [number, number, string][]) {
+        s.box(cx + dx * w, 0.3 + (c === '#d9601b' ? 0.04 : 0), cz + dz * d, w * 0.5, 0.36, d * 0.45, c, 0.2, 0.05);
+      }
+      for (const sz of [-1, 1]) s.box(cx, 0.5, cz + sz * (d * 0.45), w * 0.9, 0.02, 0.02, '#8a9096', 0, 0.002);
+      break;
+    }
+    case 'rueckgabetresen': {
+      // Tresen mit Regal dahinter (nummerierte graue Beutel), davor eine Standmarke
+      const abgabe = (p.variant ?? 0) === 0;
+      s.box(cx, 0.28, cz, w, 0.56, d, '#6b5a46');
+      s.box(cx, 0.58, cz, w + 0.06, 0.05, d + 0.06, '#8c8a82');
+      s.box(cx + w * 0.3, 0.7, cz, 0.28, 0.14, 0.2, '#2c3034'); // Scanner
+      s.box(cx - w * 0.25, 0.64, cz + d * 0.1, 0.3, 0.05, 0.22, '#b9b6a8'); // Formulare
+      // Regal hinter dem Tresen (Nordseite): drei Böden mit Beuteln
+      const rz = cz - d / 2 - 0.65;
+      s.box(cx, 0.9, rz - 0.18, w, 1.8, 0.06, '#5a5f66', 0, 0.01);
+      for (let i = 0; i < 3; i++) {
+        s.box(cx, 0.3 + i * 0.55, rz, w, 0.04, 0.34, '#6a7580', 0, 0.004);
+        for (let j = 0; j < Math.floor(w / 0.32); j++) {
+          s.box(cx - w / 2 + 0.2 + j * 0.32, 0.3 + i * 0.55 + 0.17, rz, 0.24, 0.3, 0.24, abgabe ? ['#8a9096', '#e6e1d4', '#6f8794'][(i + j) % 3] : ['#8a9096', '#a8b0b6'][(i + j) % 2], 0, 0.03);
+        }
+      }
+      break;
+    }
+    case 'aktenschrank': {
+      const quer = d > w;
+      s.box(cx, 0.55, cz, w, 1.1, d, '#7d858c');
+      for (let k = 0; k < 3; k++) {
+        const fx = quer ? cx + w / 2 + 0.006 : cx;
+        const fz = quer ? cz : cz + d / 2 + 0.006;
+        s.box(fx, 0.2 + k * 0.34, fz, quer ? 0.012 : w * 0.9, 0.28, quer ? d * 0.9 : 0.012, '#6a727a', 0, 0.002);
+        s.box(fx + (quer ? 0.01 : 0), 0.28 + k * 0.34, fz + (quer ? 0 : 0.01), quer ? 0.02 : 0.16, 0.03, quer ? 0.16 : 0.02, '#1e2124', 0, 0.002);
+      }
+      break;
+    }
+    case 'ding': {
+      const d = DINGE[p.variant ?? 0];
+      if (d && v?.[d.name]) s.modell(v[d.name].scene.clone(), cx, cz, viertel, d.mass);
+      break;
+    }
+    case 'tafel':
+      if (v?.whiteboard) s.modell(v.whiteboard.scene.clone(), cx, cz, viertel, 0.5, undefined, 0.9);
+      break;
+    case 'kasten': {
+      if ((p.variant ?? 0) === 0) {
+        // Personenwaage mit Messlatte
+        s.box(cx, 0.04, cz, 0.5, 0.08, 0.45, '#9aa1a6');
+        s.box(cx, 0.8, cz - 0.15, 0.04, 1.6, 0.04, '#cfd3d4');
+        s.box(cx, 1.45, cz - 0.1, 0.18, 0.04, 0.16, '#cfd3d4');
+      } else {
+        // Pumpenstation: Sockel, Motor und blaue Pumpe mit Rohr
+        s.box(cx, 0.08, cz, w, 0.16, d, '#3a3f44');
+        s.cyl(cx - w * 0.2, 0.42, cz, 0.28, 0.28, 0.5, '#2f6fa8', 12);
+        s.box(cx + w * 0.25, 0.4, cz, 0.5, 0.4, 0.4, '#4a4f55');
+        s.box(cx, 0.78, cz, w * 0.7, 0.08, 0.1, '#7c868d');
+      }
+      break;
+    }
     case 'bus': bus(s, cx, cz, w, d); break;
     default: break;
   }

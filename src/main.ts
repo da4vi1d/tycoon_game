@@ -585,6 +585,7 @@ function roomInfoText(room: Room): string {
       return `Die Pumpen fördern ${fmt.number(waterSupply(state))} Einheiten/Min., gebraucht werden ${fmt.decimal(waterDemand(state))}. ` +
         (waterOk(state) ? 'Das Wasser fließt.' : powerOk(state) ? 'Ausfall: Es reicht nicht – Duschen aus, Küche nur halb.' : 'Ausfall: Die Pumpen haben keinen Strom.');
     case 'aufnahme':
+    case 'schalterbuero':
       return `Hier kommen die Neuen an: ${counters(state)} Schalter, ${fmt.decimal(intakePerSecond(state) * 60)} pro Minute.`;
     case 'verwaltung': {
       const cut = 1 - stressFactor(state);

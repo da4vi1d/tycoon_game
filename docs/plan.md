@@ -202,3 +202,15 @@ Auslöser: Davids Wunsch nach einer lebendigeren Welt. In einem großen Update u
   - Wer Köche und Wachen ignoriert, bekommt jetzt etwa alle 30–45 Min. einen Riot; mit leerer Kasse streikt dann auch der Koch und es schaukelt sich hoch, bis der Riot vorbei ist. Hart, aber selbst verschuldet – beim Spielen beobachten.
   - Wer Personal mitzieht: kein Riot, ~50.000 €/Min. nach 2 Std., 5 Blöcke. Danach wird der nächste Block (640.000 €) zum langen Sparziel.
   - „Bequemere Zellen“ war nach ~15 Min. ausgebaut → aufgeteilt in Betten (400/1.200 €), Regal (1.500 €), Fernseher (6.000 €).
+
+---
+
+## Etappe 3 des 3D-Umbaus: Verwaltungs- und Versorgungsflügel ✅ (lokal, noch nicht gepusht)
+
+- **Verwaltungsflügel (Nordwesten):** Büro (Staatsvertrag), Wärterbüro (Wachen starten hier), Umkleide mit Abgabe-Tresen und Spinden, Krankenstation mit Arzt. Querflur dahinter, Schleuse zum Hauptflur.
+- **Versorgungsflügel (Südwesten):** Wäscherei, Lager, Wasserwerk, Stromraum (Strom/Wasser sind hierher gezogen), eigene Schleuse.
+- **Rückgabe** südlich der Aufnahme (statt des alten Wachraums): Schalter, Beutelregal, eigener Ausgang für Entlassene.
+- **Funktionale Schleusen:** Figuren warten vor geschlossenen Gittertoren. Pro Schleuse ist immer nur ein Tor offen (nach kurzem Summer). Zu Essen, Duschen, Freizeit, Einschluss und bei Riots stehen die Tore der Zellenblöcke (bzw. des Hofs) offen, solange jemand in der Nähe ist; nachts zu. Wachen haben einen Schlüssel. Logik in `crowd.ts` (`updateGates`), Tore als `layout.gates`.
+- **Ablauf Aufnahme:** Schalter → Schleuse → Hauptflur nach Norden → Schleuse → Abgabe, Umziehen (Zivil → Häftlingskleidung) → Krankencheck → zurück → Zelle. **Entlassung:** Zelle → Umkleide (Zivil an) → Rückgabe-Schalter → Ausgang.
+- Türen: Feuertür (Polyfork `fire-door-set`) für Büros und Technik, Gitter-Schiebetür für Schleusen.
+- Offen für Etappe 4: Kantine/Küche, Hof, Bibliothek an den Grundriss v2 anpassen.
