@@ -330,30 +330,29 @@ function aufnahmeKabinen(s: Sammler) {
   const holz = '#7a5a3a';
   const holzDunkel = '#5d452d';
   const stahl = '#2a2d30';
-  const tiefe = 2.2;
+  const tiefe = 3.1; // von der Kundenseite des Tresens (y -0,1) bis zur Rückwand
   // Trennwände (5 Stück, zwischen und neben den vier Plätzen), Kappe oben
   for (let i = 0; i <= MAX_SCHALTER; i++) {
     const x = SCHALTER_X0 - SCHALTER_PITCH / 2 + i * SCHALTER_PITCH + (i === 0 ? 0.05 : i === MAX_SCHALTER ? -0.05 : 0);
-    s.box(x, 0.45, -1 - tiefe / 2, 0.08, 0.9, tiefe, wand, 0, 0.01);
-    s.box(x, 0.92, -1 - tiefe / 2, 0.12, 0.05, tiefe + 0.04, '#f0ece2', 0, 0.01);
+    s.box(x, 0.45, -0.1 - tiefe / 2, 0.08, 0.9, tiefe, wand, 0, 0.01);
+    s.box(x, 0.92, -0.1 - tiefe / 2, 0.12, 0.05, tiefe + 0.04, '#f0ece2', 0, 0.01);
   }
   for (let i = 0; i < MAX_SCHALTER; i++) {
     const cx = SCHALTER_X0 + i * SCHALTER_PITCH;
     // Gitterscheibe über dem Tresen: Rahmen, Stäbe, in der Mitte eine Durchreiche
-    s.box(cx, 1.27, -0.83, 1.3, 0.04, 0.05, stahl, 0, 0.01);
-    s.box(cx, 0.67, -0.83, 1.3, 0.04, 0.05, stahl, 0, 0.01);
+    s.box(cx, 1.32, -0.14, 1.3, 0.04, 0.05, stahl, 0, 0.01);
+    s.box(cx, 0.64, -0.14, 1.3, 0.04, 0.05, stahl, 0, 0.01);
     for (let j = 0; j < 9; j++) {
       const x = cx - 0.6 + j * 0.15;
       if (Math.abs(x - cx) < 0.2) continue; // Durchreiche
-      s.box(x, 0.97, -0.83, 0.025, 0.6, 0.025, '#4a4f55', 0, 0.006);
+      s.box(x, 0.98, -0.14, 0.025, 0.68, 0.025, '#4a4f55', 0, 0.006);
     }
-    // Aktenschrank an der Rückseite der Kabine (zwei Schränke mit Schubladen und Aktenordnern)
-    for (const dx of [-0.3, 0.3]) {
-      const x = cx + dx;
-      s.box(x, 0.5, -3.1, 0.55, 1.0, 0.45, holz, 0, 0.012);
-      s.box(x, 1.02, -3.1, 0.6, 0.05, 0.5, holzDunkel, 0, 0.01);
-      for (let k = 0; k < 3; k++) s.box(x, 0.18 + k * 0.3, -2.87, 0.4, 0.2, 0.02, holzDunkel, 0, 0.004);
-      for (let k = 0; k < 4; k++) s.box(x - 0.18 + k * 0.12, 1.14, -3.1, 0.08, 0.2, 0.28, ['#3e5568', '#8a3b2e', '#6f7a3a', '#b9b6a8'][(k + i) % 4], 0, 0.006);
+    // Metall-Aktenschrank an der Rückwand (grau, drei Schubladen mit Griffen, keine Bücher)
+    const x = cx + 0.45;
+    s.box(x, 0.55, -3.0, 0.5, 1.1, 0.5, '#7d858c', 0, 0.01);
+    for (let k = 0; k < 3; k++) {
+      s.box(x, 0.2 + k * 0.34, -2.74, 0.44, 0.28, 0.02, '#6a727a', 0, 0.004);
+      s.box(x, 0.28 + k * 0.34, -2.72, 0.16, 0.03, 0.02, '#1e2124', 0, 0.004);
     }
     // Stuhl des Angestellten
     s.box(cx, 0.28, -2.1, 0.4, 0.05, 0.4, stahl, 0, 0.01);
