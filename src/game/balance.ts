@@ -148,9 +148,22 @@ export const BALANCE = {
 
   /**
    * Schlafmangel 0–100 durch unbequeme Zellen. Ohne Ausbau liegen alle auf blankem Metall-Hochbett.
-   * Jede Stufe „Bequemere Zellen“ zieht `upgrades.komfort.wirkung` ab (nie unter 0).
+   * Jede Stufe „Bessere Betten“ zieht `upgrades.komfort.wirkung` ab (nie unter 0).
    */
   schlafMangelBasis: 40,
+
+  /**
+   * Stress-Punkte obendrauf, wenn gar keine Wache da ist (halb bewacht = halb so viel).
+   * Unbewachte Häftlinge werden nervös – ohne Wachen kürzt der Staat also immer etwas.
+   * Lohnt sich ab etwa 12 Häftlingen. 0 = Wachen nur gegen Riots.
+   */
+  stressUnbewacht: 25,
+
+  /**
+   * Zufriedenheit 0–100 kommt aus der Zellen-Ausstattung (Regal, Fernseher – je `wirkung` Punkte).
+   * Sie zieht Stress ab: 100 % Zufriedenheit × 0.2 = 20 Punkte weniger Stress.
+   */
+  zufriedenheitGegenStress: 0.2,
 
   /**
    * Bei 100 % Stress kürzt der Staat die Pauschale um diesen Anteil (0.5 = halbe Pauschale).
@@ -203,12 +216,34 @@ export const BALANCE = {
       wirkung: 1,
     },
     komfort: {
-      name: 'Bequemere Zellen',
-      beschreibung: 'Bessere Betten und etwas Wohnlichkeit – in allen Zellen. Gut geschlafen = weniger Stress.',
-      basisKosten: 300,
-      kostenFaktor: 2.2,
+      name: 'Bessere Betten',
+      beschreibung: 'Erst dickere Matratzen, dann Wolldecken – in allen Zellen. Gut geschlafen = weniger Stress.',
+      basisKosten: 400,
+      kostenFaktor: 3,
       /** − Punkte Schlafmangel pro Level */
-      wirkung: 10,
+      wirkung: 20,
+      /** Höchste Stufe */
+      maxStufe: 2,
+    },
+    regal: {
+      name: 'Regal',
+      beschreibung: 'Ein Regal mit Büchern in jeder Zelle. Macht zufriedener.',
+      basisKosten: 1500,
+      kostenFaktor: 1,
+      /** + Punkte Zufriedenheit */
+      wirkung: 40,
+      maxStufe: 1,
+    },
+    fernseher: {
+      name: 'Fernseher',
+      beschreibung: 'Ein kleiner Fernseher aufs Regal, in jeder Zelle. Macht deutlich zufriedener.',
+      basisKosten: 6000,
+      kostenFaktor: 1,
+      /** + Punkte Zufriedenheit */
+      wirkung: 60,
+      maxStufe: 1,
+      /** Steht auf dem Regal */
+      braucht: 'regal',
     },
     kantine: {
       name: 'Kantine ausbauen',

@@ -23,7 +23,7 @@ import {
   BEDS_PER_CELL,
   BUNK_LIFT,
   GATE_X,
-  MAX_COMFORT,
+  ALL_FURNISH,
   MAX_SHOWERS,
   MAX_TABLES,
   PAIRS_PER_WING,
@@ -35,8 +35,11 @@ import {
   propDepth,
   tablesForLevel,
   wallDepth,
+  type Furnish,
   type Layout,
 } from './layout';
+
+const FULL: Furnish = { bed: 2, shelf: true, tv: true };
 import { C, PALETTE, ROLE_COLORS, paletteIndex } from './palette';
 import { PixelGrid } from './pixels';
 
@@ -178,8 +181,8 @@ describe('Bausteine (Boden, Wände, Möbel)', () => {
     const grids: { name: string; g: PixelGrid }[] = [];
     for (const k of kinds) for (let v = 0; v < FLOOR_VARIANTS; v++) for (const h of [false, true]) grids.push({ name: `boden ${k}`, g: floorTile(k, v, h) });
     grids.push({ name: 'wand x', g: wallAlongX().grid }, { name: 'wand y', g: wallAlongY().grid }, { name: 'pfosten', g: post().grid });
-    for (const comfort of [0, 1, 2, 3, 4]) {
-      for (const p of buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS, comfort }).props) {
+    for (const furnish of ALL_FURNISH) {
+      for (const p of buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS, furnish }).props) {
         grids.push({ name: `möbel ${p.kind} v${p.variant ?? 0}`, g: prop(p.kind, p.rect, p.flip, p.variant).grid });
       }
     }
@@ -274,19 +277,19 @@ describe('Layout', () => {
     expect(L.rooms.filter((r) => r.type === 'duschen')).toHaveLength(2);
   });
 
-  it('Bequemere Zellen: jede Stufe ist in jeder Zelle sichtbar, nichts verschiebt sich', () => {
-    const sig = (c: number) =>
-      buildLayout(6, 1, { comfort: c })
+  it('Zellen-Ausstattung: jede Kombination ist in jeder Zelle sichtbar, nichts verschiebt sich', () => {
+    const sig = (furnish: Furnish) =>
+      buildLayout(6, 1, { furnish })
         .props.filter((p) => p.room === 'zelle-0')
         .map((p) => `${p.kind}:${p.variant ?? 0}`)
         .sort()
         .join(',');
     const seen = new Set<string>();
-    for (let c = 0; c <= MAX_COMFORT; c++) seen.add(sig(c));
-    expect(seen.size).toBe(MAX_COMFORT + 1);
-    expect(buildLayout(6, 1, { comfort: 4 }).cells).toEqual(buildLayout(6, 1).cells);
+    for (const f of ALL_FURNISH) seen.add(sig(f));
+    expect(seen.size).toBe(ALL_FURNISH.length);
+    expect(buildLayout(6, 1, { furnish: FULL }).cells).toEqual(buildLayout(6, 1).cells);
     // das Regal steht in jeder Zelle, nicht auf einem Lauf-/Schlafpunkt
-    const L = buildLayout(6, 1, { comfort: 4 });
+    const L = buildLayout(6, 1, { furnish: FULL });
     for (const c of L.cells) {
       const r = L.props.find((p) => p.kind === 'regal' && p.room === `zelle-${c.index}`)!;
       expect(r).toBeDefined();
@@ -402,7 +405,7 @@ describe('Layout', () => {
 
   it('kein Möbelstück ragt in eine Wand (auch nicht in Türöffnungen)', () => {
     for (const n of [2, 13, 30]) {
-      const L = buildLayout(n, MAX_TABLES, { showers: MAX_SHOWERS, comfort: MAX_COMFORT });
+      const L = buildLayout(n, MAX_TABLES, { showers: MAX_SHOWERS, furnish: FULL });
       // Wände als Rechtecke in Einheiten (1 Kachel = 16), Pfosten inklusive
       const t = WALL_T / 2;
       const walls = L.wallEdges.map((e) =>

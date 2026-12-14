@@ -9,6 +9,7 @@ import {
   dirtTarget,
   maxBeds,
   guardCover,
+  happiness,
   prisonersInBlock,
   repairCost,
   riotDuration,
@@ -224,6 +225,7 @@ describe('Kantine & Hunger', () => {
 
   it('Stress kürzt die Pauschale', () => {
     const s = full(10);
+    s.staff.wache = 1; // bewacht, damit nur die Bedürfnisse zählen
     const voll = incomePerSecond(s);
     s.levels.komfort = 99; // Schlaf außen vor
     const satt = incomePerSecond(s);
@@ -323,7 +325,7 @@ describe('Zellenblöcke & Duschen', () => {
   });
 });
 
-describe('Schlaf (Bequemere Zellen)', () => {
+describe('Schlaf & Zellen-Ausstattung', () => {
   it('die Stress-Gewichte ergeben zusammen 1', () => {
     const g = BALANCE.stressGewichte;
     expect(g.hunger + g.dreck + g.schlaf).toBeCloseTo(1);
@@ -344,6 +346,37 @@ describe('Schlaf (Bequemere Zellen)', () => {
     expect(sleepLack(s)).toBe(0);
     expect(upgradeBlocked(s, 'komfort')).toBe(true);
     expect(s.levels.komfort).toBe(Math.ceil(BALANCE.schlafMangelBasis / BALANCE.upgrades.komfort.wirkung));
+    expect(s.levels.komfort).toBe(BALANCE.upgrades.komfort.maxStufe);
+  });
+
+  it('Fernseher gibt es erst mit Regal, beides nur einmal', () => {
+    const s = newGame(0);
+    s.money = 1e12;
+    expect(upgradeBlocked(s, 'fernseher')).toBe(true);
+    expect(buyUpgrade(s, 'regal')).toBe(true);
+    expect(buyUpgrade(s, 'regal')).toBe(false);
+    expect(buyUpgrade(s, 'fernseher')).toBe(true);
+    expect(buyUpgrade(s, 'fernseher')).toBe(false);
+    expect(happiness(s)).toBe(100);
+  });
+
+  it('Zufriedenheit zieht Stress ab', () => {
+    const s = newGame(0);
+    const vorher = stress(s);
+    s.levels.regal = 1;
+    expect(stress(s)).toBeCloseTo(vorher - BALANCE.upgrades.regal.wirkung * BALANCE.zufriedenheitGegenStress);
+  });
+
+  it('alter Spielstand mit „Bequemere Zellen“ Stufe 4 bekommt Betten, Regal und Fernseher', () => {
+    const s = newGame(0);
+    s.levels.komfort = 4;
+    const t = importString(exportString(s), 0);
+    expect(t.levels.komfort).toBe(2);
+    expect(t.levels.regal).toBe(1);
+    expect(t.levels.fernseher).toBe(1);
+    s.levels.komfort = 3;
+    const u = importString(exportString(s), 0);
+    expect([u.levels.komfort, u.levels.regal, u.levels.fernseher]).toEqual([2, 1, 0]);
   });
 });
 
@@ -372,7 +405,22 @@ describe('Wachen, Unruhe & Riot', () => {
     const mit = hungrig(24);
     mit.staff.wache = Math.ceil(24 / BALANCE.haeftlingeProWache);
     expect(guardCover(mit)).toBe(1);
-    expect(unrestPerMinute(mit)).toBeCloseTo(unrestPerMinute(ohne) * (1 - BALANCE.wachenBremse));
+    expect(unrestPerMinute(mit)).toBeCloseTo(
+      (stress(mit) - BALANCE.riotSchwelle) * BALANCE.unruheProStresspunktProMinute * (1 - BALANCE.wachenBremse),
+    );
+    expect(unrestPerMinute(mit)).toBeLessThan(unrestPerMinute(ohne));
+  });
+
+  it('ohne Wachen werden die Häftlinge nervös: Stress steigt um stressUnbewacht', () => {
+    const s = full(24);
+    s.levels.komfort = 99;
+    s.hunger = 0;
+    s.dirt = 0;
+    expect(stress(s)).toBeCloseTo(BALANCE.stressUnbewacht);
+    s.staff.wache = 1; // halb bewacht
+    expect(stress(s)).toBeCloseTo(BALANCE.stressUnbewacht / 2);
+    s.staff.wache = 2;
+    expect(stress(s)).toBe(0);
   });
 
   it('bei 100 Unruhe bricht ein Riot aus: Pauschale steht, Reparatur wird fällig, danach Ruhe', () => {

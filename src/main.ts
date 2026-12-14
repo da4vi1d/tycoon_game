@@ -1,5 +1,5 @@
 import './style.css';
-import { BALANCE, UPGRADE_IDS, type StaffId, type UpgradeId } from './game/balance';
+import { BALANCE, STAFF_IDS, UPGRADE_IDS, type StaffId, type UpgradeId } from './game/balance';
 import {
   advanceTo,
   buyUpgrade,
@@ -14,6 +14,8 @@ import {
   showerStats,
   sleepLack,
   upgradeBlocked,
+  upgradeNeeds,
+  happiness,
   clock,
   cookOutput,
   dayPhase,
@@ -32,6 +34,8 @@ import {
   newGame,
   upgradeCost,
   wholePrisoners,
+  wagesPerSecond,
+  incomePerSecond,
   type GameState,
   type StepResult,
 } from './game/sim';
@@ -59,19 +63,46 @@ function effectText(id: UpgradeId): string {
   const next: GameState = { ...state, levels: { ...state.levels, [id]: state.levels[id] + 1 } };
   switch (id) {
     case 'zellen':
-      return `Betten: ${capacity(state)} » ${capacity(next)}`;
+      return `Betten: ${capacity(state)}\u00a0» ${capacity(next)}`;
     case 'aufnahme':
-      return `Aufnahme: ${fmt.number(intakePerSecond(state) * 60)} » ${fmt.number(intakePerSecond(next) * 60)} /Min.`;
+      return `Aufnahme: ${fmt.number(intakePerSecond(state) * 60)}\u00a0» ${fmt.number(intakePerSecond(next) * 60)} /Min.`;
     case 'vertrag':
-      return `Pauschale: ${incomePerPrisoner(state).toFixed(2)} » ${incomePerPrisoner(next).toFixed(2)} €/s je Häftling`;
+      return `Pauschale: ${incomePerPrisoner(state).toFixed(2)}\u00a0» ${incomePerPrisoner(next).toFixed(2)} €/s je Häftling`;
     case 'kantine':
-      return `Kantine: ${fmt.number(canteenCapacity(state))} » ${fmt.number(canteenCapacity(next))} Portionen/Min.`;
+      return `Kantine: ${fmt.number(canteenCapacity(state))}\u00a0» ${fmt.number(canteenCapacity(next))} Portionen/Min.`;
     case 'block':
-      return `Blöcke: ${blocks(state)} » ${blocks(next)} · Platz für ${maxBeds(next)} Betten`;
+      return `Blöcke: ${blocks(state)}\u00a0» ${blocks(next)} · Platz für ${maxBeds(next)} Betten`;
     case 'duschen':
-      return `Duschplätze je Block: ${showerPlaces(state)} » ${showerPlaces(next)}`;
+      return `Duschplätze je Block: ${showerPlaces(state)}\u00a0» ${showerPlaces(next)}`;
     case 'komfort':
-      return `Schlafmangel: ${sleepLack(state)} » ${sleepLack(next)} %`;
+      return `Schlafmangel: ${sleepLack(state)}\u00a0» ${sleepLack(next)}\u00a0%`;
+    case 'regal':
+    case 'fernseher':
+      return `Zufriedenheit: ${happiness(state)}\u00a0» ${happiness(next)}\u00a0% · Stress −${fmt.decimal(happiness(next) * BALANCE.zufriedenheitGegenStress)}`;
+  }
+}
+
+/** Was das Personal gerade schafft – und ob es zu wenige sind */
+function staffStatus(id: StaffId): { text: string; short: boolean } {
+  if (state.strike && state.staff[id] > 0) return { text: 'Streik: Die Kasse ist leer, niemand arbeitet.', short: true };
+  switch (id) {
+    case 'koch': {
+      const need = mealsNeeded(state);
+      const cooks = cookOutput(state);
+      const short = cooks < need && cooks < canteenCapacity(state);
+      return {
+        text: `Kochen ${fmt.decimal(cooks)} von ${fmt.decimal(need)} nötigen Portionen/Min.` + (short ? ' Zu wenig Köche!' : ''),
+        short,
+      };
+    }
+    case 'wache': {
+      const cover = guardCover(state);
+      const short = cover < 1 && wholePrisoners(state) > 0;
+      return {
+        text: `Bewacht: ${Math.round(cover * 100)}\u00a0% der Häftlinge.` + (short ? ` Für alle bräuchtest du ${Math.ceil(wholePrisoners(state) / BALANCE.haeftlingeProWache)}.` : ''),
+        short,
+      };
+    }
   }
 }
 
@@ -84,6 +115,7 @@ function makeStaffCard(id: StaffId): { el: HTMLElement; update: () => void } {
     <header><h3>${def.mehrzahl}</h3><span class="level"></span></header>
     <p class="desc">${def.beschreibung}</p>
     <p class="effect"></p>
+    <p class="status"></p>
     <div class="buttons">
       <button class="buy"></button>
       <button class="fire">Entlassen</button>
@@ -92,6 +124,7 @@ function makeStaffCard(id: StaffId): { el: HTMLElement; update: () => void } {
   const effect = el.querySelector<HTMLElement>('.effect')!;
   const buy = el.querySelector<HTMLButtonElement>('.buy')!;
   const fireBtn = el.querySelector<HTMLButtonElement>('.fire')!;
+  const status = el.querySelector<HTMLElement>('.status')!;
   buy.addEventListener('click', () => {
     if (hire(state, id)) {
       saves.save(state);
@@ -110,10 +143,13 @@ function makeStaffCard(id: StaffId): { el: HTMLElement; update: () => void } {
       const n = state.staff[id];
       level.textContent = state.strike && n > 0 ? `${n} angestellt · STREIK` : `${n} angestellt`;
       level.classList.toggle('negative', state.strike && n > 0);
-      effect.textContent = `Gehalt ${fmt.money(def.gehaltProMinute)}/Min. je Kopf, zusammen ${fmt.money(n * def.gehaltProMinute)}/Min.`;
+      effect.textContent = `Gehalt ${fmt.money(def.gehaltProMinute)}/Min. je Kopf · zusammen ${fmt.money(n * def.gehaltProMinute)}/Min.`;
       buy.textContent = `Einstellen ${fmt.money(def.einstellKosten)}`;
       buy.disabled = !canHire(state, id);
       fireBtn.disabled = n <= 0;
+      const st = staffStatus(id);
+      status.textContent = st.text;
+      status.classList.toggle('negative', st.short);
     },
   };
 }
@@ -143,12 +179,15 @@ function makeCard(id: UpgradeId): { el: HTMLElement; update: () => void } {
       level.textContent = `Stufe ${state.levels[id]}`;
       const blocked = upgradeBlocked(state, id);
       const full = id === 'zellen';
+      const needs = upgradeNeeds(state, id);
       effect.textContent = !blocked
         ? effectText(id)
         : full
           ? `Block voll (${maxBeds(state)} Betten). Erst einen neuen Zellenblock bauen.`
-          : 'Ganz ausgebaut.';
-      button.textContent = blocked ? (full ? 'Block voll' : 'Fertig') : fmt.money(upgradeCost(state, id));
+          : needs
+            ? `Braucht erst: ${BALANCE.upgrades[needs].name}.`
+            : 'Ganz ausgebaut.';
+      button.textContent = blocked ? (full ? 'Block voll' : needs ? 'Gesperrt' : 'Fertig') : fmt.money(upgradeCost(state, id));
       button.disabled = !canAfford(state, id);
     },
   };
@@ -160,6 +199,9 @@ for (const id of UPGRADE_IDS) {
   cards.push(card);
   $('upgrades').append(card.el);
 }
+
+const staffCards = STAFF_IDS.map((id) => makeStaffCard(id));
+$('staff-cards').append(...staffCards.map((c) => c.el));
 
 // ---------- Darstellung ----------
 
@@ -175,7 +217,7 @@ function syncWorld() {
     dirt: state.dirt,
     blocks: blocks(state),
     showerPlaces: showerPlaces(state),
-    comfort: state.levels.komfort,
+    furnish: { bed: state.levels.komfort, shelf: state.levels.regal > 0, tv: state.levels.fernseher > 0 },
     riot: state.riot > 0,
     guards: state.staff.wache,
     ...dayPhase(state),
@@ -196,7 +238,7 @@ function render() {
   $('intake').textContent = `${fmt.number(intakePerSecond(state) * 60)}/Min.`;
   const st = stress(state);
   const stressEl = $('stress');
-  stressEl.textContent = `${Math.round(st)} %`;
+  stressEl.textContent = `${Math.round(st)}\u00a0%`;
   stressEl.classList.toggle('negative', st >= 50);
   renderRiot();
   $('income-label').textContent = state.strike ? 'Streik!' : 'Einnahmen';
@@ -209,6 +251,11 @@ function render() {
   const badge = $('build-badge');
   badge.hidden = affordable === 0;
   badge.textContent = String(affordable);
+
+  for (const c of staffCards) c.update();
+  $('staff-info').textContent =
+    `Gehälter zusammen ${fmt.money(wagesPerSecond(state) * 60)}/Min. bei ${fmt.money(incomePerSecond(state) * 60)}/Min. Pauschalen.`;
+  $('staff-badge').hidden = !STAFF_IDS.some((id) => staffStatus(id).short);
 
   updateRoomPanel();
   syncWorld();
@@ -224,7 +271,7 @@ function renderRiot() {
   const u = state.unrest;
   const rate = unrestPerMinute(state);
   const el = $('unrest');
-  el.textContent = state.riot > 0 ? 'RIOT' : `${Math.round(u)} %${rate > 0 && u > 0 ? ' ▲' : ''}`;
+  el.textContent = state.riot > 0 ? 'RIOT' : `${Math.round(u)}\u00a0%${rate > 0 && u > 0 ? ' ▲' : ''}`;
   el.classList.toggle('negative', state.riot > 0 || u >= 75);
   const riot = state.riot > 0;
   document.body.classList.toggle('riot', riot);
@@ -241,7 +288,7 @@ function renderRiot() {
   if (!riot) riotAnnounced = false;
   if (!riot && u >= 75 && !unrestWarned) {
     unrestWarned = true;
-    notify('Es brodelt …', `Unruhe ${Math.round(u)} %. Bei 100 % bricht ein Riot aus.`);
+    notify('Es brodelt …', `Unruhe ${Math.round(u)}\u00a0%. Bei 100 % bricht ein Riot aus.`);
   }
   if (u < 60) unrestWarned = false;
   setTitleAlarm(riot ? '⚠ RIOT!' : null);
@@ -302,11 +349,13 @@ function showWelcome(r: StepResult) {
 // ---------- Leiste: Bauen & Menü ----------
 
 const buildPanel = $('build-panel');
+const staffPanel = $('staff-panel');
 const menu = $('menu');
 const roomPanel = $('room-panel');
 
 function closePanels() {
   buildPanel.hidden = true;
+  staffPanel.hidden = true;
   menu.hidden = true;
   roomPanel.hidden = true;
 }
@@ -318,6 +367,7 @@ function toggle(el: HTMLElement) {
 }
 
 $('btn-build').addEventListener('click', () => toggle(buildPanel));
+$('btn-staff').addEventListener('click', () => toggle(staffPanel));
 $('btn-menu').addEventListener('click', () => toggle(menu));
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closePanels();
@@ -337,7 +387,7 @@ function onRoomClick(room: Room | null) {
   if (room.staff) roomCards.push(makeStaffCard(room.staff));
   $('room-title').textContent = room.type === 'zelle' ? 'Zellenblock' : room.name;
   // Zellen: Neuer-Block-Karte gleich dazu (das ist das Upgrade, das man braucht, wenn der Block voll ist)
-  if (room.type === 'zelle') roomCards.push(makeCard('komfort'), makeCard('block'));
+  if (room.type === 'zelle') roomCards.push(makeCard('komfort'), makeCard('regal'), makeCard('fernseher'), makeCard('block'));
   $('room-upgrade').replaceChildren(...roomCards.map((c) => c.el));
   roomPanel.hidden = false;
   updateRoomPanel();
@@ -358,23 +408,23 @@ function onHover(room: Room | null, x: number, y: number) {
 function roomInfoText(room: Room): string {
   switch (room.type) {
     case 'zelle':
-      return `${blocks(state)} ${blocks(state) === 1 ? 'Block' : 'Blöcke'} · ${world?.info.cells ?? 0} Zellen · ${capacity(state)} von max. ${maxBeds(state)} Betten · ${wholePrisoners(state)} belegt. Schlafmangel ${sleepLack(state)} %.`;
+      return `${blocks(state)} ${blocks(state) === 1 ? 'Block' : 'Blöcke'} · ${world?.info.cells ?? 0} Zellen · ${capacity(state)} von max. ${maxBeds(state)} Betten · ${wholePrisoners(state)} belegt. Schlafmangel ${sleepLack(state)}\u00a0%, Zufriedenheit ${happiness(state)}\u00a0%.`;
     case 'duschen': {
       const sh = showerStats(state);
       return `${showerPlaces(state)} Duschplätze je Block · Bedarf ${fmt.decimal(sh.need)} Duschgänge/Min., geschafft ${fmt.decimal(sh.served)}. ` +
-        `Dreck ${Math.round(state.dirt)} %. ${dirtTarget(state) < 0.5 ? 'Alle werden sauber.' : 'Engpass: zu wenig Duschplätze.'}`;
+        `Dreck ${Math.round(state.dirt)}\u00a0%. ${dirtTarget(state) < 0.5 ? 'Alle werden sauber.' : 'Engpass: zu wenig Duschplätze.'}`;
     }
     case 'aufnahme':
       return `Hier kommen die Neuen an: ${fmt.number(intakePerSecond(state) * 60)} pro Minute.`;
     case 'verwaltung': {
       const cut = 1 - stressFactor(state);
       return `Hier werden die Verträge verhandelt: ${incomePerPrisoner(state).toFixed(2)} € pro Häftling und Sekunde.` +
-        (cut > 0.005 ? ` Wegen Stress kürzt der Staat gerade um ${Math.round(cut * 100)} %.` : '');
+        (cut > 0.005 ? ` Wegen Stress kürzt der Staat gerade um ${Math.round(cut * 100)}\u00a0%.` : '');
     }
     case 'wachraum': {
       const cover = Math.round(guardCover(state) * 100);
-      return `Bewacht: ${cover} % (eine Wache für ${BALANCE.haeftlingeProWache} Häftlinge). ` +
-        `Unruhe ${Math.round(state.unrest)} %, ein Riot würde jetzt ca. ${fmt.duration(riotDuration(state))} dauern.`;
+      return `Bewacht: ${cover}\u00a0% (eine Wache für ${BALANCE.haeftlingeProWache} Häftlinge). ` +
+        `Unruhe ${Math.round(state.unrest)}\u00a0%, ein Riot würde jetzt ca. ${fmt.duration(riotDuration(state))} dauern.`;
     }
     case 'kantine': {
       const need = mealsNeeded(state);
@@ -382,7 +432,7 @@ function roomInfoText(room: Room): string {
       const cooks = cookOutput(state);
       const limit = need <= mealsServed(state) ? 'Alle werden satt.' : cooks < cap ? 'Engpass: zu wenig Köche.' : 'Engpass: Kantine zu klein.';
       return `Bedarf ${fmt.decimal(need)} Portionen/Min. · Köche schaffen ${fmt.decimal(cooks)} · Platz für ${fmt.decimal(cap)}. ` +
-        `Hunger ${Math.round(state.hunger)} %. ${limit}`;
+        `Hunger ${Math.round(state.hunger)}\u00a0%. ${limit}`;
     }
     default:
       return '';

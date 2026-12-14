@@ -3,7 +3,7 @@ const compact = new Intl.NumberFormat('de-DE', { notation: 'compact', maximumFra
 
 /** 12.345 € bis unter 1 Mio., danach 1,23 Mio. € */
 export function money(n: number): string {
-  return (Math.abs(n) < 1_000_000 ? full.format(Math.floor(n)) : compact.format(n)) + ' €';
+  return (Math.abs(n) < 1_000_000 ? full.format(Math.floor(n)) : compact.format(n)) + '\u00a0€';
 }
 
 const oneDecimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });

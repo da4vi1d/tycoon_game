@@ -64,5 +64,13 @@ function parse(json: string, now: number): GameState {
   const beds = BALANCE.startBetten + base.levels.zellen * BALANCE.upgrades.zellen.wirkung;
   const needed = Math.ceil(beds / BALANCE.bettenProBlock) - 1;
   base.levels.block = Math.max(base.levels.block, needed);
+  // Früher war „Bequemere Zellen“ ein Upgrade mit 4 Stufen (3 = Regal, 4 = Fernseher).
+  // Jetzt sind Betten, Regal und Fernseher einzeln – alte Stufen werden aufgeteilt.
+  const maxBed = BALANCE.upgrades.komfort.maxStufe;
+  if (base.levels.komfort > maxBed) {
+    if (base.levels.komfort >= 3) base.levels.regal = Math.max(base.levels.regal, 1);
+    if (base.levels.komfort >= 4) base.levels.fernseher = Math.max(base.levels.fernseher, 1);
+    base.levels.komfort = maxBed;
+  }
   return base;
 }
