@@ -20,6 +20,7 @@ import {
   clock,
   cookOutput,
   dayPhase,
+  roomCondition,
   guardCover,
   riotDuration,
   repairCost,
@@ -292,6 +293,11 @@ function syncWorld() {
     guards: state.staff.wache,
     guardGear: state.levels.ausruestung,
     ...dayPhase(state),
+    hof: { sitz: state.levels.hof > 0, basket: state.levels.basketball > 0, gym: state.levels.gym > 0 },
+    bibliothek: state.levels.bibliothek,
+    condition: Object.fromEntries(
+      ['zelle', 'flur', 'kantine', 'duschen', 'strom', 'wasser', 'aufnahme', 'verwaltung', 'wachraum', 'hof', 'bibliothek'].map((t) => [t, roomCondition(state, t)]),
+    ),
   });
 }
 
@@ -533,6 +539,7 @@ function onRoomClick(room: Room | null) {
   roomCards = room.upgrade ? [makeCard(room.upgrade)] : [];
   if (room.staff) roomCards.push(makeStaffCard(room.staff));
   if (room.type === 'wachraum') roomCards.push(makeCard('ausruestung'));
+  if (room.type === 'hof') roomCards.push(makeCard('basketball'), makeCard('gym'));
   $('room-title').textContent = room.type === 'zelle' ? 'Zellenblock' : room.name;
   // Zellen: Neuer-Block-Karte gleich dazu (das ist das Upgrade, das man braucht, wenn der Block voll ist)
   if (room.type === 'zelle') roomCards.push(makeCard('komfort'), makeCard('regal'), makeCard('fernseher'), makeCard('block'));
@@ -547,7 +554,8 @@ function onHover(room: Room | null, x: number, y: number) {
     tip.hidden = true;
     return;
   }
-  tip.innerHTML = `<strong>${room.name}</strong> <span>klicken zum ${room.type === 'zelle' ? 'Ausbauen' : 'Verbessern'}</span>`;
+  const ruin = (room.type === 'hof' && state.levels.hof === 0) || (room.type === 'bibliothek' && state.levels.bibliothek === 0);
+  tip.innerHTML = `<strong>${room.name}${ruin ? ' (Ruine)' : ''}</strong> <span>klicken zum ${ruin ? 'Renovieren' : room.type === 'zelle' ? 'Ausbauen' : 'Verbessern'}</span>`;
   tip.style.left = `${x + 16}px`;
   tip.style.top = `${y + 16}px`;
   tip.hidden = false;

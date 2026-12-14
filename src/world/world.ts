@@ -10,7 +10,8 @@
  */
 import { Application, Container, Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
 import { packAtlas, framesFromGrid, type Frames } from './atlas';
-import { FLOOR_KINDS, FLOOR_VARIANTS, floorTile, post, prop, wallAlongX, wallAlongY, type Art, type FloorKind } from './blocks';
+import { FLOOR_KINDS, FLOOR_VARIANTS, doorAlongX, doorAlongY, floorTile, post, prop, wallAlongX, wallAlongY, zaunAlongX, zaunAlongY, zaunPost, type Art, type FloorKind } from './blocks';
+import { Fleet, VEHICLE_LEN, vehicleKindFor, type Vehicle, type VehicleKind } from './vehicles';
 import { Camera, defaultZoom } from './camera';
 import { Crowd, Patrol, type Guard, type Person } from './crowd';
 import {
@@ -40,6 +41,9 @@ import {
   MAX_TANKS,
   buildLayout,
   bunkDepth,
+  PLATZ,
+  STRASSE,
+  type Door,
   cellsForBeds,
   propDepth,
   tablesForLevel,
@@ -96,7 +100,24 @@ export interface WorldState {
   meal: boolean;
   /** Nachtruhe */
   night: boolean;
+  /** Tagesphase aus dem Tagesplan (steuert Türen und Freizeit) */
+  phase: string;
+  /** Hof: false = Ruine; sitz = Hof renoviert; basket / gym = ausgebaut */
+  hof: { sitz: boolean; basket: boolean; gym: boolean };
+  /** Bibliothek: 0 = Ruine, 1 = renoviert, 2 = ausgebaut */
+  bibliothek: number;
+  /** Zustand der Räume je Raumtyp: -1 Ruine, 0 ranzig … 3 top */
+  condition: Record<string, number>;
 }
+
+/** Bodensorten ohne Zustand (nur eine Stufe) */
+const PLAIN_FLOORS = new Set<FloorKind>(['draussen', 'gras', 'strasse', 'platz', 'ruine']);
+const DEFAULT_STATE: WorldState = {
+  beds: 4, prisoners: 0, kantineLevel: 0, cooks: 0, hunger: 0, dirt: 0, blocks: 1, showerPlaces: 2,
+  furnish: { bed: 0, shelf: false, tv: false }, generators: 1, tanks: 1, shower: false, riot: false, guards: 0, guardGear: 0,
+  meal: false, night: false, phase: 'einschluss', hof: { sitz: false, basket: false, gym: false }, bibliothek: 0, condition: {},
+};
+const zFor = (kind: FloorKind, z: number) => (PLAIN_FLOORS.has(kind) ? 3 : Math.max(0, Math.min(3, z)));
 
 /** Ab so viel Hunger erscheinen die ersten Blasen (darunter bleibt das Bild ruhig) */
 const HUNGER_BUBBLE_MIN = 10;
@@ -123,7 +144,11 @@ export class World {
   private layout: Layout = buildLayout(1);
   private crowd = new Crowd(this.layout);
   private statics: Frames = {};
-  private floorSprites = new Map<string, { sprite: Sprite; kind: FloorKind; variant: number }[]>();
+  private floorSprites = new Map<string, { sprite: Sprite; kind: FloorKind; variant: number; z: number }[]>();
+  private doorSprites: { door: Door; sprite: Sprite; open: boolean }[] = [];
+  private fleet = new Fleet();
+  private vehicleViews = new Map<number, Sprite>();
+  private doorClock = 0;
   private staticSprites: Sprite[] = [];
   private views = new Map<number, PersonView>();
   private cookViews: PersonView[] = [];
@@ -142,6 +167,10 @@ export class World {
   private firstState = true;
   private keys = new Set<string>();
   private lastState: WorldState | null = null;
+  private condition: Record<string, number> = {};
+  private get state(): WorldState {
+    return this.lastState ?? DEFAULT_STATE;
+  }
   private dpr = 1;
   private hooks: WorldHooks;
 
@@ -199,20 +228,49 @@ export class World {
     const items: Record<string, import('./pixels').PixelGrid> = {};
     for (const kind of FLOOR_KINDS) {
       for (let v = 0; v < FLOOR_VARIANTS; v++) {
-        items[`floor:${kind}:${v}:0`] = floorTile(kind, v, false);
-        items[`floor:${kind}:${v}:1`] = floorTile(kind, v, true);
+        for (const z of PLAIN_FLOORS.has(kind) ? [3] : [0, 1, 2, 3]) {
+          items[`floor:${kind}:${v}:0:${z}`] = floorTile(kind, v, false, z);
+          items[`floor:${kind}:${v}:1:${z}`] = floorTile(kind, v, true, z);
+        }
       }
     }
-    this.artOffsets.wallX = wallAlongX();
-    this.artOffsets.wallY = wallAlongY();
-    this.artOffsets.post = post();
-    items.wallX = this.artOffsets.wallX.grid;
-    items.wallY = this.artOffsets.wallY.grid;
-    items.post = this.artOffsets.post.grid;
+    for (let z = 0; z < 4; z++) {
+      this.artOffsets[`wallX:${z}`] = wallAlongX(z);
+      this.artOffsets[`wallY:${z}`] = wallAlongY(z);
+      this.artOffsets[`post:${z}`] = post(z);
+      items[`wallX:${z}`] = this.artOffsets[`wallX:${z}`].grid;
+      items[`wallY:${z}`] = this.artOffsets[`wallY:${z}`].grid;
+      items[`post:${z}`] = this.artOffsets[`post:${z}`].grid;
+    }
+    const extra: Record<string, Art> = {
+      zaunX: zaunAlongX(),
+      zaunY: zaunAlongY(),
+      zaunPost: zaunPost(),
+      doorX0: doorAlongX(false),
+      doorX1: doorAlongX(true),
+      doorY0: doorAlongY(false),
+      doorY1: doorAlongY(true),
+    };
+    for (const [k, art] of Object.entries(extra)) {
+      this.artOffsets[k] = art;
+      items[k] = art.grid;
+    }
     // Möbel: alle Sorten stehen schon im Layout mit einem Zellenpaar (Nord- und Südzelle sind gespiegelt)
-    const allProps = ALL_FURNISH.flatMap((furnish) =>
-      buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS, furnish, generators: MAX_GENERATORS, tanks: MAX_TANKS }).props,
-    );
+    const full = { sitz: true, basket: true, gym: true };
+    const allProps = [
+      ...ALL_FURNISH.flatMap((furnish) =>
+        buildLayout(2, MAX_TABLES, { showers: MAX_SHOWERS, furnish, generators: MAX_GENERATORS, tanks: MAX_TANKS, hof: full, bibliothek: 2 }).props,
+      ),
+      // Ruinen (Schutt) und Fahrzeuge
+      ...buildLayout(2).props,
+      ...(['bus', 'polizeiauto'] as VehicleKind[]).map((kind) => ({
+        kind,
+        rect: { x0: 0, y0: 0, x1: 2, y1: VEHICLE_LEN[kind] },
+        room: 'fahrzeug',
+        flip: undefined as boolean | undefined,
+        variant: undefined as number | undefined,
+      })),
+    ];
     for (const p of allProps) {
       const k = this.propKey(p.kind, p.rect, p.flip, p.variant);
       if (!items[k]) {
@@ -256,51 +314,89 @@ export class World {
   private rebuild(): void {
     for (const s of this.staticSprites) s.destroy();
     this.staticSprites = [];
+    this.doorSprites = [];
     this.groundLayer.removeChildren().forEach((c) => c.destroy());
     this.floorSprites.clear();
     const L = this.layout;
+    const cond = this.condition;
+    const room0 = (type: string) => cond[type] ?? 3;
 
-    // Boden: Räume + ein Streifen Gelände drumherum (und die Zufahrt zum Tor)
-    const ring = 4;
-    const x0 = Math.min(L.bounds.x0, -16) - ring;
-    const x1 = L.bounds.x1 + ring;
-    const y0 = L.bounds.y0 - ring;
-    const y1 = L.bounds.y1 + ring;
-    for (let gy = y0; gy < y1; gy++) {
-      for (let gx = x0; gx < x1; gx++) {
+    // Boden: Gelände (Gras) um die Mauer, Straße vor dem Tor, innen Beton, dazu die Räume
+    const g = L.ground;
+    const m = L.mauer;
+    const onRoad = (gx: number, gy: number) => gx >= STRASSE.x0 && gx < STRASSE.x1 && gy >= STRASSE.y0 && gy < STRASSE.y1;
+    const insideMauer = (gx: number, gy: number) => gx >= m.x0 && gx < m.x1 && gy >= m.y0 && gy < m.y1;
+    for (let gy = g.y0; gy < g.y1; gy++) {
+      for (let gx = g.x0; gx < g.x1; gx++) {
+        const road = onRoad(gx, gy);
+        // weit im Norden nur die Straße selbst zeichnen
+        if (!road && gy < m.y0 - 10) continue;
         const room = L.roomAt(gx, gy);
-        const kind: FloorKind = room ? room.type : 'draussen';
-        // Gelände nur in Rahmen-Nähe der Gebäude zeichnen, Zufahrt immer
-        if (!room && !nearBuilding(L, gx, gy, ring) && !(gy >= -1 && gy < 3 && gx < 0)) continue;
-        const variant = ((gx * 7 + gy * 13) & 0x7fffffff) % FLOOR_VARIANTS;
-        const sprite = new Sprite(this.statics[`floor:${kind}:${variant}:0`]);
+        let kind: FloorKind;
+        let z = 3;
+        if (room) {
+          const c = room0(room.type);
+          kind = c < 0 ? 'ruine' : room.type;
+          z = Math.max(0, c);
+          if (room.type === 'hof' && this.state.hof.basket && gx >= PLATZ.x0 && gx < PLATZ.x1 && gy >= PLATZ.y0 && gy < PLATZ.y1) kind = 'platz';
+        } else if (road) kind = 'strasse';
+        else kind = insideMauer(gx, gy) ? 'draussen' : 'gras';
+        let variant = ((gx * 7 + gy * 13) & 0x7fffffff) % FLOOR_VARIANTS;
+        // Straße: ungerade Varianten haben die gestrichelte Mittellinie – nur in der Mitte, jede zweite Kachel
+        if (kind === 'strasse') variant = gx === Math.floor((STRASSE.x0 + STRASSE.x1) / 2) && (gy & 1) === 0 ? 1 : 0;
+        const zz = zFor(kind, z);
+        const sprite = new Sprite(this.statics[`floor:${kind}:${variant}:0:${zz}`]);
         const p = gridToWorld(gx, gy);
         sprite.position.set(p.x - TILE_W / 2, p.y);
         this.groundLayer.addChild(sprite);
         const id = room?.id ?? 'draussen';
         if (!this.floorSprites.has(id)) this.floorSprites.set(id, []);
-        this.floorSprites.get(id)!.push({ sprite, kind, variant });
+        this.floorSprites.get(id)!.push({ sprite, kind, variant, z: zz });
       }
     }
 
-    // Wände und Pfosten
+    // Wände, Zaun, Türen und Pfosten
     const place = (art: Art, key: string, ux: number, uy: number, depth: number) => {
       const s = new Sprite(this.statics[key]);
       s.position.set((ux - uy) * 2 - art.ox, ux + uy - art.oy);
       s.zIndex = depth;
       this.objectLayer.addChild(s);
       this.staticSprites.push(s);
+      return s;
     };
     const T = 4;
+    const wear = (e: { a?: string; b?: string }) => {
+      const cs = [e.a, e.b].filter((t): t is string => !!t && t !== 'schleuse').map((t) => Math.max(0, room0(t)));
+      return cs.length ? Math.min(...cs) : 3;
+    };
     for (const e of L.wallEdges) {
+      const z = wear(e);
       if (e.axis === 'y') {
-        place(this.artOffsets.wallX, 'wallX', e.gx * UNITS + T / 2, e.gy * UNITS - T / 2, wallDepth(e));
+        place(this.artOffsets[`wallX:${z}`], `wallX:${z}`, e.gx * UNITS + T / 2, e.gy * UNITS - T / 2, wallDepth(e));
       } else {
-        place(this.artOffsets.wallY, 'wallY', e.gx * UNITS - T / 2, e.gy * UNITS + T / 2, wallDepth(e));
+        place(this.artOffsets[`wallY:${z}`], `wallY:${z}`, e.gx * UNITS - T / 2, e.gy * UNITS + T / 2, wallDepth(e));
       }
     }
     for (const p of L.posts) {
-      place(this.artOffsets.post, 'post', p.gx * UNITS - T / 2, p.gy * UNITS - T / 2, (p.gx + p.gy) * UNITS);
+      // Pfosten bekommen den Zustand des ranzigsten Raums ringsum; einfach: der des Nachbarraums
+      const near = L.roomAt(p.gx, p.gy) ?? L.roomAt(p.gx - 1, p.gy - 1) ?? L.roomAt(p.gx - 1, p.gy) ?? L.roomAt(p.gx, p.gy - 1);
+      const z = near && near.type !== 'schleuse' ? Math.max(0, room0(near.type)) : 3;
+      place(this.artOffsets[`post:${z}`], `post:${z}`, p.gx * UNITS - T / 2, p.gy * UNITS - T / 2, (p.gx + p.gy) * UNITS);
+    }
+    for (const e of L.fenceEdges) {
+      if (e.axis === 'y') place(this.artOffsets.zaunX, 'zaunX', e.gx * UNITS + T / 2, e.gy * UNITS - T / 2, wallDepth(e));
+      else place(this.artOffsets.zaunY, 'zaunY', e.gx * UNITS - T / 2, e.gy * UNITS + T / 2, wallDepth(e));
+    }
+    for (const p of L.fencePosts) {
+      place(this.artOffsets.zaunPost, 'zaunPost', p.gx * UNITS - T / 2, p.gy * UNITS - T / 2, (p.gx + p.gy) * UNITS);
+    }
+    for (const d of L.doors) {
+      const key = d.axis === 'y' ? 'doorX0' : 'doorY0';
+      const sprite =
+        d.axis === 'y'
+          ? place(this.artOffsets[key], key, d.gx * UNITS + T / 2, d.gy * UNITS - T / 2, wallDepth(d))
+          : place(this.artOffsets[key], key, d.gx * UNITS - T / 2, d.gy * UNITS + T / 2, wallDepth(d));
+      this.doorSprites.push({ door: d, sprite, open: false });
     }
     // Möbel
     for (const p of L.props) {
@@ -312,6 +408,36 @@ export class World {
     this.crowd.setLayout(L);
     this.patrol.setLayout(L);
     this.setLimits();
+  }
+
+  /** Tür-Grafik setzen (zu/auf) und an die richtige Stelle rücken */
+  private setDoor(d: { door: Door; sprite: Sprite; open: boolean }, open: boolean): void {
+    d.open = open;
+    const T = 4;
+    const key = `door${d.door.axis === 'y' ? 'X' : 'Y'}${open ? 1 : 0}`;
+    const art = this.artOffsets[key];
+    const ux = d.door.axis === 'y' ? d.door.gx * UNITS + T / 2 : d.door.gx * UNITS - T / 2;
+    const uy = d.door.axis === 'y' ? d.door.gy * UNITS - T / 2 : d.door.gy * UNITS + T / 2;
+    d.sprite.texture = this.statics[key];
+    d.sprite.position.set((ux - uy) * 2 - art.ox, ux + uy - art.oy);
+  }
+
+  /** Soll diese Tür jetzt offen sein? Nach Tagesphase – und solange jemand davor steht, bleibt sie auf. */
+  private doorShouldBeOpen(d: Door, s: WorldState): boolean {
+    if (s.riot) return true;
+    const ph = s.phase;
+    let byPhase = false;
+    switch (d.kind) {
+      case 'zelle': byPhase = ph !== 'einschluss' && ph !== 'nachtruhe'; break;
+      case 'kantine': byPhase = ph === 'essen'; break;
+      case 'duschen': byPhase = ph === 'duschen'; break;
+      case 'hof': byPhase = ph === 'freizeit' && s.hof.sitz; break;
+      case 'bibliothek': byPhase = (ph === 'freizeit' || ph === 'freizeitInnen') && s.bibliothek > 0; break;
+      case 'tor': byPhase = this.fleet.vehicles.some((v) => v.state === 'halt'); break;
+    }
+    if (byPhase) return true;
+    if (this.crowd.anyoneNear(d.cx, d.cy, 1.4)) return true;
+    return this.patrol.guards.some((g) => Math.abs(g.x - d.cx) <= 1.4 && Math.abs(g.y - d.cy) <= 1.4);
   }
 
   private setLimits(): void {
@@ -342,14 +468,18 @@ export class World {
     const f = s.furnish;
     const gens = Math.min(MAX_GENERATORS, s.generators);
     const tanks = Math.min(MAX_TANKS, s.tanks);
-    const key = `${cells}|${tables}|${s.blocks}|${showers}|${f.bed}|${f.shelf}|${f.tv}|${gens}|${tanks}`;
+    const condKey = Object.keys(s.condition).sort().map((k) => `${k}${s.condition[k]}`).join(',');
+    const key = `${cells}|${tables}|${s.blocks}|${showers}|${f.bed}|${f.shelf}|${f.tv}|${gens}|${tanks}|${s.hof.sitz}${s.hof.basket}${s.hof.gym}|${s.bibliothek}|${condKey}`;
     if (key !== this.layoutKey) {
       this.layoutKey = key;
-      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers, furnish: f, generators: gens, tanks });
+      this.condition = s.condition;
+      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers, furnish: f, generators: gens, tanks, hof: s.hof, bibliothek: s.bibliothek });
       this.rebuild();
     }
     // Beim Riot gibt es kein Essen, kein Duschen und keine Nachtruhe
-    this.crowd.setSchedule({ meal: s.meal && !s.riot, night: s.night && !s.riot, shower: s.shower && !s.riot, riot: s.riot });
+    this.crowd.setSchedule({ meal: s.meal && !s.riot, night: s.night && !s.riot, shower: s.shower && !s.riot, riot: s.riot, phase: s.phase });
+    // In der Freizeit gehen Wachen mit in den Hof (nur wenn er renoviert ist)
+    this.patrol.setHofDuty(s.phase === 'freizeit' && s.hof.sitz && !s.riot);
     this.patrol.sync(Math.min(s.guards, World.MAX_GUARD_FIGURES));
     const gear = Math.max(0, Math.min(3, Math.floor(s.guardGear)));
     if (gear !== this.guardGear) {
@@ -392,8 +522,50 @@ export class World {
     this.keyboardPan(dt);
     this.crowd.update(dt);
     this.patrol.update(dt);
+    this.updateVehicles(dt);
+    this.updateDoors(dt);
     this.updateViews();
     this.applyCamera();
+  }
+
+  /** Türen schalten (nicht jeden Frame: viermal pro Sekunde reicht) */
+  private updateDoors(dt: number): void {
+    this.doorClock += dt;
+    if (this.doorClock < 0.25) return;
+    this.doorClock = 0;
+    const s = this.lastState;
+    if (!s) return;
+    for (const d of this.doorSprites) {
+      const open = this.doorShouldBeOpen(d.door, s);
+      if (open !== d.open) this.setDoor(d, open);
+    }
+  }
+
+  /** Fahrzeuge: neue Ankünfte bringen ein Fahrzeug, das vorfährt und wieder wegfährt */
+  private updateVehicles(dt: number): void {
+    for (const passengers of this.crowd.takeVehicles()) this.fleet.spawn(vehicleKindFor(passengers));
+    this.fleet.update(dt);
+    for (const v of this.fleet.vehicles) {
+      let sprite = this.vehicleViews.get(v.id);
+      if (!sprite) {
+        sprite = new Sprite(this.statics[this.vehicleKey(v)]);
+        this.objectLayer.addChild(sprite);
+        this.vehicleViews.set(v.id, sprite);
+      }
+      const art = this.artOffsets[this.vehicleKey(v)];
+      sprite.position.set((v.x * UNITS - v.y * UNITS) * 2 - art.ox, v.x * UNITS + v.y * UNITS - art.oy);
+      sprite.zIndex = propDepth({ rect: { x0: v.x, y0: v.y, x1: v.x + 2, y1: v.y + VEHICLE_LEN[v.kind] } });
+    }
+    for (const [id, sprite] of this.vehicleViews) {
+      if (!this.fleet.vehicles.some((v) => v.id === id)) {
+        sprite.destroy();
+        this.vehicleViews.delete(id);
+      }
+    }
+  }
+
+  private vehicleKey(v: Vehicle): string {
+    return this.propKey(v.kind, { x0: 0, y0: 0, x1: 2, y1: VEHICLE_LEN[v.kind] });
   }
 
   private updateViews(): void {
@@ -649,7 +821,7 @@ export class World {
   private paintFloor(room: Room | null, hover: boolean): void {
     if (!room) return;
     for (const f of this.floorSprites.get(room.id) ?? []) {
-      f.sprite.texture = this.statics[`floor:${f.kind}:${f.variant}:${hover ? 1 : 0}`];
+      f.sprite.texture = this.statics[`floor:${f.kind}:${f.variant}:${hover ? 1 : 0}:${f.z}`];
     }
   }
 
@@ -660,14 +832,3 @@ export class World {
     return { cam: this.cam, crowd: this.crowd, layout: this.layout, state: this.lastState };
   }
 }
-
-/** Liegt (gx, gy) höchstens `ring` Kacheln neben einem Raum? */
-function nearBuilding(L: Layout, gx: number, gy: number, ring: number): boolean {
-  for (let dy = -ring; dy <= ring; dy++) {
-    for (let dx = -ring; dx <= ring; dx++) {
-      if (L.roomAt(gx + dx, gy + dy)) return true;
-    }
-  }
-  return false;
-}
-

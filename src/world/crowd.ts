@@ -11,6 +11,8 @@ import type { Dir } from './iso';
 import { dirFromGrid } from './iso';
 import {
   BEDS_PER_CELL,
+  BIB_LANE_Y,
+  HOF_LANE_Y,
   KANTINE_AISLE_X,
   KANTINE_DOOR_Y,
   SPAWN,
@@ -40,7 +42,14 @@ type Loc =
   /** sitzt in der Kantine auf Platz `seat` */
   | { kind: 'kantine'; seat: number }
   /** steht unter Dusche `spot` im Duschraum des eigenen Blocks */
-  | { kind: 'dusche'; spot: number };
+  | { kind: 'dusche'; spot: number }
+  /** im Hof: sitzt/steht im Sitzbereich, spielt Basketball oder trainiert im Gym */
+  | { kind: 'hof'; zone: HofZone; spot: number }
+  /** liest in der Bibliothek */
+  | { kind: 'bib'; spot: number };
+
+export type HofZone = 'sitz' | 'platz' | 'gym';
+const HOF_ZONES: HofZone[] = ['sitz', 'platz', 'gym'];
 
 /** Was die Uhr gerade für die Männchen bedeutet (kommt aus der Simulation, nur Darstellung) */
 export interface Schedule {
@@ -52,6 +61,8 @@ export interface Schedule {
   shower?: boolean;
   /** Riot: alle rennen kreuz und quer durch ihren Gang */
   riot?: boolean;
+  /** Tagesphase aus dem Tagesplan (siehe balance.ts); steuert Einschluss und Freizeit */
+  phase?: string;
 }
 
 /** Beim Riot rennen die Häftlinge so viel schneller */
@@ -85,6 +96,8 @@ export interface Person {
   showerSpot: number | null;
   /** hat in dieser Duschzeit schon geduscht */
   showered: boolean;
+  /** Was die Person in dieser Freizeit macht (null = noch nicht entschieden) */
+  choice: 'zelle' | 'hof' | 'bib' | null;
 }
 
 /** Gehgeschwindigkeit in Kacheln pro Sekunde (≈ Schritttempo bei 1 Kachel ≈ 1 m) */
@@ -93,6 +106,11 @@ export const WALK_SPEED = 1.5;
 export const MAX_WALK_IN = 6;
 /** Abstand zwischen zwei Neuankömmlingen am Tor in Sekunden */
 const ARRIVAL_GAP = 1.4;
+/** So lange fährt das Fahrzeug an, bevor der erste aussteigt (Sekunden) */
+export const ARRIVAL_LEAD = 5.5;
+/** So lange nach dem Halten steigen noch Leute ein (Sekunden) / so lange steht das Fahrzeug insgesamt inkl. Wegfahren */
+const HALT_JOIN = 6;
+const HALT_TOTAL = 14;
 
 export class Crowd {
   persons: Person[] = [];
@@ -102,6 +120,14 @@ export class Crowd {
   private showerOwner = new Map<string, number>();
   /** Platz → Person (wer sitzt dort / ist auf dem Weg) */
   private seatOwner = new Map<number, number>();
+  /** `${zone}:${i}` → Person (Hof und Bibliothek) */
+  private spotOwner = new Map<string, number>();
+  /** Uhr der Darstellung (Sekunden), für die Fahrpläne der Fahrzeuge */
+  private clock = 0;
+  /** Fahrzeuge, die losfahren sollen: Zeitpunkt des Losfahrens und wie viele Leute sie bringen */
+  private due: { at: number; passengers: number }[] = [];
+  /** Das zuletzt geplante Fahrzeug: wann es hält, wann es wieder weg ist, wie viele schon einsteigen */
+  private batch = { arrive: -Infinity, leave: -Infinity, count: 0 };
 
   constructor(layout: Layout) {
     this.layout = layout;
@@ -115,6 +141,15 @@ export class Crowd {
         this.showerOwner.delete(k);
         const p = this.persons[id];
         if (p) p.showerSpot = null;
+      }
+    }
+    // Hof/Bibliothek weg oder kleiner (Neues Spiel): Plätze, die es nicht mehr gibt, freigeben
+    for (const [k, id] of this.spotOwner) {
+      const [zone, i] = k.split(':');
+      if (Number(i) >= (this.spotsOf(zone as HofZone | 'lesen').length)) {
+        this.spotOwner.delete(k);
+        const p = this.persons[id];
+        if (p && (p.loc.kind === 'hof' || p.loc.kind === 'bib')) p.loc = { kind: 'gang', x: SPINE_X };
       }
     }
     // Weniger Tische als vorher (Neues Spiel): Plätze, die es nicht mehr gibt, freigeben
@@ -133,14 +168,94 @@ export class Crowd {
     const nightStarts = next.night && !this.schedule.night;
     const showerStarts = !!next.shower && !this.schedule.shower;
     const riotStarts = !!next.riot && !this.schedule.riot;
+    const phaseChanges = next.phase !== this.schedule.phase;
     this.schedule = { ...next, shower: !!next.shower, riot: !!next.riot };
-    if (mealStarts || nightStarts || showerStarts || riotStarts) {
+    if (phaseChanges) for (const p of this.persons) p.choice = null;
+    if (mealStarts || nightStarts || showerStarts || riotStarts || phaseChanges) {
       for (const p of this.persons) {
         if (mealStarts) p.ate = false;
         if (showerStarts) p.showered = false;
         if (p.path.length === 0) p.wait = Math.min(p.wait, p.rnd() * 3);
       }
     }
+  }
+
+  private spotsOf(zone: HofZone | 'lesen'): { x: number; y: number }[] {
+    return this.layout.spots[zone];
+  }
+
+  private freeSpot(zone: HofZone | 'lesen', rnd: () => number): number | null {
+    const n = this.spotsOf(zone).length;
+    const free: number[] = [];
+    for (let i = 0; i < n; i++) if (!this.spotOwner.has(`${zone}:${i}`)) free.push(i);
+    return free.length ? free[Math.floor(rnd() * free.length)] : null;
+  }
+
+  private releaseSpot(p: Person): void {
+    const loc = p.loc;
+    for (const [k, id] of this.spotOwner) if (id === p.id) this.spotOwner.delete(k);
+    void loc;
+  }
+
+  /** Wege zwischen Zelle und Hof / Bibliothek – laufen auf den freien Linien zwischen den Möbeln */
+  private toFreizeit(p: Person, lane: number, spot: { x: number; y: number }): Pt[] {
+    const c = this.cellOf(p.cell);
+    const start: Pt[] = p.loc.kind === 'zelle' ? this.chain(c, p.loc.node, 0) : [];
+    return [
+      ...start,
+      { x: SPINE_X, y: c.laneY, z: 0 },
+      { x: SPINE_X, y: lane },
+      { x: spot.x, y: lane },
+      { x: spot.x, y: spot.y },
+    ];
+  }
+
+  private fromFreizeit(p: Person, lane: number, spot: { x: number; y: number }): Pt[] {
+    const c = this.cellOf(p.cell);
+    const bed = (2 + p.slot) as 2 | 3;
+    return [
+      { x: spot.x, y: lane },
+      { x: SPINE_X, y: lane },
+      { x: SPINE_X, y: c.laneY },
+      this.nodePos(c, 0),
+      ...this.chain(c, 0, bed),
+    ];
+  }
+
+  /** Ist irgendwer in der Nähe (x, y)? Für Türen: solange jemand davor steht, bleiben sie offen. */
+  anyoneNear(x: number, y: number, r: number): boolean {
+    for (const p of this.persons) {
+      if (p.delay > 0) continue;
+      if (Math.abs(p.x - x) <= r && Math.abs(p.y - y) <= r) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Fahrzeuge, die jetzt losfahren sollen (Zahl der Fahrgäste je Fahrzeug). Setzt zurück.
+   * Neue Leute steigen in das Fahrzeug, das gerade hält; ist es voll oder schon weg, kommt das nächste,
+   * sobald die Straße wieder frei ist (nie zwei Fahrzeuge gleichzeitig am Tor).
+   */
+  takeVehicles(): number[] {
+    const now = this.due.filter((d) => d.at <= this.clock);
+    this.due = this.due.filter((d) => d.at > this.clock);
+    return now.map((d) => d.passengers);
+  }
+
+  /** Plant für einen Neuzugang den Platz im Fahrzeug und gibt die Wartezeit bis zum Aussteigen zurück */
+  private bookSeat(passengers: number): number {
+    const b = this.batch;
+    if (this.clock < b.arrive + HALT_JOIN && b.count < MAX_WALK_IN) {
+      // steigt in das Fahrzeug, das gerade vorfährt oder hält
+      const wait = Math.max(0, b.arrive - this.clock) + b.count * ARRIVAL_GAP;
+      b.count++;
+      return wait;
+    }
+    // neues Fahrzeug, sobald das letzte weg ist
+    const start = Math.max(this.clock, b.leave);
+    this.due.push({ at: start, passengers });
+    this.batch = { arrive: start + ARRIVAL_LEAD, leave: start + ARRIVAL_LEAD + HALT_TOTAL, count: 1 };
+    return start + ARRIVAL_LEAD - this.clock;
   }
 
   private freeSeat(): number | null {
@@ -236,6 +351,7 @@ export class Crowd {
       for (const p of this.persons.slice(count)) {
         this.releaseSeat(p);
         this.releaseShower(p);
+        this.releaseSpot(p);
       }
       this.persons.length = count;
       return;
@@ -244,7 +360,7 @@ export class Crowd {
     for (let id = have; id < count; id++) {
       const walkIn = !initial && id >= count - Math.min(fresh, MAX_WALK_IN);
       const p = this.create(id);
-      if (walkIn) this.arrive(p, (id - (count - Math.min(fresh, MAX_WALK_IN))) * ARRIVAL_GAP);
+      if (walkIn) this.arrive(p, this.bookSeat(Math.min(fresh, MAX_WALK_IN)));
       this.persons.push(p);
     }
   }
@@ -275,6 +391,7 @@ export class Crowd {
       ate: false,
       showerSpot: null,
       showered: false,
+      choice: null,
     };
   }
 
@@ -319,6 +436,7 @@ export class Crowd {
   /** Läuft ein Schritt der Simulation voran (dt in Sekunden, wird begrenzt). */
   update(dtRaw: number): void {
     const dt = Math.min(Math.max(dtRaw, 0), 0.25);
+    this.clock += dt;
     for (const p of this.persons) {
       if (p.delay > 0) {
         p.delay -= dt;
@@ -376,8 +494,40 @@ export class Crowd {
     const len = this.layout.wingLength(c.wing);
     const lane = (x: number) => Math.min(len - 0.5, Math.max(0.5, x));
     const loc = p.loc;
-    const { meal, night } = this.schedule;
+    const { meal, night, phase } = this.schedule;
+    // Einschluss (Zellentüren zu): wie Nachtruhe – alle gehen in ihr Bett und bleiben dort
+    const locked = night || phase === 'einschluss';
+    const freizeit = !this.schedule.riot && (phase === 'freizeit' || phase === 'freizeitInnen');
     const bed = (2 + p.slot) as 2 | 3;
+
+    // Hof / Bibliothek: bleiben, solange Freizeit ist, sonst zurück in die Zelle
+    if (loc.kind === 'hof' || loc.kind === 'bib') {
+      const stays = freizeit && (loc.kind === 'bib' || phase === 'freizeit');
+      const lane = loc.kind === 'hof' ? HOF_LANE_Y : BIB_LANE_Y;
+      const here = loc.kind === 'hof' ? this.spotsOf(loc.zone)[loc.spot] : this.spotsOf('lesen')[loc.spot];
+      if (!stays) {
+        p.path = this.fromFreizeit(p, lane, here);
+        p.dest = { kind: 'zelle', node: bed };
+        this.releaseSpot(p);
+        return;
+      }
+      if (loc.kind === 'hof' && p.rnd() < 0.4) {
+        // anderen Platz im Hof suchen (Herumstehen, Training wechseln)
+        const zones = HOF_ZONES.filter((z) => this.spotsOf(z).length > 0);
+        const zone = zones[Math.floor(p.rnd() * zones.length)];
+        const spot = this.freeSpot(zone, p.rnd);
+        if (spot !== null) {
+          this.releaseSpot(p);
+          this.spotOwner.set(`${zone}:${spot}`, p.id);
+          const to = this.spotsOf(zone)[spot];
+          p.path = [{ x: here.x, y: lane }, { x: to.x, y: lane }, { x: to.x, y: to.y }];
+          p.dest = { kind: 'hof', zone, spot };
+          return;
+        }
+      }
+      p.wait = 4 + p.rnd() * 8;
+      return;
+    }
 
     // In der Kantine: sitzen bleiben und essen, dann zurück ins Bett
     if (loc.kind === 'kantine') {
@@ -432,8 +582,39 @@ export class Crowd {
       p.dest = { kind: 'gang', x };
       return;
     }
-    // Nachtruhe: ab ins eigene Bett und dort bleiben
-    if (night) {
+    // Freizeit: Hof (nur am Nachmittag), Bibliothek oder in der Zelle bleiben – jeder entscheidet einmal pro Freizeit
+    if (freizeit && (loc.kind === 'zelle' || loc.kind === 'gang')) {
+      if (p.choice === null) {
+        const hofOk = phase === 'freizeit' && HOF_ZONES.some((z) => this.spotsOf(z).length > 0);
+        const bibOk = this.spotsOf('lesen').length > 0;
+        const pool: ('zelle' | 'hof' | 'bib')[] = ['zelle', 'zelle'];
+        if (hofOk) pool.push('hof', 'hof', 'hof');
+        if (bibOk) pool.push('bib', 'bib');
+        p.choice = pool[Math.floor(p.rnd() * pool.length)];
+      }
+      if (p.choice === 'hof') {
+        const zones = HOF_ZONES.filter((z) => this.spotsOf(z).length > 0);
+        const zone = zones[Math.floor(p.rnd() * zones.length)];
+        const spot = zone ? this.freeSpot(zone, p.rnd) : null;
+        if (spot !== null) {
+          this.spotOwner.set(`${zone}:${spot}`, p.id);
+          p.path = this.toFreizeit(p, HOF_LANE_Y, this.spotsOf(zone)[spot]);
+          p.dest = { kind: 'hof', zone, spot };
+          return;
+        }
+      } else if (p.choice === 'bib') {
+        const spot = this.freeSpot('lesen', p.rnd);
+        if (spot !== null) {
+          this.spotOwner.set(`lesen:${spot}`, p.id);
+          p.path = this.toFreizeit(p, BIB_LANE_Y, this.spotsOf('lesen')[spot]);
+          p.dest = { kind: 'bib', spot };
+          return;
+        }
+      }
+      // Kein Platz mehr oder „Zelle bleiben“: normal weiter (in der Zelle herumlaufen)
+    }
+    // Nachtruhe und Einschluss: ab ins eigene Bett und dort bleiben
+    if (locked) {
       if (loc.kind === 'zelle' && loc.node === bed) {
         p.wait = 5 + p.rnd() * 10;
         return;
@@ -482,6 +663,8 @@ export interface Guard {
   anim: number;
   /** Rundgang (Hin und zurück) */
   route: Pt[];
+  /** Welche Runde die Route gerade ist (wechselt erst, wenn die Wache im Wachraum ist) */
+  mode: 'streife' | 'hof';
   /** Index des nächsten Punkts */
   next: number;
   step: 1 | -1;
@@ -495,6 +678,16 @@ export interface Guard {
 export class Patrol {
   guards: Guard[] = [];
   private layout: Layout;
+  /** Wunsch: In der Freizeit gehen die Wachen mit in den Hof (jede zweite, mindestens eine) */
+  private wantHof = false;
+
+  setHofDuty(on: boolean): void {
+    this.wantHof = on;
+  }
+
+  private modeFor(id: number): 'streife' | 'hof' {
+    return this.wantHof && id % 2 === 0 ? 'hof' : 'streife';
+  }
 
   constructor(layout: Layout) {
     this.layout = layout;
@@ -503,14 +696,24 @@ export class Patrol {
   setLayout(layout: Layout): void {
     this.layout = layout;
     for (const g of this.guards) {
-      g.route = this.routeFor(g.id);
+      g.route = this.routeFor(g.id, g.mode);
       g.next = Math.min(g.next, g.route.length - 1);
     }
   }
 
-  private routeFor(id: number): Pt[] {
+  private routeFor(id: number, mode: 'streife' | 'hof' = 'streife'): Pt[] {
     const wing = id % Math.max(1, this.layout.wings);
     const laneY = wing * WING_PITCH + 1;
+    if (mode === 'hof') {
+      // Wachraum → Aufnahme → Flur → den Nordarm hoch → durch die Schleuse in den Hof
+      return [
+        { x: WACHRAUM_SPOT.x, y: WACHRAUM_SPOT.y },
+        { x: WACHRAUM_SPOT.x, y: 1.5 },
+        { x: SPINE_X, y: 1.5 },
+        { x: SPINE_X, y: HOF_LANE_Y },
+        { x: 10, y: HOF_LANE_Y },
+      ];
+    }
     return [
       { x: WACHRAUM_SPOT.x, y: WACHRAUM_SPOT.y },
       { x: WACHRAUM_SPOT.x, y: 1.5 },
@@ -524,7 +727,7 @@ export class Patrol {
     this.guards.length = Math.min(this.guards.length, count);
     for (let id = this.guards.length; id < count; id++) {
       const route = this.routeFor(id);
-      this.guards.push({ id, x: route[0].x, y: route[0].y, dir: 'SE', moving: false, anim: id * 0.3, route, next: 1, step: 1, wait: id * 2.5 });
+      this.guards.push({ id, x: route[0].x, y: route[0].y, dir: 'SE', moving: false, anim: id * 0.3, route, mode: 'streife', next: 1, step: 1, wait: id * 2.5 });
     }
   }
 
@@ -549,6 +752,11 @@ export class Patrol {
           if (g.next === g.route.length - 1 || g.next === 0) {
             g.step = g.next === 0 ? 1 : -1;
             g.wait = 3;
+            // Im Wachraum (Anfang der Route) darf die Runde wechseln: Hof in der Freizeit, sonst Streife
+            if (g.next === 0 && g.mode !== this.modeFor(g.id)) {
+              g.mode = this.modeFor(g.id);
+              g.route = this.routeFor(g.id, g.mode);
+            }
           }
           g.next += g.step;
           if (g.wait > 0) break;

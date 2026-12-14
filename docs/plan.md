@@ -14,6 +14,7 @@ Basis: [konzept.md](konzept.md). Dieses Dokument hält fest, was wir daraus **wi
 | 2 – Die Pixelwelt | ✅ fertig, online |
 | 3 – Bedürfnisse & Konflikt | ✅ umgesetzt (3a–3e online, 3f Personal-Menü + Balancing im letzten PR) – Details unten |
 | 3h – Strom & Wasser | ✅ umgesetzt (vor der Gefängnis-Bewertung) |
+| 3i – Gefängnis & Umgebung | ✅ umgesetzt (4a–4h, ein großes Update) – Details unten |
 | 4 – Grafik & Spielgefühl | **als Nächstes** |
 
 **Reihenfolge geändert:** Pixelwelt vorgezogen (vorher Phase 3), weil ich schnell etwas sehen will. Die Welt visualisiert zuerst den Phase-1-Stand; Bedürfnisse & Riots kommen danach direkt in die sichtbare Welt.
@@ -127,6 +128,20 @@ Ziel: Der Prison-Twist – Profit gegen Sicherheit gegen Bedürfnisse.
 - **Strom & Wasser (3h):** Zwei neue Räume südlich des Wachraums: **Stromraum** (Generatoren, Upgrade „Generator ausbauen“) und **Wasserwerk** (Pumpen/Tanks, Upgrade „Pumpen ausbauen“), beide sichtbar bis 4 Stück. Eigenes Menü **„Versorgung“** mit zwei Balken (Verbrauch gegen Leistung). **Hart:** Reicht die Leistung nicht, fällt das ganze System aus, kein halber Strom. **Die Pumpen hängen am Strom:** Stromausfall = auch kein Wasser. Stromausfall gibt +15 Stress; ohne Wasser fallen die Duschen ganz aus und die Küche läuft nur halb. Betriebskosten laufen wie Gehälter; ist die Kasse leer, wird der Strom abgestellt. Ältere Spielstände bekommen genug Generatoren/Pumpen geschenkt. Alle Zahlen in `balance.ts` (Abschnitt „Strom & Wasser“).
 - **Simulation aggregiert:** Bedürfnisse sind Durchschnittswerte (0–100), die Männchen spielen sie nur nach (Sprechblasen für Hunger/Dreck/Wut).
 - Alle Zahlen in `src/game/balance.ts`, alte Spielstände laufen weiter.
+
+### Phase 3i – Gefängnis & Umgebung (Menüs, Außenwelt, Tagesablauf, Hof)
+Auslöser: Davids Wunsch nach einer lebendigeren Welt. In einem großen Update umgesetzt (Entwurf: `phase4/plan-entwurf.md` im Projektordner).
+
+- **Menüs:** Statt „Bauen“ ein Leistenknopf pro Gruppe mit Pixel-Icon: **Zellen** (Zelle, Block, Betten, Regal, TV), **Versorgung** (Küche, Duschen, Strom, Wasser), **Freizeit** (Hof, Basketball, Gym, Bibliothek), **Sicherheit** (Schutz), **Verwaltung** (Aufnahme, Vertrag), dazu **Personal**. Kurznamen, Badge = wie viele Upgrades bezahlbar sind. Icons: `src/ui/icons.ts` (9×9-Textraster).
+- **Außenwelt:** Gelände in Grün, Mauer mit Zaun und vier Wachtürmen, Straße vor dem Tor, Bäume. Hof, Bibliothek und Schleuse liegen nördlich am Flur. Bestehende Räume und Zellen wandern nicht.
+- **Ankunft:** Neuzugänge kommen im Gefangenenbus (ab 3 Leuten) oder Polizeiauto an der Straße an, steigen vor dem Tor aus und gehen durchs Mauer-Tor. Nie zwei Fahrzeuge gleichzeitig (`src/world/vehicles.ts`, Fahrplan in `crowd.ts`).
+- **Tagesablauf** (Tabelle `tagesplan` in `balance.ts`, 1 Spielstunde = 30 s): 22–6 Nachtruhe · 6 Wecken · 7 Frühstück · 8 Einschluss · 10 Duschen · 11 Einschluss · 12 Mittag · 13–16 Freizeit · 16 Einschluss · 18 Abendessen · 19 Freizeit innen · 20 Einschluss. Reine Darstellung: Hunger, Dreck usw. rechnen weiter gleichmäßig.
+- **Türen & Gitter:** Zellen, Kantine, Duschräume, Schleuse (zwei Gittertüren), Bibliothek und das Mauer-Tor haben Gittertüren. Sie sind nach Tagesphase auf oder zu, bleiben aber offen, solange jemand davorsteht. Beim Riot sind alle offen. Wachen gehen in der Freizeit mit in den Hof.
+- **Renovieren statt Bauen:** Hof und Bibliothek sind erst **Ruinen** (Schutt, rissiger Boden, dunkle Wände, Gittertüren zu) und werden durch den Kauf renoviert. Alte Spielstände starten sie als Ruine (Felder fehlen = 0).
+- **Zustand ranzig → top:** Jeder Raum hat eine Stufe 0–3 (nur Optik: Boden, Wände), abhängig von seinen Upgrades (Schwellen in `balance.ts → zustandSchwellen`). Alle bestehenden Räume starten „ranzig“.
+- **Hof & Freizeit (Wirkung in `balance.ts → freizeit`):** Hof (Sitzbereich) senkt Stress, braucht aber **25 % mehr Wachen**. **Basketball** senkt Stress und macht zufriedener. **Gym** senkt den Stress am stärksten, macht Riots aber **25 % länger**. **Bibliothek** (2 Stufen) macht zufrieden, auch abends nutzbar. In der Freizeit entscheidet jeder Häftling: Hof, Bibliothek oder in der Zelle bleiben.
+- **Grafik:** Neue Iso-Blöcke (Zaun, Gittertüren, Hantelbank, Klimmzugstange, Korb, Bank, Bücherregal, Schutt, Wachturm, Baum, Bus, Polizeiauto) und Böden (Gras, Straße, Basketballplatz, Hof, Bibliothek, Schleuse, Ruine) in Palettenfarben. Polizeiauto ohne Blau (Wachen-Blau bleibt exklusiv).
+- **Offen / Vorschläge:** Gras-Grün und Ruinen-Look sind 🟡 Arbeitsstand (Davids Geschmack). Die Gefängnis-Bewertung (Phase 5) kann auf `roomCondition()` aufbauen.
 
 ### Phase 4 – Grafik & Spielgefühl *(Grafik: ich)*
 - Echte isometrische Pixel Art für Räume & Objekte per KI + Nacharbeit (ich) ersetzt die Iso-Blöcke

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../game/balance';
 import { FLOOR_KINDS, FLOOR_VARIANTS, MAT, floorTile, post, prop, propBoxes, wallAlongX, wallAlongY, WALL_H, WALL_T, type FloorKind } from './blocks';
 import { Camera, defaultZoom } from './camera';
-import { Crowd, MAX_WALK_IN, Patrol, WALK_SPEED } from './crowd';
+import { ARRIVAL_LEAD, Crowd, MAX_WALK_IN, Patrol, WALK_SPEED } from './crowd';
 import { DIRS, gridToWorld, worldToGrid } from './iso';
 import {
   FIG_H,
@@ -660,7 +660,7 @@ describe('Crowd (Gewusel)', () => {
     c.sync(2);
     const p = c.persons[1];
     c.update(0.1);
-    c.update(2); // aus der Warteschlange auftauchen
+    for (let t = 0; t < ARRIVAL_LEAD; t += 0.25) c.update(0.25); // Fahrzeug fährt vor, dann steigt die Person aus
     c.update(0.5);
     expect(p.moving).toBe(true);
     expect(p.dir).toBe('SE'); // vom Tor nach Osten = +gx = rechts-unten
