@@ -44,6 +44,11 @@ function parse(json: string, now: number): GameState {
   }
   base.money = num(data.money, base.money);
   base.prisoners = Math.max(0, num(data.prisoners, 0));
+  // Haftdauer je Häftling (seit der Entlassung); ältere Stände haben keine – dann werden sie beim ersten Schritt gewürfelt
+  base.sentences = Array.isArray(data.sentences)
+    ? data.sentences.filter((v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)).slice(0, Math.floor(base.prisoners + 1e-9))
+    : [];
+  base.released = Math.max(0, Math.floor(num(data.released, 0)));
   base.totalEarned = num(data.totalEarned, 0);
   base.lastTick = num(data.lastTick, now);
   // seit Phase 3a – ältere Spielstände haben diese Felder nicht und starten mit Tag 1

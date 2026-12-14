@@ -3,6 +3,7 @@
  * Alles ist zeitbasiert (Sekunden seit dem letzten Schritt), damit
  * gedrosselte Hintergrund-Tabs und Offline-Fortschritt identisch funktionieren.
  */
+import { mulberry32 } from '../world/rng';
 import { BALANCE, STAFF_IDS, UPGRADE_IDS, type StaffId, type UpgradeId } from './balance';
 
 export interface GameState {
@@ -10,6 +11,10 @@ export interface GameState {
   money: number;
   /** Kommazahl: Häftlinge "tröpfeln" kontinuierlich rein, gezählt wird nur ganze */
   prisoners: number;
+  /** Restliche Haftdauer (Sekunden) je Häftling, in der Reihenfolge der Aufnahme */
+  sentences: number[];
+  /** Entlassene insgesamt (Statistik, nebenbei Zufallsquelle für neue Strafen) */
+  released: number;
   levels: Record<UpgradeId, number>;
   totalEarned: number;
   /** Simulierte Sekunden seit Spielbeginn – daraus rechnet sich die Spieluhr */
@@ -42,6 +47,8 @@ export function newGame(now: number): GameState {
     version: 1,
     money: BALANCE.startGeld,
     prisoners: 0,
+    sentences: [],
+    released: 0,
     levels,
     totalEarned: 0,
     time: 0,
@@ -488,6 +495,8 @@ export interface StepResult {
   seconds: number;
   earned: number;
   newPrisoners: number;
+  /** Entlassene in diesem Zeitraum */
+  freed: number;
   /** Riots, die in dieser Zeit ausgebrochen sind */
   riots: number;
   /** Reparaturkosten dafür */
@@ -506,6 +515,13 @@ function approach(v: number, target: number, step: number): number {
   return v < target ? Math.min(target, v + step) : Math.max(target, v - step);
 }
 
+/** Zufällige Haftdauer in Sekunden (zwischen haftTageMin und haftTageMax Spieltagen) */
+export function drawSentence(s: GameState): number {
+  const r = mulberry32(Math.floor(s.time * 1000) * 31 + s.sentences.length * 7919 + s.released * 104729)();
+  const tage = BALANCE.haftTageMin + r * (BALANCE.haftTageMax - BALANCE.haftTageMin);
+  return tage * BALANCE.tagInMinuten * 60;
+}
+
 /** Größter Einzelschritt. Kleine Schritte halten die Rechnung bei langen Pausen genau. */
 const MAX_STEP = 1;
 
@@ -513,6 +529,7 @@ const MAX_STEP = 1;
 export function simulate(s: GameState, seconds: number, opts: SimOptions = {}): StepResult {
   const before = { money: s.money, prisoners: wholePrisoners(s) };
   let riots = 0;
+  let freed = 0;
   let repairs = 0;
   let riotSeconds = 0;
   let left = Math.max(0, seconds);
@@ -528,6 +545,21 @@ export function simulate(s: GameState, seconds: number, opts: SimOptions = {}): 
     s.hunger = approach(s.hunger, hungerTarget(s), (BALANCE.hungerTempoProMinute / 60) * dt);
     s.dirt = approach(s.dirt, dirtTarget(s), (BALANCE.dreckTempoProMinute / 60) * dt);
     s.prisoners = Math.min(capacity(s), s.prisoners + intakePerSecond(s) * dt);
+    // jeder neue Häftling bekommt seine Strafe; abgesessene werden entlassen
+    for (let n = wholePrisoners(s); s.sentences.length < n; ) s.sentences.push(drawSentence(s));
+    let free = 0;
+    for (let i = s.sentences.length - 1; i >= 0; i--) {
+      s.sentences[i] -= dt;
+      if (s.sentences[i] <= 0) {
+        s.sentences.splice(i, 1);
+        free++;
+      }
+    }
+    if (free > 0) {
+      s.prisoners = Math.max(0, s.prisoners - free);
+      s.released += free;
+      freed += free;
+    }
     // Riot läuft: abwarten, bis die Wachen ihn beendet haben; danach ist erst mal Ruhe
     if (s.riot > 0) {
       riotSeconds += Math.min(dt, s.riot);
@@ -556,7 +588,8 @@ export function simulate(s: GameState, seconds: number, opts: SimOptions = {}): 
   return {
     seconds,
     earned: s.money - before.money,
-    newPrisoners: wholePrisoners(s) - before.prisoners,
+    newPrisoners: wholePrisoners(s) - before.prisoners + freed,
+    freed,
     riots,
     repairs,
     riotSeconds,

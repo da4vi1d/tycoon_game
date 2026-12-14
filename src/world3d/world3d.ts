@@ -398,7 +398,7 @@ export class World3D {
   private figurenAktualisieren(dt: number): void {
     const persons = this.crowd.persons;
     for (const [id, a] of this.personen) {
-      if (id >= persons.length) { this.entferne(a); this.personen.delete(id); }
+      if (id < 1000 && id >= persons.length) { this.entferne(a); this.personen.delete(id); }
     }
     const nacht = !!this.lastState?.night;
     for (const p of persons) {
@@ -430,6 +430,24 @@ export class World3D {
       }
       a.fig.setze(px, py, hoehe);
       if (!liegt) this.drehen(a, DREHUNG[p.dir], dt);
+      a.fig.animiere(dt, p.moving);
+    }
+    // Entlassene auf dem Weg zum Ausgang
+    const gehende = this.crowd.leaving;
+    for (const [id, a] of this.personen) {
+      if (id >= 1000 && !gehende.some((p) => p.id === id)) { this.entferne(a); this.personen.delete(id); }
+    }
+    for (const p of gehende) {
+      let a = this.personen.get(p.id);
+      if (!a) {
+        a = this.neueFigur(kleidungFuer('haeftling', p.id, p.id % 5));
+        this.personen.set(p.id, a);
+      }
+      a.fig.root.visible = true;
+      a.fig.liege(false, false);
+      a.fig.decke(false, false, '#5d6670');
+      a.fig.setze(p.x, p.y, (p.z / BUNK_LIFT_PX) * OBERES_BETT_HOEHE);
+      this.drehen(a, DREHUNG[p.dir], dt);
       a.fig.animiere(dt, p.moving);
     }
     const guards = this.patrol.guards;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from './balance';
+import { wholePrisoners } from './sim';
 import {
   advanceTo,
   blocks,
@@ -136,6 +137,7 @@ function full(n: number) {
   s.levels.block = Math.max(0, Math.ceil(capacity(s) / BALANCE.bettenProBlock) - 1);
   s.levels.duschen = 50;
   s.prisoners = n;
+  s.sentences = Array(n).fill(1e9); // niemand wird während des Tests entlassen
   s.money = 1e9;
   ensureSupply(s); // Strom und Wasser reichen, damit nur das Getestete zählt
   return s;
@@ -314,6 +316,7 @@ describe('Zellenblöcke & Duschen', () => {
     const s = full(B); // ein voller Block braucht B / 12 = 2 Duschgänge/Min., die Basis schafft 1,2
     s.levels.duschen = 0;
     s.prisoners = B;
+    s.sentences = Array(B).fill(1e9);
     const need = (B * BALANCE.duschenProTag) / BALANCE.tagInMinuten;
     const cap = BALANCE.duschPlaetzeBasis * BALANCE.duschgaengeProPlatzProMinute;
     simulate(s, 3600);
@@ -672,5 +675,40 @@ describe('Aufnahme: Schalter und Computer', () => {
     expect(intakePerSecond(s)).toBeGreaterThan(vorher);
     s.levels.aufnahme = 3;
     expect(intakePerSecond(s)).toBeCloseTo(4 * (1 + 2 * BALANCE.upgrades.computer.wirkung) / BALANCE.aufnahmeSekunden, 6);
+  });
+});
+
+describe('Haftdauer und Entlassung', () => {
+  it('jeder Neuzugang bekommt eine Strafe zwischen Minimum und Maximum', () => {
+    const s = newGame(0);
+    s.prisoners = 4;
+    simulate(s, 1);
+    expect(s.sentences.length).toBe(4);
+    const tag = BALANCE.tagInMinuten * 60;
+    for (const v of s.sentences) {
+      expect(v).toBeGreaterThan(BALANCE.haftTageMin * tag - 2);
+      expect(v).toBeLessThanOrEqual(BALANCE.haftTageMax * tag);
+    }
+  });
+
+  it('abgesessene Häftlinge werden entlassen: Zahl sinkt, Statistik steigt', () => {
+    const s = newGame(0);
+    s.prisoners = 3;
+    s.sentences = [10, 20, 1e9];
+    const r = simulate(s, 25);
+    expect(r.freed).toBe(2);
+    expect(s.released).toBe(2);
+    expect(wholePrisoners(s)).toBeGreaterThanOrEqual(1);
+    expect(s.sentences.length).toBe(wholePrisoners(s));
+  });
+
+  it('nach der Entlassung ist das Bett frei und die Pauschale entfällt', () => {
+    const s = newGame(0);
+    s.prisoners = 1;
+    s.sentences = [5];
+    s.levels.aufnahme = 0;
+    const before = incomePerSecond(s);
+    simulate(s, 10);
+    expect(incomePerSecond(s)).toBeLessThan(before + 1e-9);
   });
 });

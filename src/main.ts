@@ -485,6 +485,7 @@ document.addEventListener('visibilitychange', () => {
         riots: state.riots - hiddenSnapshot.riots,
         repairs: 0,
         riotSeconds: 0,
+        freed: 0,
       });
       hiddenSnapshot = null;
     }

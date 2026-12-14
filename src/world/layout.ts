@@ -68,6 +68,8 @@ export const BEDS_PER_CELL = 2;
 /** Wo Häftlinge von draußen auftauchen / das Tor steht */
 export const GATE_X = -8;
 /** Hier steigen Neuzugänge aus dem Fahrzeug (draußen auf der Straße, vor dem Tor in der Mauer) */
+/** Hierhin laufen Entlassene (draußen vor dem eigenen Ausgang), dort verschwinden sie */
+export const EXIT_SPOT = { x: -12.5, y: 2.5 };
 export const SPAWN = { x: -12.5, y: 2.6 };
 
 /** Aufnahmeschalter: bis zu 4 Stück an der Nordwand der Aufnahme, dahinter sitzen die Verwaltungsangestellten */
@@ -427,6 +429,8 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   // Tor (Westseite der Aufnahme), Aufnahme → Flur, Verwaltung → Aufnahme
   openings.add(edgeKey(GATE_X, 0, 'x'));
   openings.add(edgeKey(GATE_X, 1, 'x'));
+  // eigener Ausgang für Entlassene: eine Kachel südlich vom Einlass, damit sich Ein- und Ausgang nicht begegnen
+  openings.add(edgeKey(GATE_X, 2, 'x'));
   // Sicherheitsschleuse zwischen Verwaltungsflügel und Zellengang: zwei Gittertüren hintereinander (x = -2 und x = 0)
   for (const x of [-2, 0]) {
     addDoor(x, 0, 'x', 'schleuse');

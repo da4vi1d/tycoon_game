@@ -43,6 +43,14 @@ export const BALANCE = {
    */
   aufnahmeSekunden: 60,
 
+  /**
+   * Haftdauer: jeder Häftling bekommt bei der Aufnahme eine eigene, zufällige Strafe zwischen diesen
+   * beiden Werten (in Spieltagen, 1 Spieltag = tagInMinuten). Danach wird er entlassen,
+   * sein Bett wird frei und er bringt keine Pauschale mehr.
+   */
+  haftTageMin: 3,
+  haftTageMax: 9,
+
   /** Wie lange Offline-Fortschritt maximal zählt (Stunden) */
   offlineMaxStunden: 12,
 

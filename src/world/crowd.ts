@@ -13,6 +13,7 @@ import {
   BEDS_PER_CELL,
   BIB_LANE_Y,
   GATE_X,
+  EXIT_SPOT,
   HOF_LANE_Y,
   KANTINE_AISLE_X,
   KANTINE_DOOR_Y,
@@ -373,12 +374,17 @@ export class Crowd {
   sync(count: number, initial = false): void {
     const have = this.persons.length;
     if (count < have) {
-      for (const p of this.persons.slice(count)) {
+      const gone = this.persons.slice(count);
+      for (const p of gone) {
         this.releaseSeat(p);
         this.releaseShower(p);
         this.releaseSpot(p);
       }
       this.persons.length = count;
+      // Entlassene laufen sichtbar zum eigenen Ausgang (nicht bei Massenentlassung/Laden)
+      if (!initial && gone.length <= MAX_WALK_IN) {
+        for (const p of gone) if (p.delay <= 0 && p.loc.kind !== 'draussen' && p.loc.kind !== 'aufnahme') this.leave(p);
+      }
       return;
     }
     const fresh = count - have;
@@ -388,6 +394,32 @@ export class Crowd {
       if (walkIn) this.arrive(p, this.bookSeat(Math.min(fresh, MAX_WALK_IN)));
       this.persons.push(p);
     }
+  }
+
+  /** Entlassene Personen, die noch zum Ausgang laufen (eigene Nummern ab 1000, damit sie sich nicht mit Neuen mischen) */
+  leaving: Person[] = [];
+  private leaveCount = 0;
+
+  /** Entlassung: aus der Zelle durch die Schleuse, über die Halle zum eigenen Ausgang */
+  private leave(p: Person): void {
+    const c = this.cellOf(p.cell);
+    p.id = 1000 + this.leaveCount++;
+    // wer nicht ruhig in der Zelle liegt, wird an die Zellentür gesetzt (Darstellung, nicht Spiellogik)
+    if (p.loc.kind !== 'zelle' || p.moving) {
+      const d = this.nodePos(c, 0);
+      p.x = d.x; p.y = d.y; p.z = 0;
+      p.path = [];
+      p.loc = { kind: 'zelle', node: 1 };
+    }
+    const node = p.loc.kind === 'zelle' ? p.loc.node : 1;
+    const path: Pt[] = [...this.chain(c, node as 0 | 1 | 2 | 3, 0)];
+    if (c.wing * WING_PITCH > 0) path.push({ x: -1, y: c.laneY });
+    path.push({ x: -1, y: 1 }, { x: -4, y: 1 }, { x: -4, y: EXIT_SPOT.y }, { x: GATE_X + 0.7, y: EXIT_SPOT.y }, { x: EXIT_SPOT.x, y: EXIT_SPOT.y });
+    p.path = path;
+    p.dest = null;
+    p.delay = 0;
+    this.leaving.push(p);
+    if (this.leaving.length > MAX_WALK_IN * 2) this.leaving.shift();
   }
 
   private create(id: number): Person {
@@ -509,6 +541,11 @@ export class Crowd {
     const dt = Math.min(Math.max(dtRaw, 0), 0.25);
     this.clock += dt;
     this.updateIntake(dt);
+    for (const p of this.leaving) {
+      p.anim += dt;
+      if (p.path.length > 0) this.walk(p, dt);
+    }
+    this.leaving = this.leaving.filter((p) => p.path.length > 0);
     for (const p of this.persons) {
       if (p.delay > 0) {
         p.delay -= dt;

@@ -160,13 +160,14 @@ describe('Layout', () => {
     expect(buildLayout(10, 5).cells).toEqual(buildLayout(10, 1).cells);
   });
 
-  it('das Tor ist offen, die übrige Westwand der Aufnahme nicht', () => {
+  it('Einlass und eigener Ausgang sind offen, die übrige Westwand der Aufnahme nicht', () => {
     const L = buildLayout(2);
     const wall = (gy: number) => L.wallEdges.some((e) => e.axis === 'x' && e.gx === GATE_X && e.gy === gy);
     expect(wall(0)).toBe(false);
     expect(wall(1)).toBe(false);
     expect(wall(-1)).toBe(true);
-    expect(wall(2)).toBe(true);
+    expect(wall(2)).toBe(false); // eigener Ausgang für Entlassene
+    expect(wall(3)).toBe(true);
   });
 
   it('Räume überlappen nicht, jede Zelle hat ein Upgrade (Zellen bauen)', () => {
@@ -344,6 +345,27 @@ describe('Crowd (Gewusel)', () => {
     // so lange wie die Strecke bei Schritttempo dauert (grob)
     const dist = Math.abs(bed.x - SPAWN.x) + Math.abs(bed.y - SPAWN.y);
     expect(t).toBeGreaterThanOrEqual(dist / WALK_SPEED - 0.5);
+  });
+
+  it('Entlassung: der Häftling läuft ohne durch Wände zu gehen zum eigenen Ausgang und verschwindet', () => {
+    for (const n of [2, 26]) {
+      const L = buildLayout(n);
+      const c = new Crowd(L);
+      c.sync(n, true);
+      c.sync(n - 1); // letzter Häftling wird entlassen
+      expect(c.persons).toHaveLength(n - 1);
+      expect(c.leaving).toHaveLength(1);
+      const p = c.leaving[0];
+      let t = 0;
+      while (c.leaving.length > 0 && t < 200) {
+        const [x, y] = [p.x, p.y];
+        c.update(0.05);
+        t += 0.05;
+        expect(crosses(L, x, y, p.x, p.y), `Schritt ${x},${y} → ${p.x},${p.y}`).toBe(false);
+      }
+      expect(c.leaving).toHaveLength(0);
+      expect(p.x).toBeLessThan(GATE_X);
+    }
   });
 
   it('Aufnahme: ein Schalter fertigt einen nach dem anderen ab, die anderen stehen in der Schlange', () => {
