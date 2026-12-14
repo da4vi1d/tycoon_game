@@ -95,11 +95,12 @@ export function sleepLack(s: GameState): number {
   return Math.max(0, BALANCE.schlafMangelBasis - s.levels.komfort * BALANCE.upgrades.komfort.wirkung);
 }
 
-/** Stress, 0–100: gewichteter Mix der Bedürfnisse (Gewichte in balance.ts) */
+/** Stress, 0–100: gewichteter Mix der Bedürfnisse (Gewichte in balance.ts) plus Nervosität, wo Wachen fehlen */
 export function stress(s: GameState): number {
   const g = BALANCE.stressGewichte;
   const calm = s.calm > 0 ? BALANCE.ruheStressSenkung : 0;
-  return Math.min(100, Math.max(0, g.hunger * s.hunger + g.dreck * s.dirt + g.schlaf * sleepLack(s) - calm));
+  const unguarded = BALANCE.stressUnbewacht * (1 - guardCover(s));
+  return Math.min(100, Math.max(0, g.hunger * s.hunger + g.dreck * s.dirt + g.schlaf * sleepLack(s) + unguarded - calm));
 }
 
 // ---------- Wachen, Unruhe, Riot ----------

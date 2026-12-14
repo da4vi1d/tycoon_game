@@ -31,6 +31,12 @@
         <div id="upgrades" class="upgrades"></div>
       </section>
 
+      <section id="staff-panel" class="popover popover-wide" hidden aria-label="Personal">
+        <h2>Personal</h2>
+        <p id="staff-info" class="room-info"></p>
+        <div id="staff-cards" class="upgrades"></div>
+      </section>
+
       <nav id="menu" class="popover popover-right" hidden aria-label="Menü">
         <button data-action="alarm">Riot-Alarm: aus</button>
         <button data-action="export">Spielstand exportieren</button>
@@ -61,7 +67,7 @@
             <span class="label">Aufnahme</span>
             <span class="value" id="intake"></span>
           </div>
-          <div class="stat" title="Stress der Häftlinge (aus Hunger, Dreck und Schlafmangel). Hoher Stress: der Staat kürzt die Pauschale">
+          <div class="stat" title="Stress der Häftlinge (aus Hunger, Dreck, Schlafmangel und fehlenden Wachen). Hoher Stress: der Staat kürzt die Pauschale">
             <span class="label">Stress</span>
             <span class="value" id="stress"></span>
           </div>
@@ -71,6 +77,7 @@
           </div>
         </div>
         <div class="actions">
+          <button id="btn-staff">Personal <span id="staff-badge" class="badge badge-alert" hidden>!</span></button>
           <button id="btn-build" class="primary">Bauen <span id="build-badge" class="badge" hidden></span></button>
           <button id="btn-menu" class="icon" aria-label="Menü"><svg viewBox="0 0 10 8" aria-hidden="true"><path d="M0 0h10v2h-10zM0 3h10v2h-10zM0 6h10v2h-10z"/></svg></button>
         </div>

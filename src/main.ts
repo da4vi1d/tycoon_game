@@ -1,5 +1,5 @@
 import './style.css';
-import { BALANCE, UPGRADE_IDS, type StaffId, type UpgradeId } from './game/balance';
+import { BALANCE, STAFF_IDS, UPGRADE_IDS, type StaffId, type UpgradeId } from './game/balance';
 import {
   advanceTo,
   buyUpgrade,
@@ -32,6 +32,8 @@ import {
   newGame,
   upgradeCost,
   wholePrisoners,
+  wagesPerSecond,
+  incomePerSecond,
   type GameState,
   type StepResult,
 } from './game/sim';
@@ -75,6 +77,30 @@ function effectText(id: UpgradeId): string {
   }
 }
 
+/** Was das Personal gerade schafft – und ob es zu wenige sind */
+function staffStatus(id: StaffId): { text: string; short: boolean } {
+  if (state.strike && state.staff[id] > 0) return { text: 'Streik: Die Kasse ist leer, niemand arbeitet.', short: true };
+  switch (id) {
+    case 'koch': {
+      const need = mealsNeeded(state);
+      const cooks = cookOutput(state);
+      const short = cooks < need && cooks < canteenCapacity(state);
+      return {
+        text: `Kochen ${fmt.decimal(cooks)} von ${fmt.decimal(need)} nötigen Portionen/Min.` + (short ? ' Zu wenig Köche!' : ''),
+        short,
+      };
+    }
+    case 'wache': {
+      const cover = guardCover(state);
+      const short = cover < 1 && wholePrisoners(state) > 0;
+      return {
+        text: `Bewacht: ${Math.round(cover * 100)}\u00a0% der Häftlinge.` + (short ? ` Für alle bräuchtest du ${Math.ceil(wholePrisoners(state) / BALANCE.haeftlingeProWache)}.` : ''),
+        short,
+      };
+    }
+  }
+}
+
 /** Personal-Karte: wie viele angestellt, Gehalt, Einstellen / Entlassen */
 function makeStaffCard(id: StaffId): { el: HTMLElement; update: () => void } {
   const def = BALANCE.personal[id];
@@ -84,6 +110,7 @@ function makeStaffCard(id: StaffId): { el: HTMLElement; update: () => void } {
     <header><h3>${def.mehrzahl}</h3><span class="level"></span></header>
     <p class="desc">${def.beschreibung}</p>
     <p class="effect"></p>
+    <p class="status"></p>
     <div class="buttons">
       <button class="buy"></button>
       <button class="fire">Entlassen</button>
@@ -92,6 +119,7 @@ function makeStaffCard(id: StaffId): { el: HTMLElement; update: () => void } {
   const effect = el.querySelector<HTMLElement>('.effect')!;
   const buy = el.querySelector<HTMLButtonElement>('.buy')!;
   const fireBtn = el.querySelector<HTMLButtonElement>('.fire')!;
+  const status = el.querySelector<HTMLElement>('.status')!;
   buy.addEventListener('click', () => {
     if (hire(state, id)) {
       saves.save(state);
@@ -110,10 +138,13 @@ function makeStaffCard(id: StaffId): { el: HTMLElement; update: () => void } {
       const n = state.staff[id];
       level.textContent = state.strike && n > 0 ? `${n} angestellt · STREIK` : `${n} angestellt`;
       level.classList.toggle('negative', state.strike && n > 0);
-      effect.textContent = `Gehalt ${fmt.money(def.gehaltProMinute)}/Min. je Kopf, zusammen ${fmt.money(n * def.gehaltProMinute)}/Min.`;
+      effect.textContent = `Gehalt ${fmt.money(def.gehaltProMinute)}/Min. je Kopf · zusammen ${fmt.money(n * def.gehaltProMinute)}/Min.`;
       buy.textContent = `Einstellen ${fmt.money(def.einstellKosten)}`;
       buy.disabled = !canHire(state, id);
       fireBtn.disabled = n <= 0;
+      const st = staffStatus(id);
+      status.textContent = st.text;
+      status.classList.toggle('negative', st.short);
     },
   };
 }
@@ -160,6 +191,9 @@ for (const id of UPGRADE_IDS) {
   cards.push(card);
   $('upgrades').append(card.el);
 }
+
+const staffCards = STAFF_IDS.map((id) => makeStaffCard(id));
+$('staff-cards').append(...staffCards.map((c) => c.el));
 
 // ---------- Darstellung ----------
 
@@ -209,6 +243,11 @@ function render() {
   const badge = $('build-badge');
   badge.hidden = affordable === 0;
   badge.textContent = String(affordable);
+
+  for (const c of staffCards) c.update();
+  $('staff-info').textContent =
+    `Gehälter zusammen ${fmt.money(wagesPerSecond(state) * 60)}/Min. bei ${fmt.money(incomePerSecond(state) * 60)}/Min. Pauschalen.`;
+  $('staff-badge').hidden = !STAFF_IDS.some((id) => staffStatus(id).short);
 
   updateRoomPanel();
   syncWorld();
@@ -302,11 +341,13 @@ function showWelcome(r: StepResult) {
 // ---------- Leiste: Bauen & Menü ----------
 
 const buildPanel = $('build-panel');
+const staffPanel = $('staff-panel');
 const menu = $('menu');
 const roomPanel = $('room-panel');
 
 function closePanels() {
   buildPanel.hidden = true;
+  staffPanel.hidden = true;
   menu.hidden = true;
   roomPanel.hidden = true;
 }
@@ -318,6 +359,7 @@ function toggle(el: HTMLElement) {
 }
 
 $('btn-build').addEventListener('click', () => toggle(buildPanel));
+$('btn-staff').addEventListener('click', () => toggle(staffPanel));
 $('btn-menu').addEventListener('click', () => toggle(menu));
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closePanels();

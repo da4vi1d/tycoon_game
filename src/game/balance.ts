@@ -153,6 +153,13 @@ export const BALANCE = {
   schlafMangelBasis: 40,
 
   /**
+   * Stress-Punkte obendrauf, wenn gar keine Wache da ist (halb bewacht = halb so viel).
+   * Unbewachte Häftlinge werden nervös – ohne Wachen kürzt der Staat also immer etwas.
+   * Lohnt sich ab etwa 12 Häftlingen. 0 = Wachen nur gegen Riots.
+   */
+  stressUnbewacht: 25,
+
+  /**
    * Bei 100 % Stress kürzt der Staat die Pauschale um diesen Anteil (0.5 = halbe Pauschale).
    * 0 = Stress kostet (noch) nichts. Riots kommen später dazu.
    */
