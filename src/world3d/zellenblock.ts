@@ -346,10 +346,11 @@ function baueAnkunft(s: Sammler, v: Vorlagen | undefined, layout: Layout) {
 }
 
 /** Höhe der Gittertür je Türart */
-export const tuerHoehe = (kind: string) => (kind === 'tor' ? 2.4 : kind === 'zelle' ? 1.25 : 1.1);
+export const tuerHoehe = (kind: string) => (kind === 'tor' ? 2.4 : kind === 'schleuse' ? SCHLEUSE_H : kind === 'zelle' ? 1.25 : 1.1);
 
 /** Gittertür (Rahmen + Stäbe), eine Kachel breit entlang +x, Drehpunkt im Ursprung */
 export function baueTuer(hh: number, kind = 'zelle', v?: Vorlagen): THREE.Mesh {
+  if (kind === 'schleuse' || kind === 'schleuse-fest') return schleusenGitter(kind === 'schleuse');
   const asset = v ? tuerAsset(kind, v) : null;
   if (asset) return asset;
   const s = new Sammler();
@@ -357,6 +358,33 @@ export function baueTuer(hh: number, kind = 'zelle', v?: Vorlagen): THREE.Mesh {
   s.box(0.5, hh - 0.03, 0, 0.98, 0.07, 0.07, COL.tuerRahmen, 0, 0.015);
   s.box(0.5, 0.05, 0, 0.98, 0.05, 0.05, COL.tuerRahmen, 0, 0.015);
   for (let i = 0; i < 5; i++) s.box(0.14 + i * 0.18, hh / 2 - 0.02, 0, 0.03, hh - 0.1, 0.03, COL.chrom, 0, 0.008);
+  return s.mesh();
+}
+
+/** Höhe der Schleusengitter (bis fast unter die Decke wie im Referenzfoto) */
+export const SCHLEUSE_H = 1.8;
+
+/**
+ * Schleusengitter wie im Referenzfoto: Stahlrahmen, dichte senkrechte Stäbe, drei Querriegel.
+ * Der bewegliche Flügel trägt zusätzlich einen dunklen Riegelbalken auf Hüfthöhe.
+ */
+function schleusenGitter(beweglich: boolean): THREE.Mesh {
+  const s = new Sammler();
+  const H = SCHLEUSE_H;
+  const stahl = '#25282c';
+  const hell = '#3a3f45';
+  // Rahmen: zwei Seitenholme, oben und unten ein Riegel
+  for (const x of [0.03, 0.97]) s.box(x, H / 2, 0, 0.06, H, 0.07, stahl, 0, 0.01);
+  s.box(0.5, H - 0.03, 0, 0.98, 0.06, 0.07, stahl, 0, 0.01);
+  s.box(0.5, 0.04, 0, 0.98, 0.05, 0.07, stahl, 0, 0.01);
+  // Querriegel
+  for (const y of [0.6, 1.15]) s.box(0.5, y, 0, 0.92, 0.04, 0.05, hell, 0, 0.01);
+  // senkrechte Stäbe
+  for (let i = 0; i < 8; i++) s.box(0.1 + i * 0.115, H / 2, 0, 0.03, H - 0.1, 0.03, hell, 0, 0.008);
+  if (beweglich) {
+    s.box(0.5, 0.88, 0.0, 0.94, 0.14, 0.06, '#141618', 0, 0.01); // Riegelbalken
+    s.box(0.5, 0.88, 0.04, 0.2, 0.2, 0.03, '#2a2d30', 0, 0.01);  // Schlosskasten
+  }
   return s.mesh();
 }
 
