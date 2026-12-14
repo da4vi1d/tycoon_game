@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { Crowd, Patrol } from '../world/crowd';
 import { Fleet, nearGate, vehicleKindFor } from '../world/vehicles';
-import { type Door, MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
+import { type Door, TOR_W, TOR_Y, MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
 import type { WorldHooks, WorldState } from './../world/state';
 import { FigurAgent, kleidungFuer, ladeAgent, type Kleidung, type Vorlagen } from './agent';
 import { Sammler } from './model';
@@ -329,9 +329,13 @@ export class World3D {
     }
     for (const d of this.tueren) {
       if (d.p === d.ziel) continue;
-      d.p += Math.sign(d.ziel - d.p) * Math.min(Math.abs(d.ziel - d.p), dt * 2.5);
-      if (d.door.kind === 'tor') d.pivot.scale.x = 1 - 0.9 * d.p; // Schiebetor: Flügel schiebt sich zusammen
-      else d.pivot.rotation.y = d.basis + d.p * (Math.PI / 2) * 0.95;
+      d.p += Math.sign(d.ziel - d.p) * Math.min(Math.abs(d.ziel - d.p), dt * (d.door.kind === 'tor' ? 0.9 : 2.5));
+      if (d.door.kind === 'tor') {
+        // Schiebetor: die Zaunflügel gleiten seitlich am Zaun entlang (obere Hälfte nach Norden, untere nach Süden)
+        const nord = d.door.gy < TOR_Y + TOR_W / 2;
+        d.pivot.position.z = d.door.gy + (nord ? -1 : 1) * 2 * d.p;
+        d.pivot.position.x = d.door.gx + 0.5 * d.p;
+      } else d.pivot.rotation.y = d.basis + d.p * (Math.PI / 2) * 0.95;
     }
   }
 

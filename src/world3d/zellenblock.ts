@@ -121,7 +121,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
   }
   // Türen sind beweglich (World3D baut sie aus `baueTuer`); hier stehen nur die Pfosten
   for (const d of layout.doors) {
-    if (!inside(A, d.cx, d.cy)) continue;
+    if (!inside(A, d.cx, d.cy) || d.kind === 'tor') continue;
     post(d.gx, d.gy, 1.25);
   }
   for (const [k, h] of postH) {
@@ -287,16 +287,22 @@ function baueAnkunft(s: Sammler, v: Vorlagen | undefined, layout: Layout) {
   };
   const M = layout.mauer;
   const F = FAHRZEUGHOF;
-  // Wachhaus neben dem Tor (innen), Schranke vor der Einfahrtsspur
+  // Wachhaus neben dem Tor (innen)
   m('security-gatehouse', M.x0 + 2.2, -1.8, Math.PI / 2, 0.36);
-  m('lifting-barrier-arm', M.x0 + 1.2, 1.0, Math.PI / 2);
   // Absperrung entlang des Gehwegs vom Bus zur Aufnahme und Sicherheitsbogen an der Tür
   m('queue-barrier-stanchion-run', -10.2, -0.5, 0);
   m('queue-barrier-stanchion-run', -10.2, 2.6, 0);
   m('walk-through-security-arch', GATE_X + 0.5, 1, Math.PI / 2);
-  // Flutlichter an den Ecken des Hofs, Lautsprecher und Tempo-Schild
-  for (const [x, z] of [[F.x0 + 1, F.y0 + 0.5], [F.x0 + 1, F.y1 - 0.5], [F.x1 - 0.8, F.y1 - 0.5]] as const) m('floodlight-mast', x, z, 0, 0.22);
-  m('pa-horn-post', -9.4, F.y1 - 1.5, 0);
+  // Flutlichter 1,3 Kacheln innerhalb des Zauns (Süd- und Westseite des Hofs), Lautsprecher dazwischen
+  const lichter: [number, number, number][] = [
+    [M.x0 + 1.4, TOR_Y + TOR_W + 2, -Math.PI / 2],
+    [M.x0 + 1.4, F.y1 - 1.3, -Math.PI / 4],
+    [-17, F.y1 - 1.3, 0],
+    [F.x1 - 2, F.y1 - 1.3, 0],
+  ];
+  for (const [x, z, dreh] of lichter) m('floodlight-mast', x, z, dreh, 0.22);
+  m('pa-horn-post', M.x0 + 1.4, F.y1 - 6, 0);
+  m('pa-horn-post', -21.5, F.y1 - 1.3, 0);
   m('speed-limit-sign', STRASSE_SPUR_X + 1.4, -4, Math.PI / 2, 0.5);
 }
 

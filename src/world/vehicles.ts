@@ -120,7 +120,7 @@ export function vehicleKindFor(passengers: number): VehicleKind {
 
 /** Steht das Fahrzeug gerade im Hof oder am Tor (Tor soll offen sein)? */
 export function nearGate(v: Vehicle): boolean {
-  return v.x > MAUER_X0 - 5 && v.x < MAUER_X0 + 6 && v.y > TOR_Y - 5 && v.y < TOR_Y + 10;
+  return v.x > MAUER_X0 - 6 && v.x < MAUER_X0 + 7 && v.y > TOR_Y - 12 && v.y < TOR_Y + 12;
 }
 
 export class Fleet {
