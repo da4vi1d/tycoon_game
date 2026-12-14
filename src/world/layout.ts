@@ -109,6 +109,8 @@ export const STRASSE_SPUR_X = -30.5;
 export const HOF_RECTS: Rect[] = [
   { x0: 0, y0: -22, x1: 28, y1: -17 },
   { x0: 2, y0: -17, x1: 28, y1: -15 },
+  // Südteil des Hofs neben der Kantine: freie Fläche zum Herumstehen und Sitzen
+  { x0: 13, y0: -15, x1: 28, y1: -4 },
 ];
 export const SCHLEUSE: Rect = { x0: 0, y0: -17, x1: 2, y1: -15 };
 /** Weg zum Hof: Querlinie y der Schleuse */
@@ -782,6 +784,9 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
         { x0: 14, y0: -18.5, x1: 15, y1: -17.5 },
         { x0: 19, y0: -21, x1: 20, y1: -20 },
         { x0: 23, y0: -19, x1: 24, y1: -18 },
+        { x0: 16, y0: -12, x1: 17, y1: -11 },
+        { x0: 22, y0: -9, x1: 23, y1: -8 },
+        { x0: 25, y0: -13, x1: 26, y1: -12 },
       ],
       'hof',
     );
@@ -790,6 +795,14 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
     props.push({ kind: 'bank', rect: { x0: 3, y0: -21.4, x1: 5.4, y1: -20.6 }, room: 'hof' });
     props.push({ kind: 'bank', rect: { x0: 3, y0: -19.4, x1: 5.4, y1: -18.6 }, room: 'hof' });
     spots.sitz.push({ x: 3.8, y: -20.0 }, { x: 4.8, y: -20.0 }, { x: 3.8, y: -18.0 }, { x: 4.8, y: -18.0 }, { x: 7.6, y: -19.9 });
+    // Südteil: zwei weitere Sitzreihen, Mülleimer, Flutlichtturm; Platz zum Stehen
+    props.push({ kind: 'bank', rect: { x0: 15, y0: -13.4, x1: 17.4, y1: -12.6 }, room: 'hof' });
+    props.push({ kind: 'bank', rect: { x0: 19, y0: -9.4, x1: 21.4, y1: -8.6 }, room: 'hof' });
+    props.push({ kind: 'ding', variant: 14, rect: { x0: 14.0, y0: -6.5, x1: 15.0, y1: -5.5 }, room: 'hof' });
+    props.push({ kind: 'ding', variant: 14, rect: { x0: 26.0, y0: -11.0, x1: 27.0, y1: -10.0 }, room: 'hof' });
+    props.push({ kind: 'ding', variant: 15, rect: { x0: 26.4, y0: -6.0, x1: 27.0, y1: -5.4 }, room: 'hof' });
+    spots.sitz.push({ x: 15.6, y: -14.0 }, { x: 16.6, y: -14.0 }, { x: 19.6, y: -10.0 }, { x: 20.6, y: -10.0 });
+    for (const [x, y] of [[18.5, -12.5], [22, -13], [24, -9.5], [17.5, -6.5], [22.5, -6.5]]) spots.platz.push({ x, y });
     if (hofOpt.basket) {
       props.push({ kind: 'korb', rect: { x0: 9, y0: -19.5, x1: 10, y1: -18.5 }, room: 'hof' });
       props.push({ kind: 'korb', rect: { x0: 15, y0: -19.5, x1: 16, y1: -18.5 }, room: 'hof', rot: 2 });
