@@ -5,12 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Prison Tycoon – 3D-Prototyp Zellenblock</title>
     <style>
-      html, body { margin: 0; height: 100%; background: #1d2a24; overflow: hidden; }
+      html, body { margin: 0; height: 100%; background: #0d1013; overflow: hidden; }
       canvas { display: block; width: 100vw; height: 100vh; }
+      #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%); }
       #hinweis { position: fixed; left: 12px; bottom: 10px; color: #dfe8e0; font: 13px system-ui, sans-serif; opacity: .75; }
     </style>
   </head>
   <body>
+    <div id="vignette"></div>
     <div id="hinweis">Prototyp · ziehen = verschieben · Mausrad = Zoom</div>
     <script type="module" src="/src/world3d/proto.ts"></script>
   </body>

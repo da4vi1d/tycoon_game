@@ -16,15 +16,15 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.0;
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#2c4a3a');
+scene.background = new THREE.Color('#0d1013');
 
 // --- Licht: Himmel/Boden-Licht + Sonne von links oben, weiche Schatten
-scene.add(new THREE.HemisphereLight('#dbe8ff', '#8c7f6a', 1.1));
-const sonne = new THREE.DirectionalLight('#fff1d6', 2.6);
+scene.add(new THREE.HemisphereLight('#8fa4ba', '#3a3633', 1.0));
+const sonne = new THREE.DirectionalLight('#d6e2f0', 2.4);
 sonne.position.set(-6, 14, 9);
 sonne.target.position.set(10, 0, 1);
 sonne.castShadow = true;
@@ -33,14 +33,28 @@ const sc = sonne.shadow.camera;
 sc.left = -20; sc.right = 20; sc.top = 12; sc.bottom = -12; sc.near = 1; sc.far = 50;
 sonne.shadow.bias = -0.0004;
 sonne.shadow.normalBias = 0.03;
-sonne.shadow.radius = 3;
+sonne.shadow.radius = 2;
 scene.add(sonne, sonne.target);
 
-const { mesh, dreiecke, layout } = baueZellenblock(AUS);
+const { mesh, dreiecke, layout, lampen } = baueZellenblock(AUS);
 scene.add(mesh);
+// warme Lampen in den Zellen, kaltes Neon im Gang und in den Duschen
+for (const l of lampen) {
+  const p = new THREE.PointLight('#ffb75e', 4.5, 4.2, 1.6);
+  p.position.set(l.x, l.y, l.z);
+  scene.add(p);
+}
+for (const x of [3, 9, 15]) {
+  const p = new THREE.PointLight('#a9d6ff', 5, 7, 1.6);
+  p.position.set(x, 1.5, 1);
+  scene.add(p);
+}
+const dp = new THREE.PointLight('#9fe3d8', 6, 7, 1.6);
+dp.position.set(20, 1.6, 1);
+scene.add(dp);
 
 // Rasen drumherum
-const rasen = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ color: '#6fae4d', roughness: 1 }));
+const rasen = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ color: '#1b1e21', roughness: 1 }));
 rasen.rotation.x = -Math.PI / 2;
 rasen.position.set(10, -0.58, 1);
 rasen.receiveShadow = true;
@@ -52,7 +66,7 @@ const laeufer: Laeufer[] = [];
 const stehend: Figur[] = [];
 const alle: Figur[] = [];
 const neu = (rolle: 'haeftling' | 'wache', n: number) => {
-  const f = new Figur({ rolle, haut: n % 4, haar: (n * 3) % 4, frisur: (['kurz', 'glatze', 'lang', 'kurz'] as const)[n % 4] });
+  const f = new Figur({ rolle, haut: n % 4, haar: (n * 3) % 4, frisur: (['kurz', 'glatze', 'lang', 'kurz'] as const)[n % 4], bart: n % 3 === 0, tattoo: n % 2 === 1, bau: ((n * 7) % 10) / 10 });
   scene.add(f.root);
   alle.push(f);
   return f;

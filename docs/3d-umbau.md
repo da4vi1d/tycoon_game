@@ -2,6 +2,9 @@
 
 Ziel: Die Spielwelt sieht aus wie ein poliertes isometrisches Low-Poly-Spiel (weiches Licht, Schatten, viele Requisiten). Die Inspirationsbilder sind nur Stilrichtung: isometrische Kamera, Low-Poly, aufgeräumt. Figuren, Räume, Farben machen wir selbst.
 
+## Look v2 (14.12., nach Davids Feedback)
+David: Richtung stimmt, aber kantiger, Figuren nicht wie Minecraft, und es soll rau nach Gefängnis/Crime aussehen statt kindlich. Umgesetzt: dunkle, entsättigte Farben, kaltes Mondlicht plus warme Zellenlampen und Neonlicht im Gang, kaum noch Rundungen, Stacheldraht, Strichlisten und Poster, Flecken, Risse, Blutfleck, Mülltonne. Figuren facettiert mit schmalem Körper, Schultern, gebeugter Haltung, finsteren Brauen; Wache mit Weste, Mütze, Sonnenbrille, Schlagstock. Farben bleiben Arbeitsstand.
+
 ## Architektur
 - **Simulation bleibt unverändert** (`sim.ts`, `balance.ts`, `save.ts`). Kein Spielstand geht kaputt.
 - **`layout.ts` bleibt** (reine Geometrie: Räume, Wände, Türen, Möbel). Der Prototyp liest es unverändert.
@@ -16,7 +19,7 @@ Ziel: Die Spielwelt sieht aus wie ein poliertes isometrisches Low-Poly-Spiel (we
 - Figuren: eigene Low-Poly-Quader-Männchen, Gelenke animiert.
 
 ## Performance (Prototyp, Software-Renderer ohne Grafikkarte)
-- 1 Zeichenaufruf für die Welt, aber ~480 für 20 Figuren, 470 k Dreiecke gesamt (162 k statisch).
+- 1 Zeichenaufruf für die Welt, aber ~650 für 20 Figuren, 415 k Dreiecke gesamt (200 k statisch).
 - Das ist zu viel. Vor dem Ausbau: Figuren-Teile zusammenfassen oder Instancing, weniger Rundungssegmente, Schatten nur im Sichtfeld, Bildrate im Hintergrund-Tab drosseln (Simulation läuft zeitbasiert weiter, Grafik pausiert).
 - Ziel: 60 fps auf dem Arbeits-PC bei 4K/125 %, im Hintergrund-Tab fast 0 % CPU.
 

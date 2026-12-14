@@ -55,7 +55,10 @@ export function baueZellenblock(ausschnitt: Ausschnitt) {
         s.box(quer ? cx + o : cx, (0.34 + h) / 2, quer ? cz : cz + o, 0.035, h - 0.34, 0.035, COL.gitter, 0, 0.01);
       }
     } else {
-      s.box(cx, h / 2, cz, w, h, d, COL.wand);
+      const fleck = rnd(cx * 13 + cz * 7);
+      const ton = fleck < 0.25 ? '#7b7d79' : fleck > 0.8 ? '#969893' : COL.wand;
+      s.box(cx, h / 2, cz, w, h, d, ton);
+      if (fleck > 0.45 && fleck < 0.7) s.box(cx + (quer ? 0.2 : 0), h * 0.62, cz + (quer ? 0 : 0.2), quer ? 0.1 : T + 0.012, h * 0.7, quer ? T + 0.012 : 0.1, '#5f625f', 0, 0.002); // Wasserfleck
       s.box(cx, 0.11, cz, w + 0.025, 0.22, d + 0.025, COL.wandSockel);
       s.box(cx, h + 0.02, cz, w + 0.03, 0.05, d + 0.03, COL.wandKappe);
     }
@@ -76,6 +79,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt) {
     else if (zelleZelle) h = H_TRENN;
     else h = 0.8;
     wand(mx, my, 1, e.axis === 'y', h, gitter);
+    if (ext === 'hinten') stacheldraht(s, mx, my, e.axis === 'y', h);
     const [p1, p2] = e.axis === 'x' ? [[e.gx, e.gy], [e.gx, e.gy + 1]] : [[e.gx, e.gy], [e.gx + 1, e.gy]];
     post(p1[0], p1[1], h);
     post(p2[0], p2[1], h);
@@ -112,6 +116,34 @@ export function baueZellenblock(ausschnitt: Ausschnitt) {
     else if (p.kind === 'dusche') dusche(s, r);
   }
 
+  // --- Wandkritzeleien in den Zellen (Strichlisten, Poster) -----------------------------
+  for (const c of layout.cells) {
+    if (!inside(A, c.rect.x0 + 1, c.rect.y0 + 1)) continue;
+    const nord = c.side === 'n';
+    if (!nord) continue; // Rückwand der Südzellen ist niedrig und zeigt weg von der Kamera
+    const z = nord ? c.rect.y0 + T / 2 + 0.006 : c.rect.y1 - T / 2 - 0.006;
+    const x0 = c.rect.x0 + 1.75 + rnd(c.index * 5) * 0.2;
+    const n = 3 + Math.floor(rnd(c.index * 3) * 9);
+    for (let i = 0; i < n; i++) {
+      const gx = x0 + (i % 5) * 0.055 + Math.floor(i / 5) * 0.35;
+      if (gx > c.rect.x1 - 0.2) break;
+      s.box(gx, 1.0, z, 0.014, 0.17, 0.01, '#d8d4c6', 0, 0.001);
+    }
+    if (c.index % 3 === 0) s.box(c.rect.x0 + 1.4, 1.0, z, 0.3, 0.42, 0.012, c.index % 2 ? '#8a3b2e' : '#3e5568', 0, 0.002); // Poster
+    // Lampe (Käfiglampe) an der Rückwand
+    s.box(c.rect.x0 + 1.5, 1.45, z + (nord ? 0.06 : -0.06), 0.16, 0.07, 0.1, '#2a2d30', 0, 0.01);
+    s.box(c.rect.x0 + 1.5, 1.405, z + (nord ? 0.06 : -0.06), 0.12, 0.02, 0.07, '#ffd9a0', 0, 0.002);
+  }
+  // Rostflecken, Risse und dunkle Flecken am Boden
+  for (let n = 0; n < 46; n++) {
+    const gx = A.x0 + rnd(n * 11 + 1) * (A.x1 - A.x0);
+    const gy = A.y0 + rnd(n * 17 + 2) * (A.y1 - A.y0);
+    if (!roomTypeAt(Math.floor(gx), Math.floor(gy))) continue;
+    const art = rnd(n * 3 + 5);
+    if (art < 0.55) s.cyl(gx, 0.006, gy, 0.18 + rnd(n) * 0.4, 0.2 + rnd(n * 2) * 0.4, 0.008, art < 0.1 ? COL.blut : COL.schmutz, 9);
+    else s.box(gx, 0.007, gy, 0.5 + rnd(n) * 0.9, 0.006, 0.02, '#2a2927', rnd(n * 7) * 3, 0.001); // Riss
+  }
+
   // --- Dreck & Kleinkram (macht den Raum lebendig) ----------------------------------------
   let i = 0;
   for (let gx = A.x0; gx < A.x1; gx++) {
@@ -120,11 +152,17 @@ export function baueZellenblock(ausschnitt: Ausschnitt) {
       if (!t) continue;
       const q = rnd(gx * 31 + gy * 17 + 3);
       if (q > 0.22) continue;
-      const cols = ['#f1ece0', '#c9503a', '#4f8fc0', '#d8c15a', '#6e5a4a'];
+      const cols = ['#b9b5a6', '#7a3a30', '#5d6872', '#8a7b4a', '#4d4034'];
       const c = cols[Math.floor(rnd(++i) * cols.length)];
       s.box(gx + 0.15 + rnd(i * 3) * 0.7, 0.012, gy + 0.15 + rnd(i * 7) * 0.7, 0.07 + rnd(i) * 0.08, 0.02, 0.05 + rnd(i * 5) * 0.07, c, rnd(i * 9) * 3, 0.004);
     }
   }
+
+  // Putzeimer, Mülltonne
+  s.cyl(6.4, 0.18, 1.55, 0.15, 0.12, 0.36, '#8a7a2a', 8);
+  s.cyl(6.4, 0.38, 1.55, 0.15, 0.15, 0.03, '#44484c', 8);
+  s.cyl(13.6, 0.26, 0.45, 0.2, 0.17, 0.52, '#3c4247', 8);
+  s.cyl(13.6, 0.53, 0.45, 0.21, 0.21, 0.04, '#2b2f33', 8);
 
   // --- Sockel + Rasen ---------------------------------------------------------------------
   const rooms = layout.rooms.filter((r) => ['zelle', 'duschen'].includes(r.type) || r.id === 'flur');
@@ -132,7 +170,9 @@ export function baueZellenblock(ausschnitt: Ausschnitt) {
   const bx0 = A.x0, bx1 = A.x1, by0 = A.y0, by1 = A.y1;
   s.box((bx0 + bx1) / 2, -0.32, (by0 + by1) / 2, bx1 - bx0 + 0.2, 0.5, by1 - by0 + 0.2, COL.sockel, 0, 0.03);
 
-  return { layout, mesh: s.mesh(), dreiecke: s.dreiecke };
+  const lampen: { x: number; y: number; z: number }[] = [];
+  for (const c of layout.cells) if (inside(A, c.rect.x0 + 1, c.rect.y0 + 1) && c.index % 4 < 2) lampen.push({ x: c.rect.x0 + 1.5, y: 1.3, z: c.side === 'n' ? c.rect.y0 + 0.5 : c.rect.y1 - 0.5 });
+  return { layout, mesh: s.mesh(), dreiecke: s.dreiecke, lampen };
 }
 
 function hochbett(s: Sammler, p: Prop) {
@@ -184,4 +224,16 @@ function dusche(s: Sammler, r: Rect) {
   s.box(cx, 0.9, z, 0.04, 1.8, 0.04, COL.chrom, 0, 0.01);
   s.box(cx, 1.55, z + 0.1, 0.22, 0.05, 0.22, COL.chrom, 0, 0.02);
   s.box(cx, 0.01, z + 0.45, 0.8, 0.02, 0.8, '#78b9c0', 0, 0.005);
+}
+
+/** Stacheldraht: Draht mit Zacken und schrägen Pfosten oben auf der Mauer */
+function stacheldraht(s: Sammler, mx: number, my: number, quer: boolean, h: number) {
+  const y = h + 0.24;
+  s.box(mx, y, my, quer ? 1 : 0.02, 0.02, quer ? 0.02 : 1, '#1e2023', 0, 0.001);
+  s.box(mx, y - 0.1, my, quer ? 1 : 0.02, 0.02, quer ? 0.02 : 1, '#1e2023', 0, 0.001);
+  for (const o of [-0.45, 0, 0.45]) s.box(quer ? mx + o : mx, h + 0.13, quer ? my : my + o, 0.03, 0.26, 0.03, '#2a2d30', 0, 0.002);
+  for (let i = 0; i < 5; i++) {
+    const o = -0.4 + i * 0.2;
+    s.box(quer ? mx + o : mx, y - 0.05, quer ? my : my + o, 0.035, 0.035, 0.035, '#6e747a', 0.8, 0.001);
+  }
 }
