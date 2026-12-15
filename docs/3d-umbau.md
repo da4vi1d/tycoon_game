@@ -42,4 +42,4 @@ Ziel: Die Spielwelt ist ein poliertes isometrisches Low-Poly-Gefängnis-Diorama 
 ## Hof, Wärterbüro, Lampenmasten (15.12.)
 - Hof-/Büro-Props haben eigene Helfer in `props.ts` (`zeichneHofProp`, `zeichneBueroProp`) und Paletten `COL.hof…`/`COL.buero…` in `model.ts`. GLB-Platzierung (Maßstab/Drehung/Höhe) steht in `PLATZIERUNG`.
 - Wärterbüro: große Wärter-Spinde (`wachspind`), Schlüsselbrett, Aktenschrank. Hof-Gym: nur Hantelbank (mit Langhantel), Hantelständer, Klimmzugstange.
-- Lampenmasten (`lampenmast`): glatter Rundmast ohne Gitter, rund um den Außenzaun (15 Stück). Alle haben nachts Leuchtkopf + weichen Lichtkegel am Boden; nur 2 (`variant 1`) haben ein echtes Punktlicht (Budget ≤ 13 PointLights: warm 4 + Tor 2 + Masten 2 + innen 5).
+- Lampenmasten (`lampenmast`): glatter Rundmast ohne Gitter mit Strahlerkopf (geneigtes Scheinwerfergehäuse, drei Linsen), rund um den Außenzaun (15 Stück). Alle haben nachts leuchtende Linsen + weichen Lichtkegel am Boden; nur 2 (`variant 1`) haben ein echtes Punktlicht (Budget ≤ 13 PointLights: warm 4 + Tor 2 + Masten 2 + innen 5).

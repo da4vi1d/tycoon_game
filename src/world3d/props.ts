@@ -415,9 +415,19 @@ function zeichneHofProp(s: Sammler, p: Prop): boolean {
       s.cyl(cx, 0.12, cz, 0.2, 0.24, 0.24, beton, 8); // Fundament
       s.cyl(cx, 1.95, cz, 0.045, 0.085, 3.4, stahl, 8); // glatter Mast, oben dünner
       s.cyl(cx, 3.68, cz, 0.06, 0.06, 0.1, hell, 8); // Mastkappe
-      s.box(cx + dx * 0.22, 3.74, cz + dz * 0.22, dx ? 0.5 : 0.07, 0.07, dz ? 0.5 : 0.07, hell, 0, 0.01); // Ausleger
-      s.box(cx + dx * 0.5, 3.66, cz + dz * 0.5, dx ? 0.34 : 0.24, 0.1, dz ? 0.34 : 0.24, stahl, 0, 0.012); // Lampengehäuse
-      s.box(cx + dx * 0.5, 3.73, cz + dz * 0.5, dx ? 0.36 : 0.26, 0.03, dz ? 0.36 : 0.26, blank, 0, 0.005); // Dach
+      // Strahlerkopf: Bügel auf der Mastkappe, breites Scheinwerfergehäuse (45° geneigt nach unten, zeigt aufs Gelände), Blende oben
+      const wink = Math.atan2(dx, dz);
+      const kopf = (bw: number, bh: number, bt: number, y: number, vor: number, color: string, neigung = 0.5) => {
+        const g = new THREE.BoxGeometry(bw, bh, bt);
+        g.rotateX(neigung);
+        g.rotateY(wink);
+        g.translate(cx + dx * vor, y, cz + dz * vor);
+        s.geo(g, color);
+      };
+      s.box(cx, 3.74, cz, 0.1, 0.1, 0.1, hell, 0, 0.01); // Bügelfuß
+      s.box(cx + dx * 0.1, 3.8, cz + dz * 0.1, dz ? 0.86 : 0.06, 0.05, dx ? 0.86 : 0.06, hell, 0, 0.008); // Querträger
+      kopf(0.84, 0.42, 0.18, 3.78, 0.22, stahl); // Gehäuse
+      kopf(0.9, 0.03, 0.26, 3.99, 0.21, blank, 0.5); // Blende/Dach
       return true;
     }
     case 'hantelstaender': {

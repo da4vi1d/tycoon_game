@@ -91,7 +91,7 @@ export class World3D {
   private flutFlaechen: THREE.Mesh[] = [];
   private flutLichter: THREE.PointLight[] = [];
   private flutGlanz = new THREE.MeshBasicMaterial({ color: '#2c3034' });
-  private mastFlaechen: THREE.Mesh[] = [];
+  private mastFlaechen: THREE.Object3D[] = [];
   /** Heller Lichtkegel am Boden unter jeder Mastlampe (nur nachts sichtbar, kein echtes Licht) */
   private kegelMat = new THREE.MeshBasicMaterial({ color: '#ffe9b0', map: kegelTextur(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
   private sonne = new THREE.DirectionalLight('#d6e2f0', 2.4);
@@ -288,25 +288,34 @@ export class World3D {
 
     // Lampenmasten rund ums Gelände (glatte Masten, nicht kletterbar): Leuchtflächen + Lichtkegel am Boden für alle,
     // ein echtes Punktlicht nur für die Masten mit variant 1 (Budget: warm 4 + Tor 2 + Masten 2 + innen 5 = 13).
-    for (const m of this.mastFlaechen) { this.scene.remove(m); m.geometry.dispose(); }
+    for (const m of this.mastFlaechen) { this.scene.remove(m); m.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
     this.mastFlaechen = [];
     for (const pr of L.props.filter((x) => x.kind === 'lampenmast')) {
       const mx = (pr.rect.x0 + pr.rect.x1) / 2, mz = (pr.rect.y0 + pr.rect.y1) / 2;
       const rot = ((pr.rot ?? 0) % 4 + 4) % 4;
       const dx = rot === 1 ? 1 : rot === 3 ? -1 : 0, dz = rot === 0 ? 1 : rot === 2 ? -1 : 0;
-      const kopf = new THREE.Mesh(new THREE.BoxGeometry(dx ? 0.3 : 0.2, 0.03, dz ? 0.3 : 0.2), this.flutGlanz);
-      kopf.position.set(mx + dx * 0.5, 3.6, mz + dz * 0.5);
+      // Leuchtflächen des Strahlers: zwei Linsen vorn am geneigten Gehäuse (nachts hell)
+      const kopf = new THREE.Group();
+      kopf.position.set(mx + dx * 0.22, 3.78, mz + dz * 0.22);
+      kopf.rotation.order = 'YXZ';
+      kopf.rotation.y = Math.atan2(dx, dz);
+      kopf.rotation.x = 0.5;
+      for (const sx of [-1, 0, 1]) {
+        const linse = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.02), this.flutGlanz);
+        linse.position.set(sx * 0.27, 0, 0.095);
+        kopf.add(linse);
+      }
       this.scene.add(kopf);
       this.mastFlaechen.push(kopf);
       const kegel = new THREE.Mesh(new THREE.CircleGeometry(4.2, 28), this.kegelMat);
       kegel.rotation.x = -Math.PI / 2;
-      kegel.position.set(mx + dx * 2.2, 0.04, mz + dz * 2.2);
+      kegel.position.set(mx + dx * 2.6, 0.04, mz + dz * 2.6);
       kegel.renderOrder = 1;
       this.scene.add(kegel);
       this.mastFlaechen.push(kegel);
       if (pr.variant === 1) {
         const p = new THREE.PointLight('#fff0c8', 12, 15, 1.4);
-        p.position.set(mx + dx * 0.9, 3.4, mz + dz * 0.9);
+        p.position.set(mx + dx * 1.0, 3.3, mz + dz * 1.0);
         this.scene.add(p);
         this.lichtListe.push(p);
         this.lampen.push({ licht: p, basis: 12 });
