@@ -326,12 +326,21 @@ export const BALANCE = {
   blockBauzeit: 120,
 
   /** Objekte in jeder Zelle */
+  /** Jeder weitere Block macht alle Ausbauten darin um diesen Faktor teurer (Block A ×1, Block B ×1.8, Block C ×3.24 …) */
+  kostenProBlock: 1.8,
+  /** Alle Objekt-Kosten (Zellen und Duschräume) mit diesem Faktor malnehmen: der Hebel, um zu bestimmen, wie lange der Vollausbau dauert */
+  kostenSkala: 20,
+  /** Betten ab Stufe 3: + so viele Punkte Zufriedenheit je Stufe über 2 (Durchschnitt aller Zellen) */
+  bettKomfort: 12,
+  /** Unterhalt: so viel € pro Minute kostet jede ausgebaute Objektstufe (Betten, Regale, TVs, Duschen, Becken, Klos). Wird wie Strom und Wasser mitbezahlt. */
+  unterhaltProStufeProMinute: 3,
+
   zellenObjekte: {
     bett: {
       name: 'Bett',
-      kosten: [60, 180],
-      dauer: [30, 60],
-      /** − Punkte Schlafmangel pro Stufe (Durchschnitt aller Zellen) */
+      kosten: [60, 180, 540, 1800, 6000],
+      dauer: [30, 60, 100, 180, 300],
+      /** − Punkte Schlafmangel pro Stufe (Durchschnitt aller Zellen). Mit 2 Stufen ist der Schlafmangel weg, Stufe 3 bis 5 bringen Zufriedenheit (`bettKomfort`) */
       wirkung: 20,
     },
     regal: {
@@ -350,13 +359,13 @@ export const BALANCE = {
     },
   },
 
-  /** Objekte im Duschraum (je Block gibt es von jeder Sorte `duschraumAnzahl` Stück, jedes bis Stufe 3) */
+  /** Objekte im Duschraum (je Block gibt es von jeder Sorte `duschraumAnzahl` Stück, Dusche und Klo bis Stufe 5, Waschbecken bis Stufe 3) */
   duschraumAnzahl: 3,
   duschraumObjekte: {
     dusche: {
       name: 'Dusche',
-      kosten: [300, 900, 2700],
-      dauer: [40, 60, 90],
+      kosten: [300, 900, 2700, 8100, 24300],
+      dauer: [40, 60, 90, 150, 240],
     },
     waschbecken: {
       name: 'Waschbecken',
@@ -367,8 +376,8 @@ export const BALANCE = {
     },
     klo: {
       name: 'Klo',
-      kosten: [150, 450, 1350],
-      dauer: [30, 45, 70],
+      kosten: [150, 450, 1350, 4000, 12000],
+      dauer: [30, 45, 70, 120, 200],
       /** − Stress-Punkte je Stufenpunkt (Durchschnitt der Blöcke) */
       wirkung: 0.5,
     },
@@ -383,16 +392,19 @@ export const BALANCE = {
    * Erledigt = Belohnung abholen, dann rückt der nächste nach. Reihenfolge = Reihenfolge der Liste.
    */
   auftraege: [
-    { objekt: 'bett', stufe: 1, anzahl: 4, belohnung: 150 },
-    { objekt: 'klo', stufe: 1, anzahl: 3, belohnung: 200 },
-    { objekt: 'waschbecken', stufe: 1, anzahl: 3, belohnung: 200 },
-    { objekt: 'dusche', stufe: 2, anzahl: 3, belohnung: 500 },
-    { objekt: 'regal', stufe: 1, anzahl: 6, belohnung: 600 },
-    { objekt: 'klo', stufe: 3, anzahl: 3, belohnung: 1500 },
-    { objekt: 'bett', stufe: 2, anzahl: 8, belohnung: 1200 },
-    { objekt: 'fernseher', stufe: 1, anzahl: 6, belohnung: 2500 },
-    { objekt: 'waschbecken', stufe: 3, anzahl: 3, belohnung: 1500 },
-    { objekt: 'dusche', stufe: 3, anzahl: 3, belohnung: 3000 },
+    { objekt: 'bett', stufe: 1, anzahl: 4, belohnung: 1500 },
+    { objekt: 'klo', stufe: 1, anzahl: 3, belohnung: 2000 },
+    { objekt: 'waschbecken', stufe: 1, anzahl: 3, belohnung: 2000 },
+    { objekt: 'dusche', stufe: 2, anzahl: 3, belohnung: 5000 },
+    { objekt: 'regal', stufe: 1, anzahl: 6, belohnung: 6000 },
+    { objekt: 'klo', stufe: 3, anzahl: 3, belohnung: 15000 },
+    { objekt: 'bett', stufe: 2, anzahl: 8, belohnung: 12000 },
+    { objekt: 'fernseher', stufe: 1, anzahl: 6, belohnung: 25000 },
+    { objekt: 'waschbecken', stufe: 3, anzahl: 3, belohnung: 15000 },
+    { objekt: 'dusche', stufe: 3, anzahl: 3, belohnung: 30000 },
+    { objekt: 'klo', stufe: 5, anzahl: 3, belohnung: 40000 },
+    { objekt: 'bett', stufe: 5, anzahl: 6, belohnung: 120000 },
+    { objekt: 'dusche', stufe: 5, anzahl: 3, belohnung: 250000 },
   ] as { objekt: string; stufe: number; anzahl: number; belohnung: number }[],
 
   upgrades: {
