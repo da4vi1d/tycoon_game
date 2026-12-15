@@ -92,7 +92,7 @@ describe('Layout', () => {
       const L = buildLayout(40, 1, { showers: n });
       expect(L.showers).toHaveLength(L.wings);
       for (let w = 0; w < L.wings; w++) {
-        expect(L.showers[w]).toHaveLength(n);
+        expect(L.showers[w]).toHaveLength(Math.min(n, 3)); // höchstens 3 Duschen je Duschraum
         for (const sp of L.showers[w]) expect(L.roomAt(sp.x, sp.y)?.id).toBe(`duschen-${w}`);
       }
     }

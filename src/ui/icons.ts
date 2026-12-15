@@ -9,9 +9,33 @@ export const ICON_SIZE = 9;
 
 export type IconId =
   | 'zellen' | 'versorgung' | 'freizeit' | 'sicherheit' | 'verwaltung' | 'personal'
-  | UpgradeId;
+  | UpgradeId
+  // Einzelobjekte (Zellen, Duschräume)
+  | 'duschen' | 'komfort' | 'regal' | 'fernseher' | 'waschbecken' | 'klo';
 
 const BITMAPS: Partial<Record<IconId, string[]>> = {
+  waschbecken: [
+    '....##...',
+    '.....#...',
+    '.....#...',
+    '#########',
+    '#.......#',
+    '#.......#',
+    '.#######.',
+    '...###...',
+    '...###...',
+  ],
+  klo: [
+    '.#####...',
+    '.#####...',
+    '..###....',
+    '.#####...',
+    '#######..',
+    '#######..',
+    '..###....',
+    '..###....',
+    '.#####...',
+  ],
   // Gruppen (Leiste)
   zellen: [
     '#########',

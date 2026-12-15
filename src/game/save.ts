@@ -1,5 +1,6 @@
 import { BALANCE, STAFF_IDS, UPGRADE_IDS } from './balance';
-import { ensureSupply, newGame, type GameState } from './sim';
+
+import { BATH_ITEMS, ensureSupply, newGame, parseTarget, syncStructure, type GameState } from './sim';
 
 const KEY = 'tycoon_game_save';
 
@@ -70,13 +71,68 @@ function parse(json: string, now: number): GameState {
   const beds = BALANCE.startBetten + base.levels.zellen * BALANCE.upgrades.zellen.wirkung;
   const needed = Math.ceil(beds / BALANCE.bettenProBlock) - 1;
   base.levels.block = Math.max(base.levels.block, needed);
-  // Früher war „Bequemere Zellen“ ein Upgrade mit 4 Stufen (3 = Regal, 4 = Fernseher).
-  // Jetzt sind Betten, Regal und Fernseher einzeln – alte Stufen werden aufgeteilt.
-  const maxBed = BALANCE.upgrades.komfort.maxStufe;
-  if (base.levels.komfort > maxBed) {
-    if (base.levels.komfort >= 3) base.levels.regal = Math.max(base.levels.regal, 1);
-    if (base.levels.komfort >= 4) base.levels.fernseher = Math.max(base.levels.fernseher, 1);
-    base.levels.komfort = maxBed;
+  // Zellen und Duschräume neu anlegen (Zahl der Zellen/Blöcke steht jetzt fest), dann den Ausbau einlesen
+  base.cells = [];
+  base.baths = [];
+  syncStructure(base);
+  const nz = (v: unknown, max: number) => Math.min(max, Math.max(0, Math.floor(num(v, 0))));
+  if (Array.isArray(data.cells)) {
+    // aktuelles Format: Ausbau je Zelle und je Duschraum
+    data.cells.forEach((c: Record<string, unknown>, i: number) => {
+      if (!base.cells[i] || typeof c !== 'object' || c === null) return;
+      base.cells[i] = {
+        bett: nz(c.bett, BALANCE.zellenObjekte.bett.kosten.length),
+        regal: nz(c.regal, BALANCE.zellenObjekte.regal.kosten.length),
+        fernseher: nz(c.fernseher, BALANCE.zellenObjekte.fernseher.kosten.length),
+      };
+    });
+    if (Array.isArray(data.baths)) {
+      const max = BALANCE.duschraumObjekte;
+      data.baths.forEach((bt: Record<string, unknown>, i: number) => {
+        if (!base.baths[i] || typeof bt !== 'object' || bt === null) return;
+        for (const item of BATH_ITEMS) {
+          const arr = Array.isArray(bt[item]) ? (bt[item] as unknown[]) : [];
+          base.baths[i][item] = base.baths[i][item].map((_, k) => nz(arr[k], max[item].kosten.length));
+        }
+      });
+    }
+  } else {
+    // Älterer Stand: Betten, Regal, Fernseher und Duschen galten für ALLE Zellen/Blöcke gemeinsam.
+    // Sie werden auf jede vorhandene Zelle bzw. jeden Duschraum übertragen, niemand verliert etwas.
+    // (Früher war „Bequemere Zellen“ ein Upgrade mit 4 Stufen: 3 = Regal, 4 = Fernseher.)
+    const old = (key: string) => Math.max(0, Math.floor(num(data.levels?.[key], 0)));
+    let bett = old('komfort');
+    let regal = old('regal');
+    let tv = old('fernseher');
+    if (bett > 2) {
+      if (bett >= 3) regal = Math.max(regal, 1);
+      if (bett >= 4) tv = Math.max(tv, 1);
+      bett = 2;
+    }
+    for (const c of base.cells) {
+      c.bett = Math.min(BALANCE.zellenObjekte.bett.kosten.length, bett);
+      c.regal = regal > 0 ? 1 : 0;
+      c.fernseher = tv > 0 && regal > 0 ? 1 : 0;
+    }
+    // Duschen: früher 2 + Stufe Duschplätze je Block; jetzt 3 Duschen mit je bis zu 3 Stufen (Punkte werden verteilt)
+    const punkte = Math.min(BALANCE.duschraumAnzahl * 3, 2 + old('duschen'));
+    for (const bath of base.baths) {
+      let rest = punkte;
+      bath.dusche = bath.dusche.map(() => {
+        const v = Math.min(3, rest);
+        rest -= v;
+        return v;
+      });
+    }
+  }
+  // Bauaufträge und abgeholte Aufträge
+  if (Array.isArray(data.builds)) {
+    base.builds = data.builds
+      .filter((b: Record<string, unknown>) => typeof b?.key === 'string' && parseTarget(b.key as string) !== null)
+      .map((b: Record<string, unknown>) => ({ key: b.key as string, remaining: Math.max(0, num(b.remaining, 0)), total: Math.max(1, num(b.total, 60)) }));
+  }
+  if (Array.isArray(data.questsDone)) {
+    base.questsDone = data.questsDone.filter((v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < BALANCE.auftraege.length);
   }
   // Seit Strom & Wasser: ältere Spielstände bekommen so viele Generatoren/Pumpen geschenkt, dass nichts ausfällt
   if (data.levels?.generator === undefined && data.levels?.pumpe === undefined) ensureSupply(base);

@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE } from './balance';
 import { wholePrisoners } from './sim';
 import {
+  activeBuilds,
+  activeQuests,
+  advanceBuilds,
+  buyTarget,
+  cellLevel,
+  claimQuest,
+  showerPoints,
+  showerStats,
+  syncStructure,
+  targetBlockedReason,
+  targetCost,
+  toiletRelief,
   advanceTo,
   blocks,
   buyUpgrade,
@@ -130,12 +142,24 @@ describe('Spieluhr', () => {
   });
 });
 
+/** Alle Objekte einer Sorte im Duschraum jedes Blocks auf Stufe v */
+function setBaths(s: ReturnType<typeof newGame>, item: 'dusche' | 'waschbecken' | 'klo', v: number) {
+  syncStructure(s);
+  for (const b of s.baths) b[item] = b[item].map(() => v);
+}
+/** In jeder Zelle Betten auf Stufe v (2 = kein Schlafmangel mehr) */
+function setBeds(s: ReturnType<typeof newGame>, v: number) {
+  syncStructure(s);
+  for (const c of s.cells) c.bett = v;
+}
+
 /** Volles Gefängnis mit n Häftlingen (genug Blöcke, sehr viele Duschen, damit nur das Getestete zählt) */
 function full(n: number) {
   const s = newGame(0);
   s.levels.zellen = Math.ceil((n - BALANCE.startBetten) / BALANCE.upgrades.zellen.wirkung);
   s.levels.block = Math.max(0, Math.ceil(capacity(s) / BALANCE.bettenProBlock) - 1);
-  s.levels.duschen = 50;
+  syncStructure(s);
+  setBaths(s, 'dusche', 3); // alle Duschen auf Stufe 3
   s.prisoners = n;
   s.sentences = Array(n).fill(1e9); // niemand wird während des Tests entlassen
   s.money = 1e9;
@@ -244,7 +268,7 @@ describe('Kantine & Hunger', () => {
     const s = full(10);
     s.staff.wache = 1; // bewacht, damit nur die Bedürfnisse zählen
     const voll = incomePerSecond(s);
-    s.levels.komfort = 99; // Schlaf außen vor
+    setBeds(s, 2); // Schlaf außen vor
     const satt = incomePerSecond(s);
     s.hunger = 100;
     s.dirt = 100;
@@ -291,6 +315,7 @@ describe('Zellenblöcke & Duschen', () => {
     expect(upgradeBlocked(s, 'zellen')).toBe(true);
     expect(canAfford(s, 'zellen')).toBe(false);
     expect(buyUpgrade(s, 'block')).toBe(true);
+    advanceBuilds(s, BALANCE.blockBauzeit); // der Block wird erst nach der Bauzeit fertig
     expect(blocks(s)).toBe(2);
     expect(upgradeBlocked(s, 'zellen')).toBe(false);
     while (buyUpgrade(s, 'zellen'));
@@ -314,23 +339,25 @@ describe('Zellenblöcke & Duschen', () => {
 
   it('zu wenig Duschen: Dreck läuft auf den fehlenden Anteil', () => {
     const s = full(B); // ein voller Block braucht B / 12 = 2 Duschgänge/Min., die Basis schafft 1,2
-    s.levels.duschen = 0;
+    setBaths(s, 'dusche', 0);
+    s.baths[0].dusche = [1, 1, 0]; // Startausbau: zwei Duschen auf Stufe 1
     s.prisoners = B;
     s.sentences = Array(B).fill(1e9);
     const need = (B * BALANCE.duschenProTag) / BALANCE.tagInMinuten;
-    const cap = BALANCE.duschPlaetzeBasis * BALANCE.duschgaengeProPlatzProMinute;
+    const cap = 2 * BALANCE.duschgaengeProPlatzProMinute;
     simulate(s, 3600);
     expect(s.dirt).toBeCloseTo(100 * Math.max(0, 1 - cap / need), 1);
-    s.levels.duschen = 5; // reicht sicher
+    setBaths(s, 'dusche', 3); // reicht sicher
     simulate(s, 3600);
     expect(s.dirt).toBe(0);
   });
 
   it('Duschen helfen nur ihrem eigenen Block: ein leerer neuer Block nimmt dem vollen nichts ab', () => {
     const s = full(B);
-    s.levels.duschen = 0;
+    setBaths(s, 'dusche', 0);
     const vorher = dirtTarget(s);
     s.levels.block = 3;
+    syncStructure(s);
     ensureSupply(s); // neue Blöcke brauchen Strom – hier soll nur die Dusch-Rechnung zählen
     expect(dirtTarget(s)).toBeCloseTo(vorher);
   });
@@ -338,7 +365,7 @@ describe('Zellenblöcke & Duschen', () => {
   it('Dreck steigt langsamer als Hunger', () => {
     expect(BALANCE.dreckTempoProMinute).toBeLessThan(BALANCE.hungerTempoProMinute);
     const s = full(B);
-    s.levels.duschen = 0;
+    setBaths(s, 'dusche', 0);
     simulate(s, 60);
     expect(s.dirt).toBeCloseTo(Math.min(dirtTarget(s), BALANCE.dreckTempoProMinute));
   });
@@ -350,52 +377,144 @@ describe('Schlaf & Zellen-Ausstattung', () => {
     expect(g.hunger + g.dreck + g.schlaf).toBeCloseTo(1);
   });
 
-  it('ohne Ausbau gibt es Grund-Stress durch Schlafmangel, jede Stufe senkt ihn', () => {
+  it('ohne Ausbau gibt es Grund-Stress durch Schlafmangel, jede Bettstufe senkt ihn', () => {
     const s = newGame(0);
     expect(sleepLack(s)).toBe(BALANCE.schlafMangelBasis);
     expect(stress(s)).toBeCloseTo(BALANCE.stressGewichte.schlaf * BALANCE.schlafMangelBasis);
-    s.levels.komfort = 1;
-    expect(sleepLack(s)).toBe(BALANCE.schlafMangelBasis - BALANCE.upgrades.komfort.wirkung);
-  });
-
-  it('ist der Schlafmangel weg, lässt sich nicht weiter ausbauen', () => {
-    const s = newGame(0);
-    s.money = 1e12;
-    while (buyUpgrade(s, 'komfort'));
+    setBeds(s, 1);
+    expect(sleepLack(s)).toBe(BALANCE.schlafMangelBasis - BALANCE.zellenObjekte.bett.wirkung);
+    setBeds(s, 2);
     expect(sleepLack(s)).toBe(0);
-    expect(upgradeBlocked(s, 'komfort')).toBe(true);
-    expect(s.levels.komfort).toBe(Math.ceil(BALANCE.schlafMangelBasis / BALANCE.upgrades.komfort.wirkung));
-    expect(s.levels.komfort).toBe(BALANCE.upgrades.komfort.maxStufe);
   });
 
-  it('Fernseher gibt es erst mit Regal, beides nur einmal', () => {
+  it('Zellen werden einzeln ausgebaut: eine Zelle auf Stufe 2 hebt den Durchschnitt nur anteilig', () => {
+    const s = newGame(0);
+    const n = s.cells.length;
+    s.cells[0].bett = 2;
+    expect(sleepLack(s)).toBeCloseTo(BALANCE.schlafMangelBasis - (2 * BALANCE.zellenObjekte.bett.wirkung) / n);
+  });
+
+  it('Fernseher gibt es erst mit Regal, beides nur einmal pro Zelle; Bau kostet Zeit', () => {
     const s = newGame(0);
     s.money = 1e12;
-    expect(upgradeBlocked(s, 'fernseher')).toBe(true);
-    expect(buyUpgrade(s, 'regal')).toBe(true);
-    expect(buyUpgrade(s, 'regal')).toBe(false);
-    expect(buyUpgrade(s, 'fernseher')).toBe(true);
-    expect(buyUpgrade(s, 'fernseher')).toBe(false);
-    expect(happiness(s)).toBe(100);
+    const regal = { t: 'cell', i: 0, item: 'regal' } as const;
+    const tv = { t: 'cell', i: 0, item: 'fernseher' } as const;
+    expect(targetBlockedReason(s, tv)).toBe('braucht-regal');
+    expect(buyTarget(s, tv)).toBe(false);
+    expect(buyTarget(s, regal)).toBe(true);
+    expect(buyTarget(s, regal)).toBe(false); // baut schon
+    expect(cellLevel(s, 0, 'regal')).toBe(0); // noch nicht fertig
+    advanceBuilds(s, BALANCE.zellenObjekte.regal.dauer[0]);
+    expect(cellLevel(s, 0, 'regal')).toBe(1);
+    expect(buyTarget(s, regal)).toBe(false); // schon auf Maximum
+    expect(buyTarget(s, tv)).toBe(true);
+    advanceBuilds(s, 1000);
+    expect(cellLevel(s, 0, 'fernseher')).toBe(1);
+    expect(cellLevel(s, 1, 'fernseher')).toBe(0);
   });
 
   it('Zufriedenheit zieht Stress ab', () => {
     const s = newGame(0);
     const vorher = stress(s);
-    s.levels.regal = 1;
-    expect(stress(s)).toBeCloseTo(vorher - BALANCE.upgrades.regal.wirkung * BALANCE.zufriedenheitGegenStress);
+    for (const c of s.cells) c.regal = 1;
+    expect(happiness(s)).toBe(BALANCE.zellenObjekte.regal.wirkung);
+    expect(stress(s)).toBeCloseTo(vorher - BALANCE.zellenObjekte.regal.wirkung * BALANCE.zufriedenheitGegenStress);
+  });
+});
+
+describe('Bauzeit, Bauslots & Aufträge', () => {
+  it('bezahlt wird sofort, die Stufe kommt erst nach der Bauzeit', () => {
+    const s = newGame(0);
+    s.money = 1000;
+    const t = { t: 'cell', i: 0, item: 'bett' } as const;
+    const kosten = targetCost(s, t);
+    expect(buyTarget(s, t)).toBe(true);
+    expect(s.money).toBe(1000 - kosten);
+    simulate(s, BALANCE.zellenObjekte.bett.dauer[0] - 1);
+    expect(cellLevel(s, 0, 'bett')).toBe(0);
+    simulate(s, 2);
+    expect(cellLevel(s, 0, 'bett')).toBe(1);
+    expect(s.builds).toHaveLength(0);
   });
 
-  it('alter Spielstand mit „Bequemere Zellen“ Stufe 4 bekommt Betten, Regal und Fernseher', () => {
+  it('es laufen nur bauSlots Aufträge gleichzeitig, der Rest wartet', () => {
+    const s = full(24);
+    for (let i = 0; i < BALANCE.bauSlots + 2; i++) buyTarget(s, { t: 'cell', i, item: 'bett' });
+    expect(activeBuilds(s)).toHaveLength(BALANCE.bauSlots);
+    expect(s.builds).toHaveLength(BALANCE.bauSlots + 2);
+    advanceBuilds(s, BALANCE.zellenObjekte.bett.dauer[0]);
+    expect(s.builds).toHaveLength(2); // die ersten drei sind fertig, die zwei Wartenden rücken nach
+    expect(s.builds[0].remaining).toBe(BALANCE.zellenObjekte.bett.dauer[0]);
+  });
+
+  it('ein neuer Block braucht Bauzeit und startet mit Duschraum', () => {
     const s = newGame(0);
-    s.levels.komfort = 4;
+    s.money = 1e9;
+    expect(blocks(s)).toBe(1);
+    expect(buyUpgrade(s, 'block')).toBe(true);
+    expect(blocks(s)).toBe(1);
+    expect(upgradeBlocked(s, 'block')).toBe(true); // einer nach dem anderen
+    advanceBuilds(s, BALANCE.blockBauzeit);
+    expect(blocks(s)).toBe(2);
+    expect(s.baths).toHaveLength(2);
+    expect(s.baths[1].dusche).toEqual([...BALANCE.duschraumStartNeu.dusche]);
+  });
+
+  it('Waschbecken senken den Duschbedarf, Klos den Stress', () => {
+    const s = full(BALANCE.bettenProBlock);
+    const dirt0 = showerStats(s).need;
+    setBaths(s, 'waschbecken', 3);
+    expect(showerStats(s).need).toBeLessThan(dirt0);
+    const st0 = stress(s);
+    setBaths(s, 'klo', 3);
+    expect(stress(s)).toBeLessThanOrEqual(st0);
+    expect(toiletRelief(s)).toBeCloseTo(9 * BALANCE.duschraumObjekte.klo.wirkung);
+  });
+
+  it('Auftrag: erst abholbar, wenn genug Objekte auf der Stufe sind, und nur einmal', () => {
+    const s = full(24);
+    const q = activeQuests(s)[0];
+    expect(claimQuest(s, q.index)).toBe(false);
+    for (let k = 0; k < q.anzahl; k++) {
+      if (q.objekt in BALANCE.zellenObjekte) s.cells[k][q.objekt as 'bett'] = q.stufe;
+      else s.baths[0][q.objekt as 'klo'][k] = q.stufe;
+    }
+    const geld = s.money;
+    expect(claimQuest(s, q.index)).toBe(true);
+    expect(s.money).toBe(geld + q.belohnung);
+    expect(claimQuest(s, q.index)).toBe(false);
+    expect(activeQuests(s).every((x) => x.index !== q.index)).toBe(true);
+  });
+});
+
+describe('Alter Spielstand', () => {
+  it('globale Stufen aus dem alten Spielstand werden auf alle Zellen und Duschräume verteilt', () => {
+    const s = newGame(0);
+    const alt = JSON.parse(decodeURIComponent(escape(atob(exportString(s)))));
+    alt.levels.komfort = 4;
+    alt.levels.duschen = 2;
+    delete alt.cells;
+    delete alt.baths;
+    delete alt.builds;
+    delete alt.questsDone;
+    const t = importString(btoa(unescape(encodeURIComponent(JSON.stringify(alt)))), 0);
+    expect(t.cells.every((c) => c.bett === 2 && c.regal === 1 && c.fernseher === 1)).toBe(true);
+    expect(showerPoints(t, 0)).toBeGreaterThanOrEqual(2);
+    expect(t.builds).toEqual([]);
+    expect(t.questsDone).toEqual([]);
+  });
+
+  it('das neue Format übersteht Export und Import', () => {
+    const s = newGame(0);
+    s.cells[0].bett = 2;
+    s.baths[0].klo[1] = 3;
+    s.questsDone = [0];
+    s.builds = [{ key: 'cell:1:bett', remaining: 10, total: 30 }];
     const t = importString(exportString(s), 0);
-    expect(t.levels.komfort).toBe(2);
-    expect(t.levels.regal).toBe(1);
-    expect(t.levels.fernseher).toBe(1);
-    s.levels.komfort = 3;
-    const u = importString(exportString(s), 0);
-    expect([u.levels.komfort, u.levels.regal, u.levels.fernseher]).toEqual([2, 1, 0]);
+    expect(t.cells[0].bett).toBe(2);
+    expect(t.baths[0].klo[1]).toBe(3);
+    expect(t.questsDone).toEqual([0]);
+    expect(t.builds).toEqual(s.builds);
   });
 });
 
@@ -411,7 +530,7 @@ describe('Wachen, Unruhe & Riot', () => {
 
   it('unter der Schwelle baut sich Unruhe ab, darüber füllt sie sich', () => {
     const ruhig = full(10);
-    ruhig.levels.komfort = 9;
+    setBeds(ruhig, 2);
     expect(stress(ruhig)).toBeLessThan(BALANCE.riotSchwelle);
     expect(unrestPerMinute(ruhig)).toBeLessThan(0);
     const s = hungrig();
@@ -447,7 +566,7 @@ describe('Wachen, Unruhe & Riot', () => {
 
   it('ohne Wachen werden die Häftlinge nervös: Stress steigt um stressUnbewacht', () => {
     const s = full(24);
-    s.levels.komfort = 99;
+    setBeds(s, 2);
     s.hunger = 0;
     s.dirt = 0;
     expect(stress(s)).toBeCloseTo(BALANCE.stressUnbewacht);
@@ -596,7 +715,7 @@ describe('Strom & Wasser', () => {
   it('Stromausfall macht Stress', () => {
     const s = full(24);
     s.staff.wache = 2;
-    s.levels.komfort = 99;
+    setBeds(s, 2);
     s.hunger = 0;
     s.dirt = 0;
     expect(stress(s)).toBe(0);
