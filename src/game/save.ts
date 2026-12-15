@@ -123,6 +123,15 @@ function parse(json: string, now: number): GameState {
       bath.dusche = v;
     }
   }
+  // Zufällige Ereignisse
+  base.eventIn = Math.max(0, num(data.eventIn, BALANCE.ereignisse.abstandMax));
+  base.flu = Math.max(0, num(data.flu, 0));
+  base.eventCount = Math.max(0, Math.floor(num(data.eventCount, 0)));
+  const le = data.lastEvent;
+  base.lastEvent =
+    le && typeof le === 'object' && ['inspektion', 'schmuggel', 'grippe'].includes(le.id) && ['gut', 'schlecht'].includes(le.outcome)
+      ? { id: le.id, outcome: le.outcome, amount: num(le.amount, 0), at: num(le.at, 0) }
+      : null;
   // Bauaufträge und abgeholte Aufträge
   if (Array.isArray(data.builds)) {
     base.builds = data.builds

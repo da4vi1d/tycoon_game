@@ -47,6 +47,22 @@ export interface GameState {
   builds: Build[];
   /** Erledigte und abgeholte Aufträge (Index in `BALANCE.auftraege`) */
   questsDone: number[];
+  /** Zufällige Ereignisse: Sekunden bis zum nächsten, laufende Grippewelle (Sekunden) und das letzte Ergebnis für die Anzeige */
+  eventIn: number;
+  flu: number;
+  eventCount: number;
+  lastEvent: GameEvent | null;
+}
+
+export type EventId = 'inspektion' | 'schmuggel' | 'grippe';
+export interface GameEvent {
+  id: EventId;
+  /** gut = Prämie, schlecht = Strafe/Unruhe, neutral = Grippe */
+  outcome: 'gut' | 'schlecht';
+  /** Geld (+ Prämie, − Strafe) oder 0 */
+  amount: number;
+  /** Spielzeit (`time`) des Ereignisses */
+  at: number;
 }
 
 // ---------- Einzel-Upgrades (Zellen, Duschräume), Bauzeit, Aufträge ----------
@@ -131,6 +147,10 @@ export function newGame(now: number): GameState {
     baths: [],
     builds: [],
     questsDone: [],
+    eventIn: BALANCE.ereignisse.abstandMax,
+    flu: 0,
+    eventCount: 0,
+    lastEvent: null,
   };
   syncStructure(s);
   return s;
@@ -292,6 +312,68 @@ export function stressFactor(s: GameState): number {
   return 1 - BALANCE.stressPauschaleAbzug * (stress(s) / 100);
 }
 
+// ---------- Zufällige Ereignisse ----------
+
+/** Fester „Zufall“ aus einer Zahl (0–1), damit Tests und Spielstände nachvollziehbar bleiben */
+function hash01(n: number): number {
+  let x = Math.imul(n + 0x9e3779b9, 0x85ebca6b);
+  x ^= x >>> 13;
+  x = Math.imul(x, 0xc2b2ae35);
+  x ^= x >>> 16;
+  return (x >>> 0) / 4294967296;
+}
+
+/** Abstand bis zum nächsten Ereignis, Sekunden */
+function nextEventGap(s: GameState): number {
+  const e = BALANCE.ereignisse;
+  return e.abstandMin + hash01(s.eventCount * 7 + 1) * (e.abstandMax - e.abstandMin);
+}
+
+/** Welches Ereignis als nächstes kommt (aus der Zählung, nicht aus der Zeit) */
+export function nextEventId(s: GameState): EventId {
+  const r = hash01(s.eventCount * 13 + 5);
+  return r < 0.4 ? 'inspektion' : r < 0.75 ? 'schmuggel' : 'grippe';
+}
+
+/** Löst ein Ereignis aus und trägt das Ergebnis in `lastEvent` ein */
+export function triggerEvent(s: GameState, id: EventId): GameEvent {
+  const e = BALANCE.ereignisse;
+  const perMin = incomePerSecond(s) * 60;
+  let ev: GameEvent;
+  if (id === 'inspektion') {
+    const gut = prisonRating(s).stars >= e.inspektionSterne;
+    const amount = gut ? perMin * e.inspektionPraemieMinuten : -Math.min(s.money, perMin * e.inspektionStrafeMinuten);
+    s.money += amount;
+    ev = { id, outcome: gut ? 'gut' : 'schlecht', amount, at: s.time };
+  } else if (id === 'schmuggel') {
+    const gut = guardCover(s) >= e.schmuggelAbdeckung;
+    const amount = gut ? perMin * e.schmuggelPraemieMinuten : 0;
+    if (gut) s.money += amount;
+    else s.unrest = Math.min(99, s.unrest + e.schmuggelUnruhe);
+    ev = { id, outcome: gut ? 'gut' : 'schlecht', amount, at: s.time };
+  } else {
+    s.flu = e.grippeDauer;
+    ev = { id, outcome: 'schlecht', amount: 0, at: s.time };
+  }
+  s.lastEvent = ev;
+  s.eventCount += 1;
+  s.eventIn = nextEventGap(s);
+  return ev;
+}
+
+/** Ereignis-Uhr für `dt` Sekunden (Ereignisse gibt es nur mit genug Häftlingen und nicht mitten im Riot) */
+export function advanceEvents(s: GameState, dt: number): void {
+  if (s.flu > 0) s.flu = Math.max(0, s.flu - dt);
+  if (wholePrisoners(s) < BALANCE.ereignisse.abHaeftlingen || s.riot > 0) return;
+  s.eventIn -= dt;
+  if (s.eventIn <= 0) triggerEvent(s, nextEventId(s));
+}
+
+/** Faktor auf die Pauschale durch die Grippewelle */
+export function eventFactor(s: GameState): number {
+  return s.flu > 0 ? BALANCE.ereignisse.grippeFaktor : 1;
+}
+
 // ---------- Gefängnis-Bewertung ----------
 
 export interface Rating {
@@ -327,7 +409,7 @@ export function ratingFactor(s: GameState): number {
 /** Während eines Riots zahlt der Staat nichts */
 export function incomePerSecond(s: GameState): number {
   if (s.riot > 0) return 0;
-  return wholePrisoners(s) * incomePerPrisoner(s) * stressFactor(s) * ratingFactor(s);
+  return wholePrisoners(s) * incomePerPrisoner(s) * stressFactor(s) * ratingFactor(s) * eventFactor(s);
 }
 
 // ---------- Kantine ----------
@@ -837,6 +919,7 @@ export function simulate(s: GameState, seconds: number, opts: SimOptions = {}): 
     const dt = Math.min(MAX_STEP, left);
     // erst kassieren (mit dem Stand zu Beginn des Schritts), dann Gehälter, dann Neuzugänge
     advanceBuilds(s, dt);
+    advanceEvents(s, dt);
     const earned = incomePerSecond(s) * dt;
     s.money += earned;
     s.totalEarned += earned;

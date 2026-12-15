@@ -49,6 +49,9 @@ import {
   payUtilities,
   powerDemand,
   prisonRating,
+  triggerEvent,
+  advanceEvents,
+  nextEventId,
   ratingFactor,
   powerOk,
   powerSupply,
@@ -537,6 +540,102 @@ describe('Gefängnis-Bewertung', () => {
     const vorher = incomePerSecond(s);
     for (const c of s.cells) { c.regal = 1; c.fernseher = 1; }
     expect(incomePerSecond(s)).toBeGreaterThan(vorher);
+  });
+});
+
+describe('Zufällige Ereignisse', () => {
+  it('kein Ereignis ohne genug Häftlinge und mitten im Riot', () => {
+    const s = newGame(0);
+    s.eventIn = 1;
+    advanceEvents(s, 100);
+    expect(s.eventCount).toBe(0);
+    const v = full(24);
+    v.eventIn = 1;
+    v.riot = 100;
+    advanceEvents(v, 50);
+    expect(v.eventCount).toBe(0);
+  });
+
+  it('nach Ablauf der Uhr kommt ein Ereignis und die nächste Uhr startet im erlaubten Abstand', () => {
+    const s = full(24);
+    s.eventIn = 5;
+    advanceEvents(s, 6);
+    expect(s.eventCount).toBe(1);
+    expect(s.lastEvent).not.toBeNull();
+    expect(s.eventIn).toBeGreaterThanOrEqual(BALANCE.ereignisse.abstandMin);
+    expect(s.eventIn).toBeLessThanOrEqual(BALANCE.ereignisse.abstandMax);
+  });
+
+  it('Inspektion: gut bewertet gibt Prämie, schlecht kostet (nie mehr als in der Kasse)', () => {
+    const e = BALANCE.ereignisse;
+    const gut = full(24);
+    gut.staff.wache = 4;
+    gut.staff.koch = 3;
+    setBeds(gut, 2);
+    for (const c of gut.cells) { c.regal = 1; c.fernseher = 1; }
+    setBaths(gut, 'waschbecken', 3);
+    gut.hunger = 0;
+    gut.dirt = 0;
+    expect(prisonRating(gut).stars).toBeGreaterThanOrEqual(e.inspektionSterne);
+    const g0 = gut.money;
+    const ev = triggerEvent(gut, 'inspektion');
+    expect(ev.outcome).toBe('gut');
+    expect(gut.money).toBeGreaterThan(g0);
+
+    const schlecht = full(24);
+    schlecht.staff.wache = 0;
+    schlecht.hunger = 100;
+    schlecht.dirt = 100;
+    schlecht.money = 3;
+    expect(prisonRating(schlecht).stars).toBeLessThan(e.inspektionSterne);
+    const ev2 = triggerEvent(schlecht, 'inspektion');
+    expect(ev2.outcome).toBe('schlecht');
+    expect(schlecht.money).toBeGreaterThanOrEqual(0);
+  });
+
+  it('Schmuggel: ohne Wachen steigt die Unruhe, mit genug Wachen gibt es Prämie', () => {
+    const s = full(24);
+    s.staff.wache = 0;
+    s.unrest = 0;
+    triggerEvent(s, 'schmuggel');
+    expect(s.unrest).toBe(BALANCE.ereignisse.schmuggelUnruhe);
+    const w = full(24);
+    w.staff.wache = Math.ceil(24 / BALANCE.haeftlingeProWache);
+    const m = w.money;
+    const ev = triggerEvent(w, 'schmuggel');
+    expect(ev.outcome).toBe('gut');
+    expect(w.money).toBeGreaterThan(m);
+    expect(w.unrest).toBe(0);
+  });
+
+  it('Grippewelle drückt die Pauschale und läuft ab', () => {
+    const s = full(24);
+    s.staff.wache = 4;
+    const normal = incomePerSecond(s);
+    triggerEvent(s, 'grippe');
+    expect(incomePerSecond(s)).toBeCloseTo(normal * BALANCE.ereignisse.grippeFaktor);
+    advanceEvents(s, BALANCE.ereignisse.grippeDauer + 1);
+    expect(s.flu).toBe(0);
+    expect(incomePerSecond(s)).toBeCloseTo(normal);
+  });
+
+  it('die Reihenfolge hängt nur von der Zählung ab und ist gemischt', () => {
+    const s = newGame(0);
+    const ids = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      s.eventCount = i;
+      ids.add(nextEventId(s));
+    }
+    expect(ids.size).toBe(3);
+  });
+
+  it('Ereignis-Stand überlebt Export und Import', () => {
+    const s = full(24);
+    triggerEvent(s, 'grippe');
+    const t = importString(exportString(s), 0);
+    expect(t.flu).toBe(s.flu);
+    expect(t.eventCount).toBe(1);
+    expect(t.lastEvent?.id).toBe('grippe');
   });
 });
 

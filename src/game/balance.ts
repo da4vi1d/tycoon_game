@@ -295,6 +295,26 @@ export const BALANCE = {
     ausstattungRaeume: ['zelle', 'duschen', 'kantine'] as string[],
   },
 
+  // ---------- Zufällige Ereignisse ----------
+  ereignisse: {
+    /** Erstes Ereignis frühestens nach so vielen Häftlingen (Anfangsschutz) */
+    abHaeftlingen: 6,
+    /** Abstand zwischen zwei Ereignissen in Sekunden (zufällig dazwischen) */
+    abstandMin: 600,
+    abstandMax: 1200,
+    /** Inspektion: ab `inspektionSterne` Sterne gibt es eine Prämie, darunter eine Strafe (in Minuten der Pauschalen) */
+    inspektionSterne: 3,
+    inspektionPraemieMinuten: 4,
+    inspektionStrafeMinuten: 2,
+    /** Schmuggel: sind die Wachen nicht stark genug (Abdeckung unter `schmuggelAbdeckung`), steigt die Unruhe, sonst gibt es eine Prämie */
+    schmuggelAbdeckung: 0.8,
+    schmuggelUnruhe: 25,
+    schmuggelPraemieMinuten: 2,
+    /** Grippewelle: so lange (Sekunden) sinken die Einnahmen auf den Faktor */
+    grippeDauer: 180,
+    grippeFaktor: 0.75,
+  },
+
   // ---------- Einzel-Upgrades: Zellen und Duschräume, mit Bauzeit ----------
   // Jede Zelle und jedes Objekt im Duschraum wird einzeln ausgebaut. Kosten und Dauer je Stufe stehen in den Listen
   // (erster Eintrag = Stufe 1, zweiter = Stufe 2 …). Dauer in Sekunden. Hier balancierst du.

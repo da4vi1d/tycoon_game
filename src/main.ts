@@ -551,6 +551,7 @@ function render() {
   $('stat-rating').title =
     `Gefängnis-Bewertung (1–5 Sterne). Zufriedenheit ${Math.round(rt.parts.zufrieden)}, Sauberkeit ${Math.round(rt.parts.sauber)}, Essen ${Math.round(rt.parts.essen)}, Sicherheit ${Math.round(rt.parts.sicherheit)}, Ausstattung ${Math.round(rt.parts.ausstattung)}. Pauschale ${rt.stars >= 3 ? '+' : '−'}${Math.round(Math.abs(ratingFactor(state) - 1) * 100)} %`;
   renderRiot();
+  renderEvents();
   $('income-label').textContent = state.strike ? 'Streik!' : 'Einnahmen';
   $('income-label').classList.toggle('negative', state.strike);
   $('stat-total').textContent = fmt.money(state.totalEarned);
@@ -661,6 +662,29 @@ function renderSupply() {
 /** Warnung bei hoher Unruhe nur einmal, bis sie wieder deutlich gesunken ist */
 let unrestWarned = false;
 let riotAnnounced = false;
+
+/** Meldung zum letzten Ereignis (25 Sekunden lang) und zur laufenden Grippewelle */
+function eventText(): { text: string; good: boolean } | null {
+  const e = state.lastEvent;
+  if (e && state.time - e.at < 25) {
+    const money = fmt.money(Math.abs(e.amount));
+    if (e.id === 'inspektion') return e.outcome === 'gut' ? { text: `Inspektion bestanden: Prämie ${money}`, good: true } : { text: `Inspektion mit Mängeln: Strafe ${money}`, good: false };
+    if (e.id === 'schmuggel') return e.outcome === 'gut' ? { text: `Schmuggel entdeckt, die Wachen waren aufmerksam: Prämie ${money}`, good: true } : { text: 'Schmuggel im Block! Zu wenige Wachen, die Unruhe steigt', good: false };
+    if (e.id === 'grippe') return { text: `Grippewelle! Weniger Pauschale, noch ca. ${fmt.duration(state.flu)}`, good: false };
+  }
+  if (state.flu > 0) return { text: `Grippewelle: Pauschale −${Math.round((1 - BALANCE.ereignisse.grippeFaktor) * 100)} %, noch ca. ${fmt.duration(state.flu)}`, good: false };
+  return null;
+}
+
+function renderEvents() {
+  const el = $('event-banner');
+  const t = eventText();
+  el.hidden = !t;
+  if (t) {
+    el.textContent = t.text;
+    el.classList.toggle('gut', t.good);
+  }
+}
 
 function renderRiot() {
   const u = state.unrest;
