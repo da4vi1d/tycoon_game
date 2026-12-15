@@ -3,7 +3,7 @@
  * Der Grundriss bleibt unverändert – hier wird nur anders gezeichnet.
  */
 import * as THREE from 'three';
-import { buildLayout, PLATZ, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_STAND_Y, SCHALTER_X0, TOR_W, TOR_Y, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
+import { buildLayout, PLATZ, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_STAND_Y, SCHALTER_X0, TOR_W, TOR_Y, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, CELL_D, CELL_W, WING_LEN, WING_PITCH, edgeKey, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
 import { COL, Sammler } from './model';
 import { zeichneProp, zeichneZaun } from './props';
 import type { Vorlagen } from './agent';
@@ -11,12 +11,23 @@ import type { Vorlagen } from './agent';
 export interface Ausschnitt { x0: number; y0: number; x1: number; y1: number }
 
 const T = 0.16; // Wanddicke
-const H_HOCH = 1.7;
-const H_NIEDRIG = 0.5;
+const H_HOCH = 1.45;
+const H_NIEDRIG = 0.52;
 const H_TRENN = 1.15;
 
 const inside = (a: Ausschnitt, x: number, y: number) => x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1;
 const rnd = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+
+/** Unbebaute Zellenbucht eines gebauten Zellenblocks (zwischen Gang und Außenhülle) */
+export function istRohbauZelle(layout: Layout, gx: number, gy: number): boolean {
+  if (layout.roomAt(gx, gy)) return false;
+  if (gx < 0 || gx >= WING_LEN) return false;
+  for (let w = 0; w < layout.wings; w++) {
+    const wy = w * WING_PITCH;
+    if ((gy >= wy - CELL_D && gy < wy) || (gy >= wy + 2 && gy < wy + 2 + CELL_D)) return true;
+  }
+  return false;
+}
 
 /** Ganze Welt (alle Räume, Hof, Mauer, Straße) oder nur der Zellenblock */
 export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?: Vorlagen, layoutIn?: Layout, mitFahrzeugen = true) {
@@ -38,24 +49,26 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
   };
   const M = layout.mauer;
   const imHof = (gx: number, gy: number) => gx >= M.x0 && gx < M.x1 && gy >= M.y0 && gy < M.y1;
+  const rohbau = (gx: number, gy: number) => ganz && istRohbauZelle(layout, gx, gy);
   for (let gx = A.x0; gx < A.x1; gx++) {
     for (let gy = A.y0; gy < A.y1; gy++) {
       const t = roomTypeAt(gx, gy);
       const k = (gx + gy) & 1;
       if (!t) {
-        // Gelände innerhalb der Mauer: Kies; sonst Rasen (liegt als Ebene darunter)
-        if (ganz && imHof(gx, gy)) s.box(gx + 0.5, -0.04, gy + 0.5, 1, 0.08, 1, k ? '#7b786d' : '#777469', 0, 0.004);
+        // Unbebaute Zellenbucht: dunkler Rohbeton; Gelände innerhalb der Mauer: Kies; sonst Rasen
+        if (rohbau(gx, gy)) s.kachel(gx + 0.5, gy + 0.5, 1, 1, k ? '#3d4045' : '#373a3f', 0);
+        else if (ganz && imHof(gx, gy)) s.kachel(gx + 0.5, gy + 0.5, 1, 1, k ? '#7b786d' : '#777469', 0);
         continue;
       }
       const f = BODEN[t] ?? [COL.bodenFlur, COL.bodenFlur2];
-      s.box(gx + 0.5, -0.04, gy + 0.5, 1, 0.08, 1, k ? f[0] : f[1], 0, 0.004);
+      s.kachel(gx + 0.5, gy + 0.5, 1, 1, k ? f[0] : f[1], 0);
     }
   }
   if (ganz) {
     // Basketballfeld-Linien, Straße mit Mittelstrich
     if (layout.props.some((p) => p.kind === 'korb')) {
       const px = (PLATZ.x0 + PLATZ.x1) / 2, pz = (PLATZ.y0 + PLATZ.y1) / 2, pw = PLATZ.x1 - PLATZ.x0, pd = PLATZ.y1 - PLATZ.y0;
-      s.box(px, 0.001, pz, pw, 0.01, pd, '#39474f', 0, 0.001); // Spielfeld, etwas heller als der Asphalt
+      s.kachel(px, pz, pw, pd, '#39474f', 0.004); // Spielfeld, etwas heller als der Asphalt
       const lin = '#cfcabd';
       for (const dz of [-1, 1]) s.box(px, 0.008, pz + dz * (pd / 2 - 0.03), pw, 0.01, 0.06, lin, 0, 0.001);
       for (const dx of [-1, 1]) s.box(px + dx * (pw / 2 - 0.03), 0.008, pz, 0.06, 0.01, pd, lin, 0, 0.001);
@@ -65,11 +78,11 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
       for (const dx of [-1, 1]) s.box(px + dx * (pw / 2 - 0.8), 0.008, pz, 0.05, 0.01, 1.9, lin, 0, 0.001); // Zone unter dem Korb
     }
     const sx = (STRASSE.x0 + STRASSE.x1) / 2, sl = STRASSE.y1 - STRASSE.y0;
-    s.box(sx, -0.1, (STRASSE.y0 + STRASSE.y1) / 2, STRASSE.x1 - STRASSE.x0, 0.1, sl, '#2c2f33', 0, 0.01);
+    s.kachel(sx, (STRASSE.y0 + STRASSE.y1) / 2, STRASSE.x1 - STRASSE.x0, sl, '#2c2f33', -0.05);
     for (let y = STRASSE.y0 + 2; y < STRASSE.y1; y += 3) s.box(sx, -0.04, y, 0.1, 0.02, 1.4, '#c9a02c', 0, 0.002);
     // Fahrzeughof: Asphalt mit Fahrspuren, Haltelinie und Wendemarkierung
     const F = FAHRZEUGHOF;
-    s.box((F.x0 + F.x1) / 2, -0.015, (F.y0 + F.y1) / 2, F.x1 - F.x0, 0.05, F.y1 - F.y0, '#3a3d42', 0, 0.01);
+    s.kachel((F.x0 + F.x1) / 2, (F.y0 + F.y1) / 2, F.x1 - F.x0, F.y1 - F.y0, '#3a3d42', 0.008);
     s.box(-12.4, 0.015, 6.5, 0.1, 0.01, 12.5, '#d8d4c8', 0, 0.002); // Haltelinie / Bordstein vor der Aufnahme
     for (let x = F.x0 + 1; x < -15; x += 2.5) s.box(x, 0.015, 2, 1.2, 0.01, 0.08, '#d8d4c8', 0, 0.002);
   }
@@ -106,39 +119,103 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     }
   };
   const typ = (t?: RoomType) => t;
+  const bekannteKanten = new Set<string>();
   for (const e of layout.wallEdges) {
+    bekannteKanten.add(edgeKey(e.gx, e.gy, e.axis));
     const mx = e.axis === 'x' ? e.gx : e.gx + 0.5;
     const my = e.axis === 'x' ? e.gy + 0.5 : e.gy;
     if (!inside(A, mx, my)) continue;
+    const ax = e.axis === 'x' ? e.gx - 1 : e.gx;
+    const ay = e.axis === 'x' ? e.gy : e.gy - 1;
+    const aTyp = typ(e.a);
+    const bTyp = typ(e.b);
+    const rohA = !aTyp && rohbau(ax, ay);
+    const rohB = !bTyp && rohbau(e.gx, e.gy);
     // Hof zum Gelände hin: nur Maschendraht, keine Wand
-    if ((typ(e.a) === 'hof' && !typ(e.b)) || (typ(e.b) === 'hof' && !typ(e.a))) {
+    if ((aTyp === 'hof' && !bTyp && !rohB) || (bTyp === 'hof' && !aTyp && !rohA)) {
       hofZaun(s, vorlagen, e, mx, my);
       continue;
     }
-    const ext = !typ(e.a) ? 'hinten' : !typ(e.b) ? 'vorn' : null;
-    const zelleFlur = (typ(e.a) === 'zelle' && typ(e.b) === 'flur') || (typ(e.a) === 'flur' && typ(e.b) === 'zelle');
-    const zelleZelle = typ(e.a) === 'zelle' && typ(e.b) === 'zelle';
+    const ext = !aTyp && !rohA ? 'hinten' : !bTyp && !rohB ? 'vorn' : null;
+    const zelleFlur = e.axis === 'y' && ((aTyp === 'zelle' && bTyp === 'flur') || (aTyp === 'flur' && bTyp === 'zelle'));
+    const zelleTrenn =
+      (aTyp === 'zelle' && (bTyp === 'zelle' || bTyp === 'flur' || rohB)) ||
+      (bTyp === 'zelle' && (aTyp === 'zelle' || aTyp === 'flur' || rohA));
     let h = H_NIEDRIG;
     let gitter = false;
     if (ext === 'hinten') h = H_HOCH;
     else if (ext === 'vorn') h = H_NIEDRIG;
-    else if (zelleFlur) { h = 1.25; gitter = true; }
-    else if (zelleZelle) h = H_TRENN;
-    else if (typ(e.a) === 'hof' || typ(e.b) === 'hof') h = typ(e.a) === 'hof' ? 1.3 : 0.5; // Küchen-/Kantinenwand zum Hof
-    else h = 0.8;
+    else if (zelleFlur) { h = 1.2; gitter = true; }
+    else if (zelleTrenn) h = H_TRENN;
+    else if (aTyp === 'hof' || bTyp === 'hof') h = aTyp === 'hof' ? (bTyp === 'duschen' ? 1.35 : 1.25) : 1.05; // Küchen-/Kantinen-/Duschwand zum Hof
+    else h = 1.05;
     wand(mx, my, 1, e.axis === 'y', h, gitter);
-    if (ext === 'hinten') stacheldraht(s, mx, my, e.axis === 'y', h);
     const [p1, p2] = e.axis === 'x' ? [[e.gx, e.gy], [e.gx, e.gy + 1]] : [[e.gx, e.gy], [e.gx + 1, e.gy]];
     post(p1[0], p1[1], h);
     post(p2[0], p2[1], h);
   }
-  // Türen sind beweglich (World3D baut sie aus `baueTuer`); hier stehen nur die Pfosten
+  // Außenhülle und Fundamentrippen für noch unbebaute Zellenbuchten
+  if (ganz) {
+    for (const d of layout.doors) bekannteKanten.add(edgeKey(d.gx, d.gy, d.axis));
+    for (let w = 0; w < layout.wings; w++) {
+      const wy = w * WING_PITCH;
+      const yNord = wy - CELL_D;
+      const ySued = wy + 2 + CELL_D;
+      for (let gx = 0; gx < WING_LEN; gx++) {
+        if (rohbau(gx, yNord) && !rohbau(gx, yNord - 1) && !roomTypeAt(gx, yNord - 1) && !bekannteKanten.has(edgeKey(gx, yNord, 'y'))) {
+          bekannteKanten.add(edgeKey(gx, yNord, 'y'));
+          wand(gx + 0.5, yNord, 1, true, H_HOCH, false);
+          post(gx, yNord, H_HOCH);
+          post(gx + 1, yNord, H_HOCH);
+        }
+        if (rohbau(gx, ySued - 1) && !rohbau(gx, ySued) && !roomTypeAt(gx, ySued) && !bekannteKanten.has(edgeKey(gx, ySued, 'y'))) {
+          bekannteKanten.add(edgeKey(gx, ySued, 'y'));
+          wand(gx + 0.5, ySued, 1, true, H_NIEDRIG, false);
+          post(gx, ySued, H_NIEDRIG);
+          post(gx + 1, ySued, H_NIEDRIG);
+        }
+      }
+      for (let gx = CELL_W; gx < WING_LEN; gx += CELL_W) {
+        for (const [y0, y1] of [[wy - CELL_D, wy], [wy + 2, wy + 2 + CELL_D]]) {
+          for (let gy = y0; gy < y1; gy++) {
+            if (rohbau(gx, gy) && rohbau(gx - 1, gy)) {
+              s.box(gx, 0.15, gy + 0.5, T * 0.85, 0.3, 1, '#585c62', 0, 0.004);
+            }
+          }
+        }
+      }
+    }
+  }
+  const tuerVorhanden = (gx: number, gy: number, kind: string) =>
+    layout.doors.some((x) => x.axis === 'x' && x.gx === gx && x.gy === gy && x.kind === kind);
+  // Türen sind beweglich (World3D baut sie aus `baueTuer`); hier stehen Pfosten und Türstürze
   for (const d of layout.doors) {
     if (!inside(A, d.cx, d.cy) || d.kind === 'tor') continue;
     // kein Mittelpfosten: das Schleusentor ist ein durchgehendes Gitter (Pfosten nur an den beiden Enden)
     const tor = d.gate ? layout.gates.find((g) => g.id === d.gate) : undefined;
-    if (tor) { post(d.gx, d.gy === tor.y0 ? tor.y0 : tor.y1, 1.25); continue; }
-    post(d.gx, d.gy, 1.25);
+    if (tor) {
+      post(d.gx, d.gy === tor.y0 ? tor.y0 : tor.y1, SCHLEUSE_H);
+      if (d.gy === tor.y0) {
+        s.box(tor.gx, SCHLEUSE_H + 0.06, (tor.y0 + tor.y1) / 2, T + 0.04, 0.12, tor.y1 - tor.y0 + 0.06, COL.wandKappe, 0, 0.008);
+      }
+      continue;
+    }
+    const hh = tuerHoehe(d.kind);
+    if (d.axis === 'x' && (d.kind === 'duschen' || d.kind === 'eingang')) {
+      const oben = tuerVorhanden(d.gx, d.gy - 1, d.kind);
+      const unten = tuerVorhanden(d.gx, d.gy + 1, d.kind);
+      if (!oben) post(d.gx, d.gy, hh);
+      if (!unten) post(d.gx, d.gy + 1, hh);
+      if (!oben && unten) s.box(d.gx, hh + 0.04, d.gy + 1, T + 0.04, 0.08, 2.04, COL.wandKappe, 0, 0.006);
+      continue;
+    }
+    if (d.axis === 'x') {
+      post(d.gx, d.gy, hh);
+      post(d.gx, d.gy + 1, hh);
+    } else {
+      post(d.gx, d.gy, hh);
+      post(d.gx + 1, d.gy, hh);
+    }
   }
   for (const [k, h] of postH) {
     const [x, y] = k.split(',').map(Number);
@@ -200,11 +277,11 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     }
   }
 
-  // Putzeimer, Mülltonne
-  s.cyl(6.4, 0.18, 1.55, 0.15, 0.12, 0.36, '#8a7a2a', 8);
-  s.cyl(6.4, 0.38, 1.55, 0.15, 0.15, 0.03, '#44484c', 8);
-  s.cyl(13.6, 0.26, 0.45, 0.2, 0.17, 0.52, '#3c4247', 8);
-  s.cyl(13.6, 0.53, 0.45, 0.21, 0.21, 0.04, '#2b2f33', 8);
+  // Putzeimer, Mülltonne (am Rand des vorderen Gangs, außerhalb der Wachen-Spur)
+  s.cyl(3.4, 0.18, 0.26, 0.15, 0.12, 0.36, '#8a7a2a', 8);
+  s.cyl(3.4, 0.38, 0.26, 0.15, 0.15, 0.03, '#44484c', 8);
+  s.cyl(2.6, 0.26, 1.76, 0.2, 0.17, 0.52, '#3c4247', 8);
+  s.cyl(2.6, 0.53, 1.76, 0.21, 0.21, 0.04, '#2b2f33', 8);
 
   if (ganz && mitFahrzeugen) {
     const gelb = (c: THREE.Color) => (c.r > 0.55 && c.g > 0.3 && c.b < 0.12 ? new THREE.Color('#cfd3d4') : c); // gelber Schulbus -> grauer Gefangenentransport
@@ -214,7 +291,6 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     if (vorlagen?.['garbage-truck']) s.modell(vorlagen['garbage-truck'].scene.clone(), -31.6, 26, 0, 0.62);
   }
   if (ganz) baueAnkunft(s, vorlagen, layout);
-  if (ganz && vorlagen?.['walk-through-security-arch']) s.modell(vorlagen['walk-through-security-arch'].scene.clone(), 1, -16, 0, 0.62);
   if (ganz) {
     if (vorlagen?.['perimeter-security-fence-run']) baueAussenzaun(s, vorlagen['perimeter-security-fence-run'].scene, layout);
     else zeichneZaun(s, layout.fenceEdges, layout.fencePosts, (x, y) => inside(A, x, y), 2.4, true);
@@ -298,11 +374,16 @@ function klo(s: Sammler, r: Rect) {
 function regal(s: Sammler, p: Prop) {
   const r = p.rect;
   const cx = (r.x0 + r.x1) / 2;
-  const z = r.y0 + 0.2;
-  s.box(cx, 0.55, z, 0.9, 0.06, 0.3, COL.holz, 0, 0.012);
-  s.box(cx, 0.28, z, 0.9, 0.56, 0.3, COL.holzHell, 0, 0.02);
-  s.box(cx, 0.28, z + 0.01, 0.82, 0.46, 0.3, '#7b5530', 0, 0.01);
-  for (let i = 0; i < 4; i++) s.box(cx - 0.3 + i * 0.12, 0.38, z + 0.08, 0.07, 0.2 + (i % 2) * 0.04, 0.16, ['#c9503a', '#4f8fc0', '#d8c15a', '#5d9b5a'][i], 0, 0.008);
+  const sued = !!p.flip;
+  const z = sued ? r.y1 - 0.2 : r.y0 + 0.2;
+  const front = sued ? -1 : 1;
+  const h = sued ? 0.5 : 0.56;
+  s.box(cx, h - 0.01, z, 0.9, 0.06, 0.3, COL.holz, 0, 0.012);
+  s.box(cx, h / 2, z, 0.9, h, 0.3, COL.holzHell, 0, 0.02);
+  s.box(cx, h / 2, z + front * 0.01, 0.82, h - 0.1, 0.3, '#7b5530', 0, 0.01);
+  for (let i = 0; i < 4; i++) {
+    s.box(cx - 0.3 + i * 0.12, h * 0.66, z + front * 0.08, 0.07, 0.18 + (i % 2) * 0.04, 0.16, ['#c9503a', '#4f8fc0', '#d8c15a', '#5d9b5a'][i], 0, 0.008);
+  }
 }
 
 function dusche(s: Sammler, p: Prop) {
@@ -311,29 +392,26 @@ function dusche(s: Sammler, p: Prop) {
   const sued = !!p.flip; // Reihe an der Südwand: Kopf zeigt nach Norden (zur Kamera hin sichtbar)
   const w = sued ? r.y1 - 0.08 : r.y0 + 0.08;
   const rich = sued ? -1 : 1; // Blick/Strahl in den Raum
-  // Fliesenwand dahinter
-  s.box(cx, 0.95, w - rich * 0.02, 0.94, 1.9, 0.05, '#c9d4d4', 0, 0.01);
-  s.box(cx, 1.9, w - rich * 0.02, 0.96, 0.05, 0.07, '#8f9a9a', 0, 0.01);
-  // Steigrohr, Bogen und Brausekopf an der Wand
-  s.box(cx, 0.8, w + rich * 0.05, 0.04, 1.6, 0.04, COL.chrom, 0, 0.01);
-  s.box(cx, 1.6, w + rich * 0.12, 0.04, 0.04, 0.2, COL.chrom, 0, 0.01);
-  s.box(cx, 1.55, w + rich * 0.24, 0.2, 0.05, 0.2, COL.chrom, 0, 0.02);
-  s.box(cx, 1.12, w + rich * 0.06, 0.1, 0.1, 0.05, COL.chrom, 0, 0.01); // Mischer
+  if (sued) {
+    // Vordere Cutaway-Wand: niedrige Fliesenleiste bündig zur Wand + schlankes Chromrohr, Raum bleibt einsehbar
+    s.box(cx, 0.25, w - rich * 0.02, 0.94, 0.5, 0.05, '#c9d4d4', 0, 0.01);
+    s.box(cx, 0.5, w - rich * 0.02, 0.96, 0.04, 0.07, '#8f9a9a', 0, 0.01);
+    s.box(cx, 0.48, w + rich * 0.05, 0.04, 0.96, 0.04, COL.chrom, 0, 0.01);
+    s.box(cx, 0.96, w + rich * 0.12, 0.04, 0.04, 0.2, COL.chrom, 0, 0.01);
+    s.box(cx, 0.92, w + rich * 0.24, 0.18, 0.04, 0.18, COL.chrom, 0, 0.02);
+    s.box(cx, 0.68, w + rich * 0.06, 0.09, 0.09, 0.05, COL.chrom, 0, 0.01);
+  } else {
+    // Nordwand: Fliesenwand unterhalb der Mauerkrone (1,30 m)
+    s.box(cx, 0.65, w - rich * 0.02, 0.94, 1.3, 0.05, '#c9d4d4', 0, 0.01);
+    s.box(cx, 1.3, w - rich * 0.02, 0.96, 0.05, 0.07, '#8f9a9a', 0, 0.01);
+    s.box(cx, 0.6, w + rich * 0.05, 0.04, 1.2, 0.04, COL.chrom, 0, 0.01);
+    s.box(cx, 1.2, w + rich * 0.12, 0.04, 0.04, 0.2, COL.chrom, 0, 0.01);
+    s.box(cx, 1.16, w + rich * 0.24, 0.2, 0.05, 0.2, COL.chrom, 0, 0.02);
+    s.box(cx, 0.92, w + rich * 0.06, 0.1, 0.1, 0.05, COL.chrom, 0, 0.01); // Mischer
+  }
   // Duschtasse mit Abfluss
   s.box(cx, 0.015, w + rich * 0.45, 0.86, 0.03, 0.8, '#6c9ba0', 0, 0.005);
   s.box(cx, 0.035, w + rich * 0.45, 0.14, 0.012, 0.14, '#23282b', 0, 0.002);
-}
-
-/** Stacheldraht: Draht mit Zacken und schrägen Pfosten oben auf der Mauer */
-function stacheldraht(s: Sammler, mx: number, my: number, quer: boolean, h: number) {
-  const y = h + 0.24;
-  s.box(mx, y, my, quer ? 1 : 0.02, 0.02, quer ? 0.02 : 1, '#1e2023', 0, 0.001);
-  s.box(mx, y - 0.1, my, quer ? 1 : 0.02, 0.02, quer ? 0.02 : 1, '#1e2023', 0, 0.001);
-  for (const o of [-0.45, 0, 0.45]) s.box(quer ? mx + o : mx, h + 0.13, quer ? my : my + o, 0.03, 0.26, 0.03, '#2a2d30', 0, 0.002);
-  for (let i = 0; i < 5; i++) {
-    const o = -0.4 + i * 0.2;
-    s.box(quer ? mx + o : mx, y - 0.05, quer ? my : my + o, 0.035, 0.035, 0.035, '#6e747a', 0.8, 0.001);
-  }
 }
 
 /**
@@ -387,23 +465,25 @@ function baueAnkunft(s: Sammler, v: Vorlagen | undefined, layout: Layout) {
   for (let i = 0; i < MAX_SCHALTER; i++) s.box(SCHALTER_X0 + i * SCHALTER_PITCH, 0.012, SCHALTER_STAND_Y, 0.7, 0.01, 0.7, '#c9a02c', 0, 0.001);
   s.box(-5, 0.012, 1.3, 5.4, 0.01, 0.06, '#c9a02c', 0, 0.001);
   aufnahmeKabinen(s);
-  // Wachhaus neben dem Tor (innen)
+  // Wachhaus und Schranke neben dem Tor (innen)
   m('security-gatehouse', M.x0 + 2.2, -1.8, Math.PI / 2, 0.36);
+  m('lifting-barrier-arm', M.x0 + 3.4, -0.35, 0, 0.55);
   // Absperrung entlang des Gehwegs vom Bus zur Aufnahme und Sicherheitsbogen an der Tür
   m('queue-barrier-stanchion-run', -10.2, -0.5, 0);
   m('queue-barrier-stanchion-run', -10.2, 2.6, 0);
   m('walk-through-security-arch', GATE_X + 0.5, 1, Math.PI / 2);
-  // Sirenen auf den Dächern der vier Eckwachtürme (Dach in 3,5 Höhe, Turm steht auf der Mauerecke)
+  // Sirenen auf den Dächern der vier Eckwachtürme (neben dem Suchscheinwerfer)
   if (v?.['pa-horn-post']) {
     for (const [cx, cy] of [[M.x0, M.y0], [M.x1, M.y0], [M.x0, M.y1], [M.x1, M.y1]]) {
-      s.modell(v['pa-horn-post'].scene.clone(), cx, cy, Math.PI / 4, 0.3, undefined, 3.45);
+      s.modell(v['pa-horn-post'].scene.clone(), cx + 0.35, cy - 0.35, Math.PI / 4, 0.22, undefined, 3.4);
     }
   }
-  m('speed-limit-sign', STRASSE_SPUR_X + 1.4, -4, Math.PI / 2, 0.5);
+  m('speed-limit-sign', STRASSE_SPUR_X - 1.3, -9, Math.PI / 2, 0.5);
 }
 
 /** Höhe der Gittertür je Türart */
-export const tuerHoehe = (kind: string) => (kind === 'tor' ? 2.4 : kind === 'schleuse' ? SCHLEUSE_H : kind === 'zelle' ? 1.25 : kind === 'feuertuer' ? 1.5 : 1.1);
+export const tuerHoehe = (kind: string) =>
+  kind === 'tor' ? 2.4 : kind === 'schleuse' ? SCHLEUSE_H : kind === 'eingang' ? 1.25 : 1.2;
 
 /** Gittertür (Rahmen + Stäbe), eine Kachel breit entlang +x, Drehpunkt im Ursprung */
 export function baueTuer(hh: number, kind = 'zelle', v?: Vorlagen): THREE.Mesh {
@@ -418,11 +498,11 @@ export function baueTuer(hh: number, kind = 'zelle', v?: Vorlagen): THREE.Mesh {
   return s.mesh();
 }
 
-/** Höhe der Schleusengitter (bis fast unter die Decke wie im Referenzfoto) */
-export const SCHLEUSE_H = 1.8;
+/** Höhe der Schleusengitter (passend zur Wand- und Türsturz-Höhe) */
+export const SCHLEUSE_H = 1.35;
 
 /**
- * Schleusengitter wie im Referenzfoto: Stahlrahmen, dichte senkrechte Stäbe, drei Querriegel.
+ * Schleusengitter: Stahlrahmen, dichte senkrechte Stäbe, zwei Querriegel.
  * Der bewegliche Flügel trägt zusätzlich einen dunklen Riegelbalken auf Hüfthöhe.
  */
 function schleusenGitter(beweglich: boolean): THREE.Mesh {
@@ -435,12 +515,12 @@ function schleusenGitter(beweglich: boolean): THREE.Mesh {
   s.box(0.5, H - 0.03, 0, 0.98, 0.06, 0.07, stahl, 0, 0.01);
   s.box(0.5, 0.04, 0, 0.98, 0.05, 0.07, stahl, 0, 0.01);
   // Querriegel
-  for (const y of [0.6, 1.15]) s.box(0.5, y, 0, 0.92, 0.04, 0.05, hell, 0, 0.01);
+  for (const y of [0.46, 0.92]) s.box(0.5, y, 0, 0.92, 0.04, 0.05, hell, 0, 0.01);
   // senkrechte Stäbe
   for (let i = 0; i < 8; i++) s.box(0.1 + i * 0.115, H / 2, 0, 0.03, H - 0.1, 0.03, hell, 0, 0.008);
   if (beweglich) {
-    s.box(0.5, 0.88, 0.0, 0.94, 0.14, 0.06, '#141618', 0, 0.01); // Riegelbalken
-    s.box(0.5, 0.88, 0.04, 0.2, 0.2, 0.03, '#2a2d30', 0, 0.01);  // Schlosskasten
+    s.box(0.5, 0.72, 0.0, 0.94, 0.12, 0.06, '#141618', 0, 0.01); // Riegelbalken
+    s.box(0.5, 0.72, 0.04, 0.18, 0.18, 0.03, '#2a2d30', 0, 0.01);  // Schlosskasten
   }
   return s.mesh();
 }
@@ -455,6 +535,7 @@ const TUER_ASSET: Record<string, { name: string; blatt: string; ohneSchloss?: bo
   duschen: { name: 'door-set-single', blatt: 'door-leaf' },
   bibliothek: { name: 'door-set-single', blatt: 'door-leaf' },
   feuertuer: { name: 'fire-door-set', blatt: 'door-leaf' },
+  eingang: { name: 'fire-door-set', blatt: 'door-leaf' },
 };
 const TUER_MASS = 0.62;
 
@@ -471,9 +552,16 @@ function tuerAsset(kind: string, v: Vorlagen): THREE.Mesh | null {
   b.updateWorldMatrix(true, true);
   const box = new THREE.Box3().setFromObject(b);
   const breite = box.max.x - box.min.x;
+  const hoehe = Math.max(0.1, box.max.y - box.min.y);
   const streck = 0.96 / (breite * TUER_MASS);
+  b.scale.y *= tuerHoehe(kind) / (hoehe * TUER_MASS);
+  // Orange-Rot der Feuertüren auf dunkles Stahlgrau umfärben (Orange gehört exklusiv den Häftlingen)
+  const farbe =
+    def.name === 'fire-door-set'
+      ? (c: THREE.Color) => (c.r > 0.4 && c.r > c.b * 1.7 ? new THREE.Color(kind === 'eingang' ? '#363e47' : '#45505b') : c)
+      : undefined;
   const s = new Sammler();
-  s.modell(b, 0.5, 0, 0, TUER_MASS, undefined, 0, streck);
+  s.modell(b, 0.5, 0, 0, TUER_MASS, farbe, 0, streck);
   return s.mesh();
 }
 
