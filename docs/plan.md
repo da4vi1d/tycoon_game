@@ -153,10 +153,12 @@ Auslöser: Davids Wunsch nach einer lebendigeren Welt. In einem großen Update u
 ### Phase 5 – Mehr Tiefe
 - Weitere Bedürfnisse: Freizeit (Hof), Gesundheit (Krankenstation)
 - Weitere Personaltypen: Hausmeister, Ärzte
-- Bauzeit für neue Räume
-- Zufällige Ereignisse (Inspektion, Schmuggel, Grippewelle …)
+- ✅ Bauzeit für neue Räume (Blöcke 120 s, Objekte je Stufe 30–90 s, 3 Bauslots gleichzeitig, `balance.ts`)
+- ✅ Zufällige Ereignisse: Inspektion, Schmuggel, Grippewelle (`ereignisse` in `balance.ts`, Banner unten im Spiel)
 - **Wohlfühl-Räume** (Pausenraum für Wachen usw.): kosten laufend Geld und bringen nur über die Bewertung etwas – deshalb zusammen mit ihr bauen (Davids Idee).
-- **Gefängnis-Bewertung** (Idee aus Phase 3): Das Gefängnis wird bewertet (z. B. Sterne/Inspektion). Dann zählt die Zufriedenheit auch, wenn der Stress schon bei 0 ist.
+- ✅ **Gefängnis-Bewertung** (Sterne 1–5 aus Zufriedenheit, Sauberkeit, Essen, Sicherheit, Ausstattung; Pauschale ±4 % je Stern über/unter 3; Anzeige oben in der Statusleiste).
+- ✅ **Einzel-Upgrades:** Bett, Regal, Fernseher je Zelle; je Block 3 Duschen, 3 Waschbecken, 3 Klos einzeln (Stufe 1–3); Aufträge-Leiste mit Belohnungen. Alte Spielstände werden migriert.
+- ✅ **Balancing-Bot** (`src/game/bot.test.ts`, Bericht in `/mnt/project-files/balancing/`): Mittelteil läuft zu schnell, spät fehlt eine Geldsenke (offen, Davids Entscheidung).
 
 ### Phase 6 – Prestige
 - Medium- und Maximum-Security als neue Standorte
