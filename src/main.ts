@@ -136,6 +136,42 @@ function staffStatus(id: StaffId): { text: string; short: boolean } {
   }
 }
 
+const UPGRADE_ROOM: Record<UpgradeId, Room['type'] | 'slot-block'> = {
+  zellen: 'zelle',
+  komfort: 'zelle',
+  regal: 'zelle',
+  fernseher: 'zelle',
+  block: 'slot-block',
+  kantine: 'kantine',
+  duschen: 'duschen',
+  generator: 'strom',
+  pumpe: 'wasser',
+  hof: 'hof',
+  basketball: 'hof',
+  gym: 'hof',
+  bibliothek: 'bibliothek',
+  ausruestung: 'wachraum',
+  aufnahme: 'aufnahme',
+  computer: 'aufnahme',
+  vertrag: 'verwaltung',
+};
+
+function spawnMoneyPopup(amount: number, target: Room['type'] | 'slot-block' = 'zelle') {
+  if (!world || Math.abs(amount) < 1) return;
+  const host = document.getElementById('world-overlays');
+  if (!host) return;
+  const pos = world.raumBildschirmPos(target) ?? world.raumBildschirmPos('aufnahme');
+  if (!pos) return;
+  const el = document.createElement('div');
+  el.className = `money-pop ${amount >= 0 ? 'plus' : 'minus'}`;
+  el.textContent = `${amount >= 0 ? '+' : '−'}${fmt.money(Math.abs(Math.round(amount)))}`;
+  el.style.left = `${pos.x + (Math.random() - 0.5) * 28}px`;
+  el.style.top = `${pos.y + (Math.random() - 0.5) * 14}px`;
+  host.append(el);
+  el.addEventListener('animationend', () => el.remove(), { once: true });
+  setTimeout(() => el.remove(), 1500);
+}
+
 /** Personal-Karte: wie viele angestellt, Gehalt, Einstellen / Entlassen */
 function makeStaffCard(id: StaffId): { el: HTMLElement; update: () => void } {
   const def = BALANCE.personal[id];
@@ -157,6 +193,7 @@ function makeStaffCard(id: StaffId): { el: HTMLElement; update: () => void } {
   const status = el.querySelector<HTMLElement>('.status')!;
   buy.addEventListener('click', () => {
     if (hire(state, id)) {
+      spawnMoneyPopup(-def.einstellKosten, id === 'koch' ? 'kantine' : 'wachraum');
       saves.save(state);
       render();
     }
@@ -198,7 +235,9 @@ function makeCard(id: UpgradeId): { el: HTMLElement; update: () => void } {
   const effect = el.querySelector<HTMLElement>('.effect')!;
   const button = el.querySelector<HTMLButtonElement>('.buy')!;
   button.addEventListener('click', () => {
+    const cost = upgradeCost(state, id);
     if (buyUpgrade(state, id)) {
+      spawnMoneyPopup(-cost, UPGRADE_ROOM[id]);
       saves.save(state);
       render();
     }
@@ -305,6 +344,7 @@ function syncWorld() {
     computers: state.levels.computer,
     power: powerOk(state),
     strike: state.strike,
+    stress: stress(state),
     condition: {
       ...Object.fromEntries(
         ['zelle', 'flur', 'kantine', 'duschen', 'strom', 'wasser', 'aufnahme', 'verwaltung', 'wachraum', 'hof', 'bibliothek'].map((t) => [t, roomCondition(state, t)]),
@@ -406,6 +446,12 @@ function renderSupply() {
           ? 'Wird knapp – bald Pumpen ausbauen.'
           : 'Läuft.',
   );
+  const topPower = $('top-power');
+  topPower.textContent = `${Math.round(powerDemand(state))}/${Math.round(powerSupply(state))}\u00a0kW`;
+  topPower.classList.toggle('negative', !powerOk(state));
+  const topWater = $('top-water');
+  topWater.textContent = `${Math.round(waterDemand(state))}/${Math.round(waterSupply(state))}`;
+  topWater.classList.toggle('negative', !waterOk(state));
   $('supply-info').textContent =
     `Betriebskosten ${fmt.money(utilitiesPerSecond(state) * 60)}/Min. Pumpen brauchen Strom: Fällt er aus, fließt auch kein Wasser.`;
   const badge = GROUPS.find((g) => g.id === 'versorgung')!.badge!;
@@ -466,8 +512,30 @@ function renderRiot() {
 // Läuft auch im Hintergrund-Tab (gedrosselt). Weil die Simulation mit echter
 // vergangener Zeit rechnet, geht dabei nichts verloren.
 
+let lastTickAt = Date.now();
+let popupAccum = 0;
+let popupTimer = 0;
+
 function tick() {
-  advanceTo(state, Date.now());
+  const now = Date.now();
+  const dtMs = now - lastTickAt;
+  lastTickAt = now;
+  const before = state.money;
+  advanceTo(state, now);
+  if (dtMs > 0 && dtMs < 3000) {
+    popupAccum += state.money - before;
+    popupTimer += dtMs;
+    if (popupTimer >= 2600) {
+      if (Math.abs(popupAccum) >= 1) {
+        spawnMoneyPopup(popupAccum, wholePrisoners(state) > 0 ? 'zelle' : 'aufnahme');
+      }
+      popupAccum = 0;
+      popupTimer = 0;
+    }
+  } else {
+    popupAccum = 0;
+    popupTimer = 0;
+  }
   render();
 }
 
@@ -537,6 +605,7 @@ function toggle(el: HTMLElement) {
 for (const g of GROUPS) g.button!.addEventListener('click', () => toggle(g.panel!));
 $('btn-staff').addEventListener('click', () => toggle(staffPanel));
 $('btn-menu').addEventListener('click', () => toggle(menu));
+$('room-close').addEventListener('click', closePanels);
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closePanels();
 });
@@ -549,6 +618,15 @@ let roomCards: { el: HTMLElement; update: () => void }[] = [];
 function onRoomClick(room: Room | null) {
   closePanels();
   tip.hidden = true;
+  if (room?.id === 'slot-block') {
+    openRoom = room;
+    roomCards = [makeCard('block')];
+    $('room-title').textContent = 'Neuer Zellenblock';
+    $('room-upgrade').replaceChildren(...roomCards.map((c) => c.el));
+    roomPanel.hidden = false;
+    updateRoomPanel();
+    return;
+  }
   if (room?.type === 'kueche') room = { ...room, type: 'kantine', name: 'Kantine & Küche', upgrade: 'kantine', staff: 'koch' };
   if (!room?.upgrade && !room?.staff) return;
   openRoom = room;
@@ -580,7 +658,9 @@ function onHover(room: Room | null, x: number, y: number) {
   }
   const klickbar = !!(room.upgrade || room.staff || room.type === 'kueche');
   const ruin = (room.type === 'hof' && state.levels.hof === 0) || (room.type === 'bibliothek' && state.levels.bibliothek === 0);
-  if (klickbar) {
+  if (room.id === 'slot-block') {
+    tip.innerHTML = `<strong>Neuer Zellenblock</strong> <span>klicken zum Bauen (${fmt.money(upgradeCost(state, 'block'))})</span>`;
+  } else if (klickbar) {
     tip.innerHTML = `<strong>${room.name}${ruin ? ' (Ruine)' : ''}</strong> <span>klicken zum ${ruin ? 'Renovieren' : room.type === 'zelle' ? 'Ausbauen' : 'Verbessern'}</span>`;
   } else {
     const hinweis = RAUM_HINWEIS[room.type] ?? 'Funktionsraum';
@@ -595,6 +675,9 @@ function onHover(room: Room | null, x: number, y: number) {
 }
 
 function roomInfoText(room: Room): string {
+  if (room.id === 'slot-block') {
+    return `Freier Bauplatz für Block ${blocks(state) + 1} (${BALANCE.bettenProBlock} zusätzliche Betten inkl. Duschraum).`;
+  }
   switch (room.type) {
     case 'zelle':
       return `${blocks(state)} ${blocks(state) === 1 ? 'Block' : 'Blöcke'} · ${world?.info.cells ?? 0} Zellen · ${capacity(state)} von max. ${maxBeds(state)} Betten · ${wholePrisoners(state)} belegt. Schlafmangel ${sleepLack(state)}\u00a0%, Zufriedenheit ${happiness(state)}\u00a0%.`;

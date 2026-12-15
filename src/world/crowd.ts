@@ -165,7 +165,7 @@ const GATE_STANDOFF = 0.4;
 export class Crowd {
   persons: Person[] = [];
   private nextUid = 0;
-  private extraWalkers: { x: number; y: number; waiting: string | null }[] = [];
+  private extraWalkers: { x: number; y: number; dir?: Dir; moving?: boolean; waiting: string | null }[] = [];
   private layout: Layout;
   private gateStates = new Map<string, GateState>();
   private schedule: Schedule = { meal: false, night: false, shower: false };
@@ -194,7 +194,7 @@ export class Crowd {
   }
 
   /** Wachenliste für gemeinsame Schleusensteuerung anbinden */
-  registerWatchers(watchers: { x: number; y: number; waiting: string | null }[]): void {
+  registerWatchers(watchers: { x: number; y: number; dir?: Dir; moving?: boolean; waiting: string | null }[]): void {
     this.extraWalkers = watchers;
   }
 
@@ -252,7 +252,7 @@ export class Crowd {
         gs.since += dt;
         if (gs.mass) continue;
         const partnerWill = !!partner && wartet(partner.gate);
-        if (gs.since > 1.2 && !naeher(g, 0.7) && (!(req || naeher(g, 1.4)) || partnerWill)) {
+        if (gs.since > 2.0 && !naeher(g, 0.7) && (!(req || naeher(g, 1.4)) || partnerWill)) {
           gs.open = false;
           gs.since = 0;
           gs.buzz = 0;
@@ -370,9 +370,8 @@ export class Crowd {
   }
 
   private bibFace(spot: { y: number }): Dir | undefined {
-    if (Math.abs(spot.y - (-11.9)) < 0.1 || Math.abs(spot.y - (-8.5)) < 0.1) return 'SW';
-    if (Math.abs(spot.y - (-10.5)) < 0.1 || Math.abs(spot.y - (-7.1)) < 0.1) return 'NE';
-    return undefined;
+    const dy = spot.y - BIB_LANE_Y;
+    return dy < -1.7 || (dy > 0 && dy < 1.7) ? 'SW' : 'NE';
   }
 
   /** Wege zwischen Zelle und Hof / Bibliothek – laufen durch den offenen Schiebeflügel auf freien Linien */
@@ -411,6 +410,27 @@ export class Crowd {
     for (const p of this.everyone()) {
       if (p.delay > 0) continue;
       if (Math.abs(p.x - x) <= r && Math.abs(p.y - y) <= r) return true;
+    }
+    return false;
+  }
+
+  /** Läuft gerade jemand aktiv auf eine Tür (Mitte (cx, cy), Wandachse `axis`) zu bzw. hindurch? */
+  anyoneCrossingDoor(cx: number, cy: number, axis: 'x' | 'y'): boolean {
+    const check = (x: number, y: number, dir?: Dir, moving?: boolean) => {
+      if (!moving) return false;
+      if (axis === 'x') {
+        if (dir !== 'SE' && dir !== 'NW') return false;
+        return Math.abs(x - cx) <= 1.0 && Math.abs(y - cy) <= 0.55;
+      }
+      if (dir !== 'SW' && dir !== 'NE') return false;
+      return Math.abs(y - cy) <= 1.0 && Math.abs(x - cx) <= 0.55;
+    };
+    for (const p of this.everyone()) {
+      if (p.delay > 0) continue;
+      if (check(p.x, p.y, p.dir, p.moving)) return true;
+    }
+    for (const w of this.extraWalkers) {
+      if (check(w.x, w.y, w.dir, w.moving)) return true;
     }
     return false;
   }
@@ -627,10 +647,10 @@ export class Crowd {
 
   /** In der Umkleide: Spinde an der Nordwand, Abgabe-Tresen an der Ostseite. Ausgang durch die Westtür in den Querflur. */
   private inUmkleide(abgabe: boolean, tag: 'umgezogen' | 'zivil'): Pt[] {
-    const p: Pt[] = [{ x: UMKLEIDE_DOOR_O, y: -17.3 }];
-    if (abgabe) p.push({ x: -5.3, y: -17.3, pause: 3.5, face: 'NE', tag: 'abgabe' });
-    p.push({ x: -9, y: -17.3 }, { x: -9, y: -19.4, pause: 4.5, face: 'NE', tag });
-    p.push({ x: -9, y: -17.3 }, { x: UMKLEIDE_DOOR_W, y: -17.3 }, { x: UMKLEIDE_DOOR_W, y: NORD_LANE_W });
+    const p: Pt[] = [{ x: UMKLEIDE_DOOR_O, y: -22.3 }];
+    if (abgabe) p.push({ x: -5.3, y: -22.3, pause: 3.5, face: 'NE', tag: 'abgabe' });
+    p.push({ x: -9, y: -22.3 }, { x: -9, y: -24.4, pause: 4.5, face: 'NE', tag });
+    p.push({ x: -9, y: -22.3 }, { x: UMKLEIDE_DOOR_W, y: -22.3 }, { x: UMKLEIDE_DOOR_W, y: NORD_LANE_W });
     return p;
   }
 
@@ -719,9 +739,9 @@ export class Crowd {
     // Krankenstation: Tür im Süden des Querflurs, Untersuchung direkt vor dem Arzt an der Liege
     path.push(
       { x: KRANK_DOOR_X, y: NORD_LANE_W },
-      { x: KRANK_DOOR_X, y: -10 },
-      { x: -18.5, y: -9.1, pause: 5.5, face: 'SW', tag: 'untersucht' },
-      { x: KRANK_DOOR_X, y: -10 },
+      { x: KRANK_DOOR_X, y: -15 },
+      { x: -18.5, y: -14.1, pause: 5.5, face: 'SW', tag: 'untersucht' },
+      { x: KRANK_DOOR_X, y: -15 },
       { x: KRANK_DOOR_X, y: NORD_LANE_O },
       { x: -5, y: NORD_LANE_O },
       { x: SPINE_X, y: NORD_LANE_O },

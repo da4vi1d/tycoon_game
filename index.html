@@ -8,8 +8,50 @@
   </head>
   <body>
     <div id="app">
+      <header id="top-bar" aria-label="Status">
+        <div class="stats">
+          <div class="stat stat-money" title="Kontostand">
+            <span class="label">Kasse</span>
+            <span class="value" id="money"></span>
+          </div>
+          <div class="stat" title="Spieltag und Uhrzeit (ein Tag dauert 12 Minuten)">
+            <span class="label" id="day"></span>
+            <span class="value" id="clock"></span>
+          </div>
+          <div class="stat" title="Einnahmen minus Gehälter, pro Minute">
+            <span class="label" id="income-label">Einnahmen</span>
+            <span class="value" id="income"></span>
+          </div>
+          <div class="stat" title="Belegte Betten / Betten gesamt">
+            <span class="label">Häftlinge</span>
+            <span class="value" id="prisoners"></span>
+          </div>
+          <div class="stat" title="Neuzugänge pro Minute">
+            <span class="label">Aufnahme</span>
+            <span class="value" id="intake"></span>
+          </div>
+          <div class="stat" title="Stress der Häftlinge (aus Hunger, Dreck, Schlafmangel und fehlenden Wachen, minus Zufriedenheit). Hoher Stress: der Staat kürzt die Pauschale">
+            <span class="label">Stress</span>
+            <span class="value" id="stress"></span>
+          </div>
+          <div class="stat" title="Unruhe: füllt sich, wenn der Stress über 50 % liegt (Wachen bremsen). Bei 100 % gibt es einen Riot">
+            <span class="label">Unruhe</span>
+            <span class="value" id="unrest"></span>
+          </div>
+          <div class="stat" title="Stromverbrauch gegen Erzeugung">
+            <span class="label">Strom</span>
+            <span class="value" id="top-power"></span>
+          </div>
+          <div class="stat" title="Wasserverbrauch gegen Förderung">
+            <span class="label">Wasser</span>
+            <span class="value" id="top-water"></span>
+          </div>
+        </div>
+      </header>
+
       <main id="world" aria-label="Gefängnis">
         <div id="vignette" class="vignette"></div>
+        <div id="world-overlays" class="world-overlays" aria-hidden="true"></div>
         <div id="world-hud" class="world-hud" aria-label="Kamera">
           <button id="zoom-out" title="Rauszoomen (−)" aria-label="Rauszoomen">−</button>
           <span id="zoom-level" title="Zoom">2×</span>
@@ -23,7 +65,10 @@
       </main>
 
       <section id="room-panel" class="popover popover-left" hidden aria-label="Raum">
-        <h2 id="room-title"></h2>
+        <div class="panel-head">
+          <h2 id="room-title"></h2>
+          <button id="room-close" class="icon panel-close" title="Schließen (Esc)" aria-label="Schließen">×</button>
+        </div>
         <p id="room-info" class="room-info"></p>
         <div id="room-upgrade" class="upgrades"></div>
       </section>
@@ -61,36 +106,6 @@
       </nav>
 
       <footer id="bar">
-        <div class="stats">
-          <div class="stat stat-money" title="Kontostand">
-            <span class="label">Kasse</span>
-            <span class="value" id="money"></span>
-          </div>
-          <div class="stat" title="Spieltag und Uhrzeit (ein Tag dauert 12 Minuten)">
-            <span class="label" id="day"></span>
-            <span class="value" id="clock"></span>
-          </div>
-          <div class="stat" title="Einnahmen minus Gehälter, pro Minute">
-            <span class="label" id="income-label">Einnahmen</span>
-            <span class="value" id="income"></span>
-          </div>
-          <div class="stat" title="Belegte Betten / Betten gesamt">
-            <span class="label">Häftlinge</span>
-            <span class="value" id="prisoners"></span>
-          </div>
-          <div class="stat" title="Neuzugänge pro Minute">
-            <span class="label">Aufnahme</span>
-            <span class="value" id="intake"></span>
-          </div>
-          <div class="stat" title="Stress der Häftlinge (aus Hunger, Dreck, Schlafmangel und fehlenden Wachen, minus Zufriedenheit). Hoher Stress: der Staat kürzt die Pauschale">
-            <span class="label">Stress</span>
-            <span class="value" id="stress"></span>
-          </div>
-          <div class="stat" title="Unruhe: füllt sich, wenn der Stress über 50 % liegt (Wachen bremsen). Bei 100 % gibt es einen Riot">
-            <span class="label">Unruhe</span>
-            <span class="value" id="unrest"></span>
-          </div>
-        </div>
         <div class="actions">
           <!-- Gruppen-Knöpfe (Icon + Name + Badge) fügt main.ts vor „Personal“ ein -->
           <button id="btn-staff" class="group"><span class="ico-slot" data-icon="personal"></span>Personal <span id="staff-badge" class="badge badge-alert" hidden>!</span></button>
