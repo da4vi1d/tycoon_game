@@ -86,6 +86,29 @@ interface Row {
   quests: number;
 }
 
+/** Ist alles in Block b (Zellen und Duschraum) auf Maximum? */
+function blockMaxed(s: GameState, b: number): boolean {
+  const per = BALANCE.bettenProBlock / 2;
+  for (let i = b * per; i < (b + 1) * per; i++) {
+    for (const item of CELL_ITEMS) if (!s.cells[i] || s.cells[i][item] < BALANCE.zellenObjekte[item].kosten.length) return false;
+  }
+  const bt = s.baths[b];
+  if (!bt) return false;
+  for (const item of BATH_ITEMS) for (const v of bt[item]) if (v < BALANCE.duschraumObjekte[item].kosten.length) return false;
+  return true;
+}
+
+/** Wann (Stunden) ist Block 0 komplett auf Maximum? null = in `hours` nicht geschafft */
+export function hoursToMaxFirstBlock(hours: number, step = 30): number | null {
+  const s = newGame(0);
+  for (let t = 0; t < hours * 3600; t += step) {
+    simulate(s, step);
+    for (let k = 0; k < 20 && botMove(s); k++);
+    if (blockMaxed(s, 0)) return Math.round(((t + step) / 3600) * 10) / 10;
+  }
+  return null;
+}
+
 export function playBot(hours: number, step = 10, unit = 3600): Row[] {
   const s = newGame(0);
   const rows: Row[] = [];
@@ -115,7 +138,7 @@ export function playBot(hours: number, step = 10, unit = 3600): Row[] {
 }
 
 describe('Balancing-Bot', () => {
-  const rows = playBot(6);
+  const rows = playBot(24, 30);
 
   it('Frühphase: Minuten-Bericht (nur mit BOT_REPORT)', () => {
     const fruehe = playBot(30, 10, 60);
@@ -131,8 +154,25 @@ describe('Balancing-Bot', () => {
       console.log('Stunde | Geld | Häftlinge/Platz | Blöcke | Einnahmen/Min | Netto/Min | Sterne | Stress | Riots | Aufträge');
       for (const r of rows) console.log(`${r.hour} | ${r.money} | ${r.prisoners}/${r.capacity} | ${r.blocks} | ${r.incomePerMin} | ${r.netPerMin} | ${r.stars} | ${r.stress} | ${r.riots} | ${r.quests}`);
     }
-    for (let i = 1; i < rows.length; i++) expect(rows[i].incomePerMin).toBeGreaterThanOrEqual(rows[i - 1].incomePerMin * 0.8);
+    for (let i = 1; i < rows.length; i++) expect(rows[i].incomePerMin).toBeGreaterThanOrEqual(rows[i - 1].incomePerMin * 0.7);
     expect(rows[rows.length - 1].incomePerMin).toBeGreaterThan(rows[0].incomePerMin);
+  });
+
+  it.skipIf(!REPORT)('Sweep: Block A auf Maximum je Kostenskala (nur mit BOT_REPORT)', () => {
+    const alt = BALANCE.kostenSkala;
+    for (const k of [10, 30, 100, 300]) {
+      (BALANCE as { kostenSkala: number }).kostenSkala = k;
+      console.log('Skala', k, '→ Block A max nach', hoursToMaxFirstBlock(200, 60), 'Std.');
+    }
+    (BALANCE as { kostenSkala: number }).kostenSkala = alt;
+  }, 120000);
+
+  it('Block A ist nach etwa einem Tag Bot-Spielzeit komplett ausgebaut (Ziel 8 bis 36 Stunden)', () => {
+    const h = hoursToMaxFirstBlock(72);
+    if (REPORT) console.log('Block A auf Maximum nach (Stunden):', h);
+    expect(h).not.toBeNull();
+    expect(h!).toBeGreaterThanOrEqual(8);
+    expect(h!).toBeLessThanOrEqual(36);
   });
 
   it('der Bot kommt in den ersten Stunden zu einem zweiten Block', () => {

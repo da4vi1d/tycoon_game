@@ -217,6 +217,7 @@ export function happiness(s: GameState): number {
   const f = BALANCE.freizeit;
   return Math.min(
     100,
+    Math.max(0, cellAverage(s, 'bett') - 2) * BALANCE.bettKomfort +
     cellAverage(s, 'regal') * z.regal.wirkung +
       cellAverage(s, 'fernseher') * z.fernseher.wirkung +
       s.levels.basketball * f.basketball.zufrieden +
@@ -539,8 +540,21 @@ export function supplyProblem(s: GameState): SupplyProblem {
 }
 
 /** Betriebskosten für Strom und Wasser in € pro Sekunde */
+/** Alle ausgebauten Objektstufen zusammen (Grundlage für den Unterhalt) */
+export function totalObjectLevels(s: GameState): number {
+  let n = 0;
+  for (const c of s.cells) n += c.bett + c.regal + c.fernseher;
+  for (const b of s.baths) for (const item of BATH_ITEMS) for (const v of b[item]) n += v;
+  return n;
+}
+
+/** Unterhalt der Ausbauten, € pro Sekunde */
+export function maintenancePerSecond(s: GameState): number {
+  return (totalObjectLevels(s) * BALANCE.unterhaltProStufeProMinute) / 60;
+}
+
 export function utilitiesPerSecond(s: GameState): number {
-  return (powerDemand(s) * BALANCE.stromPreisProMinute + waterDemand(s) * BALANCE.wasserPreisProMinute) / 60;
+  return (powerDemand(s) * BALANCE.stromPreisProMinute + waterDemand(s) * BALANCE.wasserPreisProMinute) / 60 + maintenancePerSecond(s);
 }
 
 /** Rechnung für `dt` Sekunden zahlen. Alles oder nichts: Wer nicht zahlen kann, sitzt im Dunkeln. */
@@ -748,10 +762,16 @@ export function targetQueued(s: GameState, t: Target): boolean {
   return s.builds.some((b) => b.key === k);
 }
 
+/** In welchem Block steht das Ziel? (12 Zellen je Block) */
+function targetBlock(t: Target): number {
+  return t.t === 'cell' ? Math.floor(t.i / (BALANCE.bettenProBlock / 2)) : t.t === 'bath' ? t.b : 0;
+}
+
 export function targetCost(s: GameState, t: Target): number {
   if (t.t === 'block') return upgradeCost(s, 'block');
   const list = t.t === 'cell' ? BALANCE.zellenObjekte[t.item].kosten : BALANCE.duschraumObjekte[t.item].kosten;
-  return list[Math.min(targetLevel(s, t), list.length - 1)];
+  const base = list[Math.min(targetLevel(s, t), list.length - 1)];
+  return Math.ceil(base * BALANCE.kostenSkala * Math.pow(BALANCE.kostenProBlock, targetBlock(t)));
 }
 
 export function targetDuration(s: GameState, t: Target): number {

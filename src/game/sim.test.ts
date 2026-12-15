@@ -49,6 +49,8 @@ import {
   payUtilities,
   powerDemand,
   prisonRating,
+  maintenancePerSecond,
+  totalObjectLevels,
   triggerEvent,
   advanceEvents,
   nextEventId,
@@ -431,11 +433,11 @@ describe('Schlaf & Zellen-Ausstattung', () => {
 describe('Bauzeit, Bauslots & Aufträge', () => {
   it('bezahlt wird sofort, die Stufe kommt erst nach der Bauzeit', () => {
     const s = newGame(0);
-    s.money = 1000;
+    s.money = 1e5;
     const t = { t: 'cell', i: 0, item: 'bett' } as const;
     const kosten = targetCost(s, t);
     expect(buyTarget(s, t)).toBe(true);
-    expect(s.money).toBe(1000 - kosten);
+    expect(s.money).toBe(1e5 - kosten);
     simulate(s, BALANCE.zellenObjekte.bett.dauer[0] - 1);
     expect(cellLevel(s, 0, 'bett')).toBe(0);
     simulate(s, 2);
@@ -490,6 +492,47 @@ describe('Bauzeit, Bauslots & Aufträge', () => {
     expect(s.money).toBe(geld + q.belohnung);
     expect(claimQuest(s, q.index)).toBe(false);
     expect(activeQuests(s).every((x) => x.index !== q.index)).toBe(true);
+  });
+});
+
+describe('Kosten, Stufen 4/5 und Unterhalt', () => {
+  it('Ausbau in späteren Blöcken ist teurer (Faktor kostenProBlock je Block)', () => {
+    const s = full(48);
+    const a = targetCost(s, { t: 'cell', i: 0, item: 'bett' });
+    const b = targetCost(s, { t: 'cell', i: 12, item: 'bett' });
+    expect(b).toBeCloseTo(a * BALANCE.kostenProBlock, -1);
+    const c = targetCost(s, { t: 'bath', b: 1, item: 'klo', slot: 0 });
+    const d = targetCost(s, { t: 'bath', b: 0, item: 'klo', slot: 0 });
+    expect(c).toBeGreaterThan(d);
+  });
+
+  it('Bett, Dusche und Klo gehen bis Stufe 5, Waschbecken nur bis 3', () => {
+    expect(BALANCE.zellenObjekte.bett.kosten).toHaveLength(5);
+    expect(BALANCE.duschraumObjekte.dusche.kosten).toHaveLength(5);
+    expect(BALANCE.duschraumObjekte.klo.kosten).toHaveLength(5);
+    expect(BALANCE.duschraumObjekte.waschbecken.kosten).toHaveLength(3);
+    for (const o of [BALANCE.zellenObjekte.bett, BALANCE.duschraumObjekte.dusche, BALANCE.duschraumObjekte.klo]) {
+      expect(o.dauer).toHaveLength(o.kosten.length);
+      for (let i = 1; i < o.kosten.length; i++) expect(o.kosten[i]).toBeGreaterThan(o.kosten[i - 1]);
+    }
+  });
+
+  it('Betten ab Stufe 3 bringen Zufriedenheit, der Schlafmangel bleibt bei 0', () => {
+    const s = newGame(0);
+    setBeds(s, 2);
+    const z2 = happiness(s);
+    setBeds(s, 5);
+    expect(sleepLack(s)).toBe(0);
+    expect(happiness(s)).toBeCloseTo(z2 + 3 * BALANCE.bettKomfort);
+  });
+
+  it('jede ausgebaute Stufe kostet Unterhalt, der in der Rechnung steckt', () => {
+    const s = newGame(0);
+    const vorher = maintenancePerSecond(s);
+    s.cells[0].bett = 5;
+    expect(totalObjectLevels(s)).toBeGreaterThanOrEqual(5);
+    expect(maintenancePerSecond(s) - vorher).toBeCloseTo((5 * BALANCE.unterhaltProStufeProMinute) / 60);
+    expect(utilitiesPerSecond(s)).toBeGreaterThanOrEqual(maintenancePerSecond(s));
   });
 });
 
