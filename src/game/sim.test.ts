@@ -48,6 +48,8 @@ import {
   ensureSupply,
   payUtilities,
   powerDemand,
+  prisonRating,
+  ratingFactor,
   powerOk,
   powerSupply,
   supplyProblem,
@@ -70,7 +72,7 @@ describe('Simulation', () => {
     const b = newGame(0);
     simulate(a, 600);
     for (let i = 0; i < 6000; i++) simulate(b, 0.1);
-    expect(a.money).toBeCloseTo(b.money, 0);
+    expect(Math.abs(a.money - b.money)).toBeLessThan(2); // Sterne und Stress rechnen mit dem Stand zu Schrittbeginn
     expect(a.prisoners).toBeCloseTo(b.prisoners, 6);
   });
 
@@ -267,14 +269,15 @@ describe('Kantine & Hunger', () => {
   it('Stress kürzt die Pauschale', () => {
     const s = full(10);
     s.staff.wache = 1; // bewacht, damit nur die Bedürfnisse zählen
-    const voll = incomePerSecond(s);
+    const ohneStern = (x: ReturnType<typeof newGame>) => incomePerSecond(x) / ratingFactor(x); // Sterne hier außen vor
+    const voll = ohneStern(s);
     setBeds(s, 2); // Schlaf außen vor
-    const satt = incomePerSecond(s);
+    const satt = ohneStern(s);
     s.hunger = 100;
     s.dirt = 100;
     const g = BALANCE.stressGewichte;
     expect(stress(s)).toBeCloseTo(100 * (g.hunger + g.dreck));
-    expect(incomePerSecond(s)).toBeCloseTo(satt * (1 - BALANCE.stressPauschaleAbzug * (g.hunger + g.dreck)));
+    expect(ohneStern(s)).toBeCloseTo(satt * (1 - BALANCE.stressPauschaleAbzug * (g.hunger + g.dreck)));
     s.dirt = 0;
     expect(stress(s)).toBeCloseTo(100 * BALANCE.stressGewichte.hunger);
     expect(voll).toBeLessThan(satt); // ohne Komfort: etwas Grundstress durch Schlafmangel
@@ -484,6 +487,56 @@ describe('Bauzeit, Bauslots & Aufträge', () => {
     expect(s.money).toBe(geld + q.belohnung);
     expect(claimQuest(s, q.index)).toBe(false);
     expect(activeQuests(s).every((x) => x.index !== q.index)).toBe(true);
+  });
+});
+
+describe('Gefängnis-Bewertung', () => {
+  it('Sterne liegen zwischen 1 und 5 und die Gewichte ergeben 1', () => {
+    const g = BALANCE.bewertung.gewichte;
+    expect(g.zufrieden + g.sauber + g.essen + g.sicherheit + g.ausstattung).toBeCloseTo(1);
+    const s = full(24);
+    const r = prisonRating(s);
+    expect(r.stars).toBeGreaterThanOrEqual(1);
+    expect(r.stars).toBeLessThanOrEqual(5);
+  });
+
+  it('Verwahrlosung senkt die Sterne, Ausbau hebt sie', () => {
+    const s = full(24);
+    s.staff.wache = 4;
+    s.staff.koch = 3;
+    const gut = prisonRating(s).stars;
+    s.hunger = 100;
+    s.dirt = 100;
+    const schlecht = prisonRating(s).stars;
+    expect(schlecht).toBeLessThan(gut);
+    s.hunger = 0;
+    s.dirt = 0;
+    setBeds(s, 2);
+    for (const c of s.cells) { c.regal = 1; c.fernseher = 1; }
+    expect(prisonRating(s).stars).toBeGreaterThan(gut);
+  });
+
+  it('die Pauschale steigt mit den Sternen: 3 Sterne = Faktor 1', () => {
+    const s = full(24);
+    s.staff.wache = 4;
+    const f = ratingFactor(s);
+    expect(f).toBeCloseTo(1 + BALANCE.bewertung.bonusProStern * (prisonRating(s).stars - 3));
+    s.hunger = 100;
+    s.dirt = 100;
+    expect(ratingFactor(s)).toBeLessThan(f);
+  });
+
+  it('Zufriedenheit lohnt sich auch bei Stress 0', () => {
+    const s = full(24);
+    s.staff.wache = 4;
+    s.staff.koch = 3;
+    setBeds(s, 2);
+    s.hunger = 0;
+    s.dirt = 0;
+    expect(stress(s)).toBe(0);
+    const vorher = incomePerSecond(s);
+    for (const c of s.cells) { c.regal = 1; c.fernseher = 1; }
+    expect(incomePerSecond(s)).toBeGreaterThan(vorher);
   });
 });
 

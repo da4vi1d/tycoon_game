@@ -285,6 +285,16 @@ export const BALANCE = {
     bibliothek: [1, 2, 2],
   } as Record<string, number[]>,
 
+  // ---------- Gefängnis-Bewertung (Sterne) ----------
+  bewertung: {
+    /** Wie stark jeder Teil zählt (zusammen 1). Alles wird auf 0–100 gebracht, daraus ergeben sich 1–5 Sterne. */
+    gewichte: { zufrieden: 0.25, sauber: 0.2, essen: 0.2, sicherheit: 0.2, ausstattung: 0.15 },
+    /** Pauschale: +/- so viel je Stern über oder unter 3 Sternen (0.04 → 5 Sterne = +8 %, 1 Stern = −8 %) */
+    bonusProStern: 0.04,
+    /** Für die Ausstattung zählen diese Räume (Zustand 0–3, siehe `zustandSchwellen`) */
+    ausstattungRaeume: ['zelle', 'duschen', 'kantine'] as string[],
+  },
+
   // ---------- Einzel-Upgrades: Zellen und Duschräume, mit Bauzeit ----------
   // Jede Zelle und jedes Objekt im Duschraum wird einzeln ausgebaut. Kosten und Dauer je Stufe stehen in den Listen
   // (erster Eintrag = Stufe 1, zweiter = Stufe 2 …). Dauer in Sekunden. Hier balancierst du.

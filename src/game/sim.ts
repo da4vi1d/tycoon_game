@@ -292,10 +292,42 @@ export function stressFactor(s: GameState): number {
   return 1 - BALANCE.stressPauschaleAbzug * (stress(s) / 100);
 }
 
+// ---------- Gefängnis-Bewertung ----------
+
+export interface Rating {
+  /** Die fünf Teile, je 0–100 */
+  parts: { zufrieden: number; sauber: number; essen: number; sicherheit: number; ausstattung: number };
+  /** Gesamt, 0–100 */
+  score: number;
+  /** Sterne, 1–5 (mit Kommastellen) */
+  stars: number;
+}
+
+/** Wie gut ist das Gefängnis? Baut auf Zufriedenheit, Hunger, Dreck, Wachen/Unruhe und dem Zustand der Räume auf */
+export function prisonRating(s: GameState): Rating {
+  const rooms = BALANCE.bewertung.ausstattungRaeume;
+  const zustand = rooms.reduce((a, r) => a + Math.max(0, roomCondition(s, r)), 0) / Math.max(1, rooms.length);
+  const parts = {
+    zufrieden: Math.min(100, happiness(s) + freizeitStress(s)),
+    sauber: 100 - s.dirt,
+    essen: 100 - s.hunger,
+    sicherheit: Math.max(0, guardCover(s) * 100 - s.unrest * 0.5),
+    ausstattung: (zustand / 3) * 100,
+  };
+  const g = BALANCE.bewertung.gewichte;
+  const score = Math.max(0, Math.min(100, parts.zufrieden * g.zufrieden + parts.sauber * g.sauber + parts.essen * g.essen + parts.sicherheit * g.sicherheit + parts.ausstattung * g.ausstattung));
+  return { parts, score, stars: 1 + (score / 100) * 4 };
+}
+
+/** Faktor auf die Pauschale: 1 bei 3 Sternen, darüber mehr, darunter weniger */
+export function ratingFactor(s: GameState): number {
+  return 1 + BALANCE.bewertung.bonusProStern * (prisonRating(s).stars - 3);
+}
+
 /** Während eines Riots zahlt der Staat nichts */
 export function incomePerSecond(s: GameState): number {
   if (s.riot > 0) return 0;
-  return wholePrisoners(s) * incomePerPrisoner(s) * stressFactor(s);
+  return wholePrisoners(s) * incomePerPrisoner(s) * stressFactor(s) * ratingFactor(s);
 }
 
 // ---------- Kantine ----------

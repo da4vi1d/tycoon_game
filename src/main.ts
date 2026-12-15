@@ -49,6 +49,8 @@ import {
   waterOk,
   waterSupply,
   activeBuilds,
+  prisonRating,
+  ratingFactor,
   activeQuests,
   buyMany,
   buyTarget,
@@ -544,6 +546,10 @@ function render() {
   const stressEl = $('stress');
   stressEl.textContent = `${Math.round(st)}\u00a0%`;
   stressEl.classList.toggle('negative', st >= 50);
+  const rt = prisonRating(state);
+  $('rating').textContent = `★ ${fmt.decimal(Math.round(rt.stars * 10) / 10)}`;
+  $('stat-rating').title =
+    `Gefängnis-Bewertung (1–5 Sterne). Zufriedenheit ${Math.round(rt.parts.zufrieden)}, Sauberkeit ${Math.round(rt.parts.sauber)}, Essen ${Math.round(rt.parts.essen)}, Sicherheit ${Math.round(rt.parts.sicherheit)}, Ausstattung ${Math.round(rt.parts.ausstattung)}. Pauschale ${rt.stars >= 3 ? '+' : '−'}${Math.round(Math.abs(ratingFactor(state) - 1) * 100)} %`;
   renderRiot();
   $('income-label').textContent = state.strike ? 'Streik!' : 'Einnahmen';
   $('income-label').classList.toggle('negative', state.strike);
