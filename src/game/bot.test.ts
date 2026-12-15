@@ -15,7 +15,6 @@ import {
   blocks,
   buyTarget,
   buyUpgrade,
-  canAfford,
   canAffordTarget,
   canHire,
   capacity,
@@ -34,6 +33,8 @@ import {
   type GameState,
   type Target,
 } from './sim';
+
+const REPORT = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.BOT_REPORT;
 
 interface Candidate {
   name: string;
@@ -118,7 +119,7 @@ describe('Balancing-Bot', () => {
 
   it('Frühphase: Minuten-Bericht (nur mit BOT_REPORT)', () => {
     const fruehe = playBot(30, 10, 60);
-    if (process.env.BOT_REPORT) {
+    if (REPORT) {
       console.log('Minute | Geld | Häftlinge/Platz | Blöcke | Einnahmen/Min | Sterne | Stress | Riots | Aufträge');
       for (const r of fruehe.filter((x) => [1, 2, 3, 5, 8, 10, 15, 20, 30].includes(x.hour))) console.log(`${r.hour} | ${r.money} | ${r.prisoners}/${r.capacity} | ${r.blocks} | ${r.incomePerMin} | ${r.stars} | ${r.stress} | ${r.riots} | ${r.quests}`);
     }
@@ -126,7 +127,7 @@ describe('Balancing-Bot', () => {
   });
 
   it('der Bot kommt voran: Einnahmen und Gefängnisgröße wachsen, nie Stillstand', () => {
-    if (process.env.BOT_REPORT) {
+    if (REPORT) {
       console.log('Stunde | Geld | Häftlinge/Platz | Blöcke | Einnahmen/Min | Netto/Min | Sterne | Stress | Riots | Aufträge');
       for (const r of rows) console.log(`${r.hour} | ${r.money} | ${r.prisoners}/${r.capacity} | ${r.blocks} | ${r.incomePerMin} | ${r.netPerMin} | ${r.stars} | ${r.stress} | ${r.riots} | ${r.quests}`);
     }
