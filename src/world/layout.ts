@@ -802,8 +802,10 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   props.push({ kind: 'ding', variant: 14, rect: { x0: 1.2, y0: -27.5, x1: 2.2, y1: -26.5 }, room: 'hof' });
   props.push({ kind: 'ding', variant: 14, rect: { x0: 34.4, y0: -27.5, x1: 35.4, y1: -26.5 }, room: 'hof' });
   props.push({ kind: 'ding', variant: 14, rect: { x0: 34.4, y0: -22.5, x1: 35.4, y1: -21.5 }, room: 'hof' });
-  props.push({ kind: 'ding', variant: 15, rect: { x0: 0.6, y0: -27.7, x1: 1.2, y1: -27.1 }, room: 'hof' });
-  props.push({ kind: 'ding', variant: 15, rect: { x0: 34.8, y0: -9.2, x1: 35.4, y1: -8.6 }, room: 'hof' });
+  // Flutlichtmasten stehen HINTER dem Hofzaun (zwischen Hofzaun und Außenmauer), nie davor: Gittermasten am Zaun wären
+  // eine Kletterhilfe. Ihr Licht fällt über den Zaun in den Hof.
+  props.push({ kind: 'ding', variant: 15, rect: { x0: 1.2, y0: -29.3, x1: 1.8, y1: -28.7 }, room: 'hof' });
+  props.push({ kind: 'ding', variant: 15, rect: { x0: 36.7, y0: -9.3, x1: 37.3, y1: -8.7 }, room: 'hof' });
   if (!hofOpt.sitz) {
     rubble(
       [
