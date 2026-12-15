@@ -31,17 +31,38 @@ const modellDateien = import.meta.glob('../../assets/models/*.glb', { query: '?u
 export interface Vorlage { scene: THREE.Group; clips: THREE.AnimationClip[] }
 export type Vorlagen = Record<string, Vorlage>;
 
+const UNGENUTZT = new Set([
+  'acanthus-clump',
+  'ball-bin',
+  'beach-shower-post',
+  'city-taxi',
+  'floodlight-mast',
+  'garbage-truck',
+  'mop-bucket-trolley',
+  'sit-stand-desk',
+  'tambour-storage-cupboard',
+  'village-elm',
+  'wall-clock',
+]);
+
 let geladen: Promise<Vorlagen> | null = null;
-/** Lädt alle Modelle aus assets/models (Name = Dateiname ohne .glb) */
-export function ladeAgent(): Promise<Vorlagen> {
-  const eintraege = Object.entries(modellDateien);
+let geladenAlle: Promise<Vorlagen> | null = null;
+/** Lädt die benötigten Modelle aus assets/models (Name = Dateiname ohne .glb) */
+export function ladeAgent(alle = false): Promise<Vorlagen> {
+  const eintraege = Object.entries(modellDateien).filter(([pfad]) => {
+    if (alle) return true;
+    const name = pfad.split('/').pop()!.replace('.glb', '');
+    return !UNGENUTZT.has(name);
+  });
   if (!eintraege.length) return Promise.reject(new Error('assets/models/*.glb fehlt'));
-  return (geladen ??= Promise.all(
+  const start = () => Promise.all(
     eintraege.map(async ([pfad, url]) => {
       const g = await new GLTFLoader().loadAsync(url);
       return [pfad.split('/').pop()!.replace('.glb', ''), { scene: g.scene, clips: g.animations }] as const;
     }),
-  ).then((l) => Object.fromEntries(l)));
+  ).then((l) => Object.fromEntries(l));
+  if (alle) return (geladenAlle ??= start());
+  return (geladen ??= start());
 }
 
 /** Welche Modelle haben ein eigenes Mützen-Teil */

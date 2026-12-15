@@ -176,6 +176,14 @@ describe('Layout', () => {
     expect(wall(7)).toBe(false); // dahinter beginnt nichts mehr
   });
 
+  it('Schalterbüro und Bibliothek grenzen lückenlos aneinander; Aufnahme und Rückgabe haben Eingangstüren', () => {
+    const L = buildLayout(2);
+    expect(L.roomAt(-5, -6)?.type).toBe('schalterbuero');
+    expect(L.roomAt(-5, -7)?.type).toBe('bibliothek');
+    const eingaenge = L.doors.filter((d) => d.kind === 'eingang' && d.gx === GATE_X).map((d) => d.gy).sort((a, b) => a - b);
+    expect(eingaenge).toEqual([0, 1, 5, 6]);
+  });
+
   it('Räume überlappen nicht, jede Zelle hat ein Upgrade (Zellen bauen)', () => {
     const L = buildLayout(30);
     const owner = new Map<string, string>();
@@ -454,6 +462,19 @@ describe('Crowd (Gewusel)', () => {
     c.sync(8, true);
     c.sync(0);
     expect(c.persons).toHaveLength(0);
+  });
+
+  it('Entlassung bei einlaufendem Neuzugang: Zivilist bleibt erhalten, Zellenhäftling verlässt über leaving', () => {
+    const c = new Crowd(buildLayout(6));
+    c.sync(4, true);
+    c.sync(5);
+    const zivil = c.persons.find((p) => p.zivil);
+    expect(zivil).toBeDefined();
+    const uid = zivil!.uid;
+    c.sync(4);
+    expect(c.persons).toHaveLength(4);
+    expect(c.persons.some((p) => p.uid === uid && p.zivil)).toBe(true);
+    expect(c.leaving.some((p) => p.uid !== uid)).toBe(true);
   });
 
   it('Blickrichtung folgt der Laufrichtung', () => {

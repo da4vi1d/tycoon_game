@@ -59,5 +59,11 @@ export interface WorldState {
   condition: Record<string, number>;
   /** Uhrzeit in Stunden (0–24, mit Bruchteil) – nur die 3D-Welt nutzt sie für das Tageslicht */
   hour?: number;
+  /** Rechner-Ausbau der Aufnahme (0 = keine Monitore an den Schaltern) */
+  computers?: number;
+  /** Strom reicht (false = Ausfall: Lampen und Fernseher aus) */
+  power?: boolean;
+  /** Personal streikt (Wachen und Köche stehen still) */
+  strike?: boolean;
 }
 

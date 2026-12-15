@@ -115,7 +115,14 @@ button svg { display: block; width: calc(var(--px) * var(--w, 10)); height: calc
   background: var(--b0);
   cursor: grab;
 }
-#world canvas { image-rendering: pixelated; }
+.vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: radial-gradient(ellipse at center, transparent 58%, rgba(0, 0, 0, 0.5) 100%);
+  transition: opacity 0.4s ease;
+}
 .world-hud {
   position: absolute;
   left: var(--gap);

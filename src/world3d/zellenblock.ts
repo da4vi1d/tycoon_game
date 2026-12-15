@@ -29,21 +29,34 @@ export function istRohbauZelle(layout: Layout, gx: number, gy: number): boolean 
   return false;
 }
 
+/** Zustand aus der Simulation, der die Ausstattung sichtbar verändert */
+export interface ZellenblockOptionen {
+  /** Zustand je Raumtyp: -1 Ruine, 0 ranzig … 3 top */
+  condition?: Record<string, number>;
+  /** false = Stromausfall (Fernseher dunkel) */
+  power?: boolean;
+}
+
 /** Ganze Welt (alle Räume, Hof, Mauer, Straße) oder nur der Zellenblock */
-export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?: Vorlagen, layoutIn?: Layout, mitFahrzeugen = true) {
+export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?: Vorlagen, layoutIn?: Layout, mitFahrzeugen = true, opts: ZellenblockOptionen = {}) {
   const layout: Layout = layoutIn ?? (ganz
     ? buildLayout(12, 4, { furnish: { bed: 1, shelf: true, tv: true }, showers: 4, generators: 2, tanks: 2, hof: { sitz: true, basket: true, gym: true }, bibliothek: 2 })
     : buildLayout(12, 1, { furnish: { bed: 1, shelf: true, tv: true }, showers: 4 }));
   const s = new Sammler();
   const A = ausschnitt;
+  const stromAn = opts.power !== false;
+  const zustand = (t: RoomType) => opts.condition?.[t] ?? 1;
 
   // --- Boden: Schachbrett je Raumtyp -------------------------------------------------------
   const roomTypeAt = (gx: number, gy: number): RoomType | undefined => layout.roomAt(gx, gy)?.type;
+  const hofRuine = !layout.props.some((p) => p.kind === 'bank');
+  const bibRuine = !layout.props.some((p) => p.kind === 'buecherregal');
   const BODEN: Partial<Record<RoomType, [string, string]>> = {
     zelle: [COL.bodenZelle, COL.bodenZelle2], duschen: [COL.bodenDusche, COL.bodenDusche2],
     aufnahme: ['#8c8a82', '#837f77'], verwaltung: ['#8a8478', '#80796c'], kantine: ['#a39478', '#998a6e'],
     wachraum: ['#6b7480', '#626b77'], strom: ['#585b60', '#4f5256'], wasser: ['#4f6670', '#475d67'],
-    hof: ['#4d5054', '#464a4e'], kueche: ['#a5aeae', '#99a3a3'], bibliothek: ['#8a7a62', '#7f7059'], schleuse: ['#6b6b70', '#626268'],
+    hof: hofRuine ? ['#3c3e40', '#36383a'] : ['#4d5054', '#464a4e'], kueche: ['#a5aeae', '#99a3a3'],
+    bibliothek: bibRuine ? ['#5e5548', '#564d41'] : ['#8a7a62', '#7f7059'], schleuse: ['#6b6b70', '#626268'],
     schalterbuero: ['#8a8478', '#80796c'], umkleide: ['#7e8a8c', '#758183'], krankenstation: ['#aeb8b6', '#a3adab'],
     rueckgabe: ['#8c8a82', '#837f77'], lager: ['#6f6b60', '#67635a'], waescherei: ['#7d8a96', '#74808c'],
   };
@@ -229,7 +242,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     if (!inside(A, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)) continue;
     if (p.kind === 'hochbett') hochbett(s, p);
     else if (p.kind === 'klo') klo(s, r);
-    else if (p.kind === 'fernseher') fernseher(s, p);
+    else if (p.kind === 'fernseher') fernseher(s, p, stromAn);
     else if (p.kind === 'regal') regal(s, p);
     else if (p.kind === 'dusche') dusche(s, p);
     else zeichneProp(s, p, vorlagen);
@@ -253,13 +266,15 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     s.box(c.rect.x0 + 1.5, 1.45, z + (nord ? 0.06 : -0.06), 0.16, 0.07, 0.1, '#2a2d30', 0, 0.01);
     s.box(c.rect.x0 + 1.5, 1.405, z + (nord ? 0.06 : -0.06), 0.12, 0.02, 0.07, '#ffd9a0', 0, 0.002);
   }
-  // Rostflecken, Risse und dunkle Flecken am Boden
+  const sauber = new Set<RoomType>(['krankenstation', 'verwaltung', 'schalterbuero']);
+  // Rostflecken, Risse und dunkle Flecken am Boden (in sauberen Räumen weglassen; Blut nur bei schlechtem Zustand)
   for (let n = 0; n < 46; n++) {
     const gx = A.x0 + rnd(n * 11 + 1) * (A.x1 - A.x0);
     const gy = A.y0 + rnd(n * 17 + 2) * (A.y1 - A.y0);
-    if (!roomTypeAt(Math.floor(gx), Math.floor(gy))) continue;
+    const t = roomTypeAt(Math.floor(gx), Math.floor(gy));
+    if (!t || sauber.has(t) || zustand(t) >= 2) continue;
     const art = rnd(n * 3 + 5);
-    if (art < 0.55) s.cyl(gx, 0.006, gy, 0.18 + rnd(n) * 0.4, 0.2 + rnd(n * 2) * 0.4, 0.008, art < 0.1 ? COL.blut : COL.schmutz, 9);
+    if (art < 0.55) s.cyl(gx, 0.006, gy, 0.18 + rnd(n) * 0.4, 0.2 + rnd(n * 2) * 0.4, 0.008, art < 0.1 && zustand(t) <= 0 ? COL.blut : COL.schmutz, 9);
     else s.box(gx, 0.007, gy, 0.5 + rnd(n) * 0.9, 0.006, 0.02, '#2a2927', rnd(n * 7) * 3, 0.001); // Riss
   }
 
@@ -268,7 +283,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
   for (let gx = A.x0; gx < A.x1; gx++) {
     for (let gy = A.y0; gy < A.y1; gy++) {
       const t = roomTypeAt(gx, gy);
-      if (!t) continue;
+      if (!t || sauber.has(t) || zustand(t) >= 2) continue;
       const q = rnd(gx * 31 + gy * 17 + 3);
       if (q > 0.22) continue;
       const cols = ['#b9b5a6', '#7a3a30', '#5d6872', '#8a7b4a', '#4d4034'];
@@ -303,7 +318,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
   if (!ganz) s.box((bx0 + bx1) / 2, -0.32, (by0 + by1) / 2, bx1 - bx0 + 0.2, 0.5, by1 - by0 + 0.2, COL.sockel, 0, 0.03);
 
   const lampen: { x: number; y: number; z: number }[] = [];
-  for (const c of layout.cells) if (inside(A, c.rect.x0 + 1, c.rect.y0 + 1) && c.index % 4 < 2) lampen.push({ x: c.rect.x0 + 1.5, y: 1.3, z: c.side === 'n' ? c.rect.y0 + 0.5 : c.rect.y1 - 0.5 });
+  for (const c of layout.cells) if (c.side === 'n' && inside(A, c.rect.x0 + 1, c.rect.y0 + 1) && c.index % 4 === 0) lampen.push({ x: c.rect.x0 + 1.5, y: 1.3, z: c.rect.y0 + 0.5 });
   return { layout, mesh: s.mesh(), dreiecke: s.dreiecke, lampen };
 }
 
@@ -315,17 +330,21 @@ function hochbett(s: Sammler, p: Prop) {
   const B = r.x1 - r.x0 - 0.14;
   const kopfN = !p.flip; // Kopfende nach Norden (kleineres y)
   const kopfZ = kopfN ? -1 : 1;
-  const decke = (p.variant ?? 0) >= 2 ? COL.decke2 : COL.decke1;
+  const stufe = p.variant ?? 0;
   const stahl = '#2f3338';
   const POSTEN = 1.45;
   // vier Pfosten (Stahlrohr)
   for (const px of [-1, 1]) for (const pz of [-1, 1]) s.box(cx + px * (B / 2 + 0.02), POSTEN / 2, cz + pz * (L / 2), 0.07, POSTEN, 0.07, stahl, 0, 0.01);
-  // zwei Liegeflächen: Stahlrahmen + Matratze (Oberkante unten 0,30 / oben 0,98), Stützen dazwischen
+  // zwei Liegeflächen: Stahlrahmen + je nach Komfort-Stufe Pritschenmatte, Matratze+Kissen oder mit Tagesdecke
   for (const y of [0.3, 0.98]) {
     s.box(cx, y - 0.08, cz, B + 0.06, 0.05, L + 0.04, stahl, 0, 0.01);
-    s.box(cx, y - 0.04, cz, B, 0.08, L - 0.02, COL.matratze, 0, 0.03);
-    s.box(cx, y - 0.005, cz - kopfZ * 0.14, B - 0.04, 0.03, L * 0.58, decke, 0, 0.015);
-    s.box(cx, y + 0.03, cz + kopfZ * (L / 2 - 0.16), B * 0.78, 0.07, 0.24, COL.kissen, 0, 0.03);
+    if (stufe === 0) {
+      s.box(cx, y - 0.055, cz, B, 0.035, L - 0.04, '#55585c', 0, 0.015);
+    } else {
+      s.box(cx, y - 0.04, cz, B, 0.08, L - 0.02, COL.matratze, 0, 0.03);
+      s.box(cx, y + 0.03, cz + kopfZ * (L / 2 - 0.16), B * 0.78, 0.07, 0.24, COL.kissen, 0, 0.03);
+      if (stufe >= 2) s.box(cx, y - 0.005, cz - kopfZ * 0.14, B - 0.04, 0.03, L * 0.58, COL.decke2, 0, 0.015);
+    }
   }
   // Absturzgitter an der Gangseite (Ost) der oberen Liege: Handlauf und Streben, Lücke fürs Aufsteigen am Fußende
   const rx = r.x1 - 0.02;
@@ -344,23 +363,24 @@ function hochbett(s: Sammler, p: Prop) {
 }
 
 /** Fernseher: hängt hoch an der Wand, Bildschirm zeigt in den Raum. Rect ist der Wandstreifen; flip = Wand am größeren y/x */
-function fernseher(s: Sammler, p: Prop) {
+function fernseher(s: Sammler, p: Prop, stromAn = true) {
   const r = p.rect;
   const waagrecht = r.x1 - r.x0 >= r.y1 - r.y0; // Wand läuft in x-Richtung
   const cx = (r.x0 + r.x1) / 2;
   const cz = (r.y0 + r.y1) / 2;
   const rich = p.flip ? -1 : 1; // Blickrichtung weg von der Wand
   const hoch = 1.05;
+  const bild = stromAn ? COL.tvGlas : '#15181c';
   if (waagrecht) {
     const wz = p.flip ? r.y1 : r.y0;
     s.box(cx, hoch + 0.18, wz + rich * 0.05, 0.12, 0.05, 0.1, '#2f3338', 0, 0.01); // Halter
     s.box(cx, hoch, wz + rich * 0.16, 0.5, 0.3, 0.2, COL.tv, 0, 0.02);
-    s.box(cx, hoch, wz + rich * 0.265, 0.44, 0.24, 0.012, COL.tvGlas, 0, 0.004);
+    s.box(cx, hoch, wz + rich * 0.265, 0.44, 0.24, 0.012, bild, 0, 0.004);
   } else {
     const wx = p.flip ? r.x1 : r.x0;
     s.box(wx + rich * 0.05, hoch + 0.18, cz, 0.1, 0.05, 0.12, '#2f3338', 0, 0.01);
     s.box(wx + rich * 0.16, hoch, cz, 0.2, 0.3, 0.5, COL.tv, 0, 0.02);
-    s.box(wx + rich * 0.265, hoch, cz, 0.012, 0.24, 0.44, COL.tvGlas, 0, 0.004);
+    s.box(wx + rich * 0.265, hoch, cz, 0.012, 0.24, 0.44, bild, 0, 0.004);
   }
 }
 

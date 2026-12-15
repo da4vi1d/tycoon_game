@@ -41,7 +41,7 @@ Waschmaschinen, Regale, Schaltschränke) ist im Code aus einfachen Formen gebaut
 
 ## Sichtbar im Spiel
 
-Die Namensnennung steht im 3D-Prototyp (`proto3d.html`) und im Hauptspiel im Burger-Menü unter „Credits“ (nur bei `?3d=1`).
+Die Namensnennung steht im 3D-Prototyp (`proto3d.html`) und im Hauptspiel im Burger-Menü unter „Credits“.
 
 ### Kantine, Küche, Hof und Bibliothek (Etappe 4)
 

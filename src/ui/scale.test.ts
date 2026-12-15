@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { cssPixelSize, deviceUiPixels } from './scale';
 
 describe('UI-Skalierung', () => {
-  it('Full HD → 1 Bildschirmpixel, 4K mit 125 % → 2 Bildschirmpixel', () => {
+  it('Full HD → 1 Bildschirmpixel, QHD / 4K mit 125 % → 2 Bildschirmpixel', () => {
     expect(deviceUiPixels(1920, 1)).toBe(1);
+    expect(deviceUiPixels(2560, 1)).toBe(2);
+    expect(deviceUiPixels(1440, 2)).toBe(2);
     expect(deviceUiPixels(3072, 1.25)).toBe(2); // 3840 echte Pixel
+    expect(deviceUiPixels(3840, 1.5)).toBe(4);
   });
 
   it('ein UI-Pixel sind immer ganze Bildschirmpixel', () => {

@@ -46,6 +46,16 @@ describe('Fahrzeuge', () => {
     run(f, ARRIVAL_LEAD);
     expect(v.state).not.toBe('anfahrt');
   });
+
+  it('hält westlich der Haltelinie und fährt beim Wenden nie in die Aufnahme-Absperrung', () => {
+    expect(HALT_POINT.x).toBeLessThan(-12.4);
+    const f = new Fleet();
+    const v = f.spawn('bus');
+    for (let t = 0; t < 70; t += 0.1) {
+      f.update(0.1);
+      expect(v.x > -12.2 && v.y >= -0.5 && v.y <= 2.6, `Punkt (${v.x.toFixed(2)}, ${v.y.toFixed(2)}) in Absperrung`).toBe(false);
+    }
+  });
 });
 
 describe('Ankunft mit Fahrzeug', () => {
