@@ -6,7 +6,7 @@ Persönliches Projekt: ein isometrisches Low-Poly-3D-Idle-Tycoon (Three.js + Pix
 
 - **Claude** schreibt den Code.
 - **Der Projektinhaber** macht Design, Gebäude-/Look-Feedback und Balancing. Er programmiert nicht selbst – erkläre Änderungen in verständlicher Sprache, ohne Fachjargon-Wüste.
-- Kommunikation, Dokumentation, Commit-Messages und alle Texte im Spiel: **Deutsch**. Code-Bezeichner überwiegend Englisch (bestehende deutsch benannte 3D-/Welt-Helfer wie `zellenblock.ts` oder `tageszeit.ts` konsistent beibehalten). Kommentare: **Deutsch**.
+- Kommunikation, Dokumentation und Commit-Messages: **Deutsch**. Alle Texte im Spiel (UI, Tooltips, Meldungen, Raumnamen): **Englisch** (Davids Entscheidung vom 14.12.), Zahlen englisch formatiert (`€12,345`, `7.5`). Code-Bezeichner überwiegend Englisch (bestehende deutsch benannte 3D-/Welt-Helfer wie `zellenblock.ts` oder `tageszeit.ts` konsistent beibehalten). Kommentare: **Deutsch**.
 
 ## Vor jeder Arbeit lesen
 
@@ -25,13 +25,14 @@ Entscheidungen mit ✅ in Plan und Styleguide sind gesetzt – nicht eigenmächt
 | `src/game/save.ts` | Speichern/Laden (`localStorage`), Export/Import |
 | `src/game/sim.test.ts`, `freizeit.test.ts` | Vitest-Tests der Simulation |
 | `src/main.ts`, `index.html`, `src/style.css` | UI, Panels, Raum-Inspektor, Geld-Popups, Spielschleife & Design-Tokens |
-| `src/ui/format.ts`, `icons.ts`, `scale.ts`, `alarm.ts` | Zahlen-/Zeitformatierung (`de-DE`), Pixel-SVG-Icons (`9×9`), ganzzahliges UI-Pixelraster (`--px`), Riot-Alarm (+ `icons.test.ts`, `scale.test.ts`) |
+| `src/ui/format.ts`, `icons.ts`, `scale.ts`, `alarm.ts` | Zahlen-/Zeitformatierung (`en-US`), Pixel-SVG-Icons (`9×9`), ganzzahliges UI-Pixelraster (`--px`), Riot-Alarm (+ `icons.test.ts`, `scale.test.ts`) |
 | `src/world/layout.ts` | Grundriss der Welt (reine Geometrie): Komplexe, Räume, Zäune, Wände, Türen, Schleusen, Möbel, Spawns |
 | `src/world/crowd.ts` | Wegfindung & Tagesabläufe von Häftlingen und Wachen (`Crowd`, `Patrol`), gekoppelte Schleusenlogik |
 | `src/world/vehicles.ts` | Fahrzeuge (Bus, Polizeiauto) für die Ankunft im `FAHRZEUGHOF` |
 | `src/world/state.ts`, `iso.ts`, `rng.ts` | Schnittstelle `WorldState`/`WorldHooks`, Isometrie-Helfer, deterministischer PRNG (+ 6 Welt-Testsuiten in `src/world/*.test.ts`) |
 | `src/world3d/world3d.ts` | Three.js-3D-Welt: orthografische Iso-Kamera, Licht, Figuren-Update, Picking, Overlays (`.fig-bar`, Bau-Labels) |
 | `src/world3d/zellenblock.ts`, `props.ts` | Diorama-Bau (Böden, Wände, Zäune, Sicherheitsbrücken, Bauslots, Ausgabegitter, Tribünen & GLB-/Prozedural-Requisiten) |
+| `src/world3d/gelaende.ts` | Rasenflecken außerhalb der Mauer (Farbe hängt an der Tageszeit); Bäume/Felsen davor kommen aus `layout.ts` |
 | `src/world3d/agent.ts`, `model.ts`, `tageszeit.ts` | Polyfork-GLB-Loader inkl. `UNGENUTZT`-Filter & `FigurAgent`-Animation, Mesh-`Sammler`, Tag-/Nacht-Beleuchtung |
 | `proto3d.html`, `figuren3d.html` | Lokale Entwicklungs-Vorschauen (`src/world3d/proto.ts`, `figuren-test.ts`) |
 | `assets/models/` | 61 Polyfork-GLB-Assets (CC BY 4.0, Credits in `assets/models/CREDITS.md` und im Burger-Menü); ungenutzte GLBs werden in `agent.ts` gefiltert |
