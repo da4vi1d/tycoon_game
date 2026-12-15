@@ -18,7 +18,7 @@ export interface Kleidung {
   /** Haare/Bart (eigenes Teil), null = glatt rasiert und kahl */
   haar: string | null;
   /** Kopfbedeckung / Frisur oben auf dem Kopf */
-  kopf?: 'kurz' | 'lang' | 'muetze' | 'beanie' | 'tuch' | 'glatze';
+  kopf?: 'kurz' | 'lang' | 'muetze' | 'beanie' | 'tuch' | 'glatze' | 'kochmuetze';
   /** Farbe von Frisur bzw. Kopfbedeckung */
   kopfFarbe?: string;
   /** Welches Modell (Dateiname ohne .glb), Standard: agent */
@@ -64,7 +64,7 @@ export class AgentFigur {
     const modell = clone(v.scene) as THREE.Group;
     const faerbe = (m: THREE.SkinnedMesh, farbe: string | null | undefined) => {
       if (farbe === null) m.visible = false;
-      else if (farbe) m.material = new THREE.MeshStandardMaterial({ color: farbe, roughness: 0.85 });
+      else if (farbe) { const mt = new THREE.MeshStandardMaterial({ color: farbe, roughness: 0.85 }); m.material = mt; this.eigeneMaterialien.push(mt); }
       // '' oder undefined: Originalfarben behalten
     };
     modell.traverse((o) => {
@@ -75,7 +75,7 @@ export class AgentFigur {
       switch (m.name) {
         case 'body': this.hautUmfaerben(m, k, hatHaar); break;
         case 'attach-face-mesh': faerbe(m, k.haar); break; // Bart
-        case 'attach-hair-mesh': if (k.kopf === 'glatze' || (hatHut && k.kopf && ['muetze', 'beanie', 'tuch'].includes(k.kopf))) m.visible = false; else faerbe(m, k.kopfFarbe); break;
+        case 'attach-hair-mesh': if (k.kopf === 'glatze' || k.kopf === 'kochmuetze' || (hatHut && k.kopf && ['muetze', 'beanie', 'tuch'].includes(k.kopf))) m.visible = false; else faerbe(m, k.kopfFarbe); break;
         case 'attach-hat-mesh': if (k.kopf && ['muetze', 'beanie', 'tuch'].includes(k.kopf)) faerbe(m, wache ? '' : k.kopfFarbe); else m.visible = false; break;
         case 'attach-top-mesh': faerbe(m, k.oberteil); break;
         case 'attach-bottom-mesh': faerbe(m, k.hose); break;
@@ -90,12 +90,79 @@ export class AgentFigur {
     this.root.add(modell);
     const kopfKnochen = modell.getObjectByName('Head');
     if (kopfKnochen) kopfKnochen.add(naseBlock(k.haut));
+    if (kopfKnochen && k.kopf === 'kochmuetze') kopfKnochen.add(kochmuetzeBlock());
     void hatHut;
+    this.kopf = kopfKnochen ?? null;
+    this.brust = modell.getObjectByName('Spine1') ?? null;
+    this.unterarmL = modell.getObjectByName('LeftForeArm') ?? null;
+    this.huefte = modell.getObjectByName('Hips') ?? null;
+    this.beine = ['LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg'].map((n) => modell.getObjectByName(n) ?? null);
     this.mixer = new THREE.AnimationMixer(modell);
     for (const c of v.clips) this.aktionen.set(c.name, this.mixer.clipAction(c));
     this.spiele('Idle');
     this.mixer.setTime(Math.random() * 2);
   }
+
+  private kopf: THREE.Object3D | null = null;
+  private brust: THREE.Object3D | null = null;
+  private unterarmL: THREE.Object3D | null = null;
+  private huefte: THREE.Object3D | null = null;
+  /** Oberschenkel links/rechts, Unterschenkel links/rechts */
+  private beine: (THREE.Object3D | null)[] = [];
+  private ausruestung: THREE.Object3D[] = [];
+
+  /** Sitzhaltung: Oberschenkel waagrecht nach vorn, Unterschenkel senkrecht (nach dem Mixer-Update aufrufen) */
+  sitzePose() {
+    this.huefte?.rotation.set(0, 0, 0);
+    const [lu, ru, ll, rl] = this.beine;
+    lu?.rotation.set(-1.45, 0, 0.05);
+    ru?.rotation.set(-1.45, 0, -0.05);
+    ll?.rotation.set(1.45, 0, 0);
+    rl?.rotation.set(1.45, 0, 0);
+  }
+
+  /** Wachen-Ausrüstung: 1 = Schutzweste, 2 = dazu Helm mit Visier, 3 = dazu Einsatzschild */
+  setzeAusruestung(stufe: number) {
+    if (stufe >= 1 && !this.ausruestung.length) {
+      const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 });
+      const teil = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => {
+        const t = new THREE.Mesh(g, m);
+        t.position.set(x, y, z);
+        t.castShadow = true;
+        return t;
+      };
+      const weste = teil(new THREE.BoxGeometry(0.34, 0.34, 0.24), mat('#1f2630'), 0, 0.14, 0.01);
+      const helm = new THREE.Group();
+      helm.add(teil(new THREE.BoxGeometry(0.25, 0.16, 0.26), mat('#1d2430'), 0, 0.19, 0));
+      helm.add(teil(new THREE.BoxGeometry(0.23, 0.09, 0.03), new THREE.MeshStandardMaterial({ color: '#9fb4c4', roughness: 0.2, transparent: true, opacity: 0.45 }), 0, 0.13, 0.135));
+      const schild = new THREE.Group();
+      schild.add(teil(new THREE.BoxGeometry(0.04, 0.62, 0.36), mat('#26303d'), 0.14, -0.05, 0.08));
+      schild.add(teil(new THREE.BoxGeometry(0.045, 0.08, 0.26), mat('#8fa3b3'), 0.14, 0.12, 0.08)); // Sichtfenster
+      this.brust?.add(weste);
+      this.kopf?.add(helm);
+      this.unterarmL?.add(schild);
+      this.ausruestung = [weste, helm, schild];
+    }
+    this.ausruestung.forEach((t, i) => { t.visible = stufe >= i + 1; });
+  }
+
+  /** Gibt die nur für diese Figur erzeugten Geometrien und Materialien frei */
+  dispose() {
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.mixer.getRoot());
+    this.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const skin = (m as THREE.SkinnedMesh).isSkinnedMesh;
+      // Kleidungsteile teilen Geometrie und Original-Material mit der Vorlage – nur Eigenes freigeben
+      if (!skin || m.name === 'body') m.geometry.dispose();
+      if (!skin) (Array.isArray(m.material) ? m.material : [m.material]).forEach((mt) => mt.dispose());
+    });
+    for (const mt of this.eigeneMaterialien) mt.dispose();
+  }
+
+  /** Materialien, die nur diese Figur nutzt (umgefärbte Kleidung, Haut) */
+  private eigeneMaterialien: THREE.Material[] = [];
 
   /** Hautton, flache Nase, Frisur als Farbe (nur bei Modellen ohne Haar-Teil) */
   private hautUmfaerben(m: THREE.SkinnedMesh, k: Kleidung, hatHaarTeil: boolean) {
@@ -138,7 +205,9 @@ export class AgentFigur {
     pos.needsUpdate = true;
     col.needsUpdate = true;
     m.geometry.computeVertexNormals();
-    m.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+    const hautMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+    m.material = hautMat;
+    this.eigeneMaterialien.push(hautMat);
   }
 
   spiele(name: 'Idle' | 'Walk' | 'Run') {
@@ -158,6 +227,18 @@ function naseBlock(haut: string): THREE.Object3D {
   nase.position.set(0, 0.088, 0.122);
   nase.castShadow = true;
   g.add(nase);
+  return g;
+}
+
+/** Kochmütze (Toque): weißer Bund und gebauschter Oberteil auf dem Kopf (Kopfwürfel endet bei ca. 0,24 über dem Knochen) */
+function kochmuetzeBlock(): THREE.Object3D {
+  const g = new THREE.Group();
+  const weiss = new THREE.MeshStandardMaterial({ color: '#f4f3ee', roughness: 0.85 });
+  const bund = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.11, 0.1, 10), weiss);
+  bund.position.set(0, 0.22, 0);
+  const bausch = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.12, 0.13, 10), weiss);
+  bausch.position.set(0, 0.32, 0);
+  for (const m of [bund, bausch]) { m.castShadow = true; g.add(m); }
   return g;
 }
 
@@ -191,11 +272,13 @@ export function kleidungFuer(rolle: 'haeftling' | 'wache' | 'beamter', n: number
   const hatHut = MIT_HUT.has(modell) || modell === 'agent';
   const basis = { modell, oberteil: OR, hose: ORH, schuhe: '#2b2624', mantel: null, haut, hals: null, haar: bart } as const;
   const hut = (art: 'beanie' | 'tuch', c: string) => (hatHut ? { kopf: art, kopfFarbe: c } : { kopf: frisur, kopfFarbe: haar });
+  // Der Hausmeister-Overall in Hell sähe wie Kochkleidung aus – dieses Modell bleibt immer orange
+  const hell = modell !== 'groundskeeper';
   switch (outfit % 5) {
-    case 1: return { ...basis, oberteil: '#e6e1d4', kopf: frisur, kopfFarbe: haar };
+    case 1: return { ...basis, oberteil: hell ? '#e6e1d4' : OR, kopf: frisur, kopfFarbe: haar };
     case 2: return { ...basis, ...hut('beanie', '#5d6670') };
     case 3: return { ...basis, hose: '#5a5f66', ...hut('tuch', '#a8322d') };
-    case 4: return { ...basis, oberteil: '#c9c3b0', hose: '#c9c3b0', kopf: frisur, kopfFarbe: haar };
+    case 4: return hell ? { ...basis, oberteil: '#c9c3b0', hose: '#c9c3b0', kopf: frisur, kopfFarbe: haar } : { ...basis, kopf: frisur, kopfFarbe: haar };
     default: return { ...basis, kopf: frisur, kopfFarbe: haar };
   }
 }
@@ -206,7 +289,8 @@ export function zivilFuer(n: number): Kleidung {
   const hemden = ['#5b7fa6', '#8a6a3f', '#6b8a5a', '#a05a4a', '#7a7a8a', '#b9b3a2'];
   const hosen = ['#3d4a5c', '#4a4036', '#2f343b', '#5a5f66'];
   const jacken = ['#4a5560', '#6a5a45', '#3f4f45'];
-  return { ...k, oberteil: hemden[n % hemden.length], hose: hosen[(n >> 1) % hosen.length], schuhe: '#2b2624', mantel: n % 3 === 0 ? jacken[(n >> 2) % jacken.length] : null, kopf: k.kopf === 'beanie' || k.kopf === 'tuch' ? 'kurz' : k.kopf };
+  const modell = k.modell === 'groundskeeper' ? 'suburban-resident' : k.modell;
+  return { ...k, modell, oberteil: hemden[n % hemden.length], hose: hosen[(n >> 1) % hosen.length], schuhe: '#2b2624', mantel: n % 3 === 0 ? jacken[(n >> 2) % jacken.length] : null, kopf: k.kopf === 'beanie' || k.kopf === 'tuch' ? 'kurz' : k.kopf };
 }
 
 /** Arzt der Krankenstation: weißer Kittel */
@@ -237,6 +321,23 @@ export class FigurAgent {
     if (this.liegt) return;
     this.agent.spiele(gehen ? 'Walk' : 'Idle');
     this.agent.mixer.update(dt);
+    // Der Mixer setzt die Beine jedes Bild neu – die Sitzhaltung deshalb danach anwenden
+    if (this.sitzt && !gehen) this.agent.sitzePose();
+  }
+
+  private sitzt = false;
+
+  /** Sitzen ein/aus (Stuhl, Bank): Körper sinkt auf Sitzhöhe, Beine angewinkelt */
+  sitze(an: boolean) {
+    if (this.liegt) an = false;
+    if (an === this.sitzt) return;
+    this.sitzt = an;
+    this.body.position.y = an ? -0.24 : 0;
+  }
+
+  /** Wachen-Ausrüstung je nach Ausbaustufe zeigen (0–3) */
+  setzeAusruestung(stufe: number) {
+    this.agent.setzeAusruestung(stufe);
   }
 
   /** Liegen ein/aus (Bett): nord = Zelle im Norden (Kopf zur Wand), sonst gespiegelt */
@@ -244,6 +345,7 @@ export class FigurAgent {
     if (an === this.liegt) return;
     this.liegt = an;
     if (an) {
+      this.sitzt = false;
       this.body.rotation.set(nord ? -Math.PI / 2 : Math.PI / 2, nord ? 0 : Math.PI, 0);
       this.body.position.set(0, 0.07, 0);
       this.agent.mixer.update(0.01);
@@ -257,21 +359,31 @@ export class FigurAgent {
 
   private deckeMesh: THREE.Mesh | null = null;
 
-  /** Zudecke über dem Schläfer (nord: Kopf zeigt nach −z, Decke liegt Richtung Füße) */
+  /** Zudecke über dem Schläfer: root liegt an den Füßen, der Körper reicht bei nord nach −z, sonst nach +z */
   decke(an: boolean, nord: boolean, farbe = '#5d6670') {
     if (!an) { if (this.deckeMesh) this.deckeMesh.visible = false; return; }
     if (!this.deckeMesh) {
-      this.deckeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.07, 0.52), new THREE.MeshStandardMaterial({ color: farbe, roughness: 1 }));
+      this.deckeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.08, 0.68), new THREE.MeshStandardMaterial({ color: farbe, roughness: 1 }));
       this.root.add(this.deckeMesh);
     }
     (this.deckeMesh.material as THREE.MeshStandardMaterial).color.set(farbe);
     this.deckeMesh.visible = true;
-    this.deckeMesh.position.set(0, 0.17, nord ? 0.24 : -0.24);
+    this.deckeMesh.position.set(0, 0.16, nord ? -0.38 : 0.38);
   }
 
   /** Schlafend: Animation anhalten */
   friere() {
     this.liegt = true;
     this.agent.mixer.update(0.01);
+  }
+
+  /** Figur aus der Szene genommen: eigene Geometrien und Materialien freigeben */
+  dispose() {
+    this.agent.dispose();
+    if (this.deckeMesh) {
+      this.deckeMesh.geometry.dispose();
+      (this.deckeMesh.material as THREE.Material).dispose();
+      this.deckeMesh = null;
+    }
   }
 }

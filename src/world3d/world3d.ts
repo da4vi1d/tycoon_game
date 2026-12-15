@@ -6,9 +6,9 @@
  * die Wege der Figuren aus `Crowd`, `Patrol` und `Fleet` (reine Logik, wie bei der Pixelwelt).
  */
 import * as THREE from 'three';
-import { Crowd, Patrol } from '../world/crowd';
+import { Crowd, Patrol, type Person } from '../world/crowd';
 import { Fleet, nearGate, vehicleKindFor } from '../world/vehicles';
-import { type Door, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_X0, SCHALTER_STAFF_Y, TOR_W, TOR_Y, MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
+import { type Door, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_X0, SCHALTER_STAFF_Y, TOR_W, TOR_Y, MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, WING_PITCH, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
 import type { WorldHooks, WorldState } from './../world/state';
 import { arztKleidung, FigurAgent, kleidungFuer, ladeAgent, zivilFuer, type Kleidung, type Vorlagen } from './agent';
 import { Sammler } from './model';
@@ -18,7 +18,7 @@ import { baueTorFluegel, baueTuer, baueZellenblock, tuerHoehe } from './zellenbl
 /** Mehr Häftlinge zeichnet die 3D-Welt nicht (jede Figur kostet viele Draw Calls) */
 export const MAX_FIGUREN_3D = 40;
 const MAX_WACHEN_3D = 6;
-const MAX_KOECHE_3D = 3;
+const MAX_KOECHE_3D = 5;
 const MAX_FPS = 30;
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 6;
@@ -84,7 +84,7 @@ export class World3D {
 
   // Türen: Gittertüren, die nach Tagesplan oder bei Annäherung aufschwingen
   private beamte: Ansicht[] = [];
-  private tueren: { door: Door; pivot: THREE.Group; p: number; ziel: number; basis: number }[] = [];
+  private tueren: { door: Door; pivot: THREE.Group; p: number; ziel: number; basis: number; dir: 1 | -1 }[] = [];
   private tuerTakt = 0;
   private tuerMeshe = new Map<string, THREE.Mesh>();
 
@@ -145,6 +145,7 @@ export class World3D {
     this.rasen.receiveShadow = true;
     this.scene.add(this.rasen);
 
+    this.patrol.attachCrowd(this.crowd);
     this.baueSzene();
     this.personalStellen();
     this.resize();
@@ -174,7 +175,13 @@ export class World3D {
     const L = this.layout;
     if (this.statisch) {
       this.scene.remove(this.statisch);
-      this.statisch.geometry.dispose();
+      this.statisch.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.geometry.dispose();
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        for (const mat of mats) mat.dispose();
+      });
     }
     for (const l of this.lichtListe) this.scene.remove(l);
     this.lichtListe = [];
@@ -194,11 +201,13 @@ export class World3D {
       if (!m) { m = (d.kind === 'tor' ? baueTorFluegel(this.vorlage) : null) ?? baueTuer(hh, schluessel, this.vorlage); this.tuerMeshe.set(schluessel, m); }
       const pivot = new THREE.Group();
       pivot.add(m.clone());
-      pivot.position.set(d.gx + (d.kind === 'schleuse' && !feste ? 0.1 : 0), 0, d.gy);
-      const basis = d.axis === 'x' ? -Math.PI / 2 : 0;
+      const modWing = ((d.gy % WING_PITCH) + WING_PITCH) % WING_PITCH;
+      const doppelZweite = (d.kind === 'eingang' && (d.gy === 1 || d.gy === 6)) || (d.kind === 'duschen' && modWing === 1);
+      pivot.position.set(d.gx + (d.kind === 'schleuse' && !feste ? 0.1 : 0), 0, d.gy + (doppelZweite ? 1 : 0));
+      const basis = doppelZweite ? Math.PI / 2 : d.axis === 'x' ? -Math.PI / 2 : 0;
       pivot.rotation.y = basis;
       this.scene.add(pivot);
-      this.tueren.push({ door: d, pivot, p: 0, ziel: 0, basis });
+      this.tueren.push({ door: d, pivot, p: 0, ziel: 0, basis, dir: doppelZweite ? -1 : 1 });
     }
 
     // warme Lampen in den Zellen (höchstens 8), kaltes Licht in den Gängen
@@ -321,10 +330,11 @@ export class World3D {
       a.winkel = DREHUNG[blick];
       this.personal.push(a);
     };
-    stelle(kleidungFuer('beamter', 201, 1), -5.3, -19.15, 'SW'); // Abgabe in der Umkleide
-    stelle(arztKleidung(), -17, -8.9, 'NE'); // Krankenstation, schaut zur Untersuchung
-    stelle(kleidungFuer('beamter', 203, 2), -5.1, 3.55, 'SW'); // Rückgabe-Schalter
-    stelle(kleidungFuer('beamter', 204, 3), -21.2, -19.2, 'SW'); // Büro (Schreibtisch)
+    stelle(kleidungFuer('beamter', 201, 1), -5.3, -18.9, 'SW'); // Abgabe in der Umkleide
+    stelle(arztKleidung(), -18.45, -8.0, 'NE'); // Krankenstation neben der Liege
+    stelle(kleidungFuer('beamter', 203, 2), -5.1, 3.85, 'SW'); // Rückgabe-Schalter
+    stelle(kleidungFuer('beamter', 204, 3), -21.45, -18.95, 'NE'); // Büro am Schreibtisch
+    this.personal[3]?.fig.sitze(true);
   }
 
   private neueFigur(k: Kleidung): Ansicht {
@@ -335,6 +345,7 @@ export class World3D {
 
   private entferne(a: Ansicht): void {
     this.scene.remove(a.fig.root);
+    a.fig.dispose();
   }
 
   /** Verwaltungsangestellte hinter den Schaltern (so viele wie besetzte Schalter) */
@@ -354,7 +365,7 @@ export class World3D {
     while (this.koeche.length > n) this.entferne(this.koeche.pop()!);
     while (this.koeche.length < n) {
       const i = this.koeche.length;
-      const k: Kleidung = { ...kleidungFuer('haeftling', 100 + i, 1), oberteil: '#e8e6e0', hose: '#cfcdc6', kopf: 'muetze', kopfFarbe: '#e8e6e0' };
+      const k: Kleidung = { ...kleidungFuer('beamter', 100 + i, i), oberteil: '#f2f1ec', hose: '#d2d0c8', hals: null, kopf: 'kochmuetze', kopfFarbe: '#3f2a1b' };
       const a = this.neueFigur(k);
       const spot = this.layout.cookSpots[i];
       if (!spot) { this.entferne(a); break; }
@@ -387,7 +398,7 @@ export class World3D {
   /** Soll die Tür offen sein? Schleusentore: nach der Schleusensteuerung der Figuren (Wachen haben einen Schlüssel); sonst Tagesphase und Annäherung */
   private tuerOffen(d: Door, s: WorldState): boolean {
     const wacheNah = () => this.patrol.guards.some((g) => Math.abs(g.x - d.cx) <= 1.6 && Math.abs(g.y - d.cy) <= 1.6);
-    if (d.kind === 'schleuse') return this.crowd.gateOpen(d.gate) || wacheNah();
+    if (d.kind === 'schleuse') return this.crowd.gateOpen(d.gate);
     if (s.riot) return true;
     const ph = s.phase;
     let byPhase = false;
@@ -416,15 +427,15 @@ export class World3D {
       if (d.p === d.ziel) continue;
       d.p += Math.sign(d.ziel - d.p) * Math.min(Math.abs(d.ziel - d.p), dt * (d.door.kind === 'tor' ? 0.9 : 2.5));
       if (d.door.kind === 'tor') {
-        // Schiebetor: die Zaunflügel gleiten seitlich am Zaun entlang (obere Hälfte nach Norden, untere nach Süden)
+        // Schiebetor: die Zaunflügel gleiten gerade am Zaun entlang (obere Hälfte nach Norden, untere nach Süden)
         const nord = d.door.gy < TOR_Y + TOR_W / 2;
         d.pivot.position.z = d.door.gy + (nord ? -1 : 1) * 2 * d.p;
-        d.pivot.position.x = d.door.gx + 0.5 * d.p;
+        d.pivot.position.x = d.door.gx + 0.14;
       } else if (d.door.kind === 'schleuse') {
         // Schiebetür: das Gitterblatt gleitet seitlich neben die Wand (gerade Kachel nach vorn, ungerade zurück)
         // Das bewegliche Gitter gleitet vor dem festen Gitter entlang (Doppeltür aus einem Stück)
         d.pivot.position.set(d.door.gx + 0.1, 0, d.door.gy + (d.door.gleit ?? -1) * d.p);
-      } else d.pivot.rotation.y = d.basis + d.p * (Math.PI / 2) * 0.95;
+      } else d.pivot.rotation.y = d.basis + d.dir * d.p * (Math.PI / 2) * 0.95;
     }
   }
 
@@ -437,19 +448,29 @@ export class World3D {
 
   private figurenAktualisieren(dt: number): void {
     const persons = this.crowd.persons;
-    for (const [id, a] of this.personen) {
-      if (id < 1000 && id >= persons.length) { this.entferne(a); this.personen.delete(id); }
+    const gehende = this.crowd.leaving;
+    // Figuren hängen an der festen uid der Person: beim Nachrücken im Array oder beim Wechsel
+    // in die Entlassung bleibt dieselbe Figur mit demselben Aussehen erhalten
+    const aktiv = new Set<number>();
+    for (const p of persons) if (p.id < MAX_FIGUREN_3D) aktiv.add(p.uid);
+    for (const p of gehende) aktiv.add(p.uid);
+    for (const [uid, a] of this.personen) {
+      if (!aktiv.has(uid)) { this.entferne(a); this.personen.delete(uid); }
     }
+    const figurFuer = (p: Person): Ansicht => {
+      let a = this.personen.get(p.uid);
+      if (a && !!a.zivil !== p.zivil) { this.entferne(a); a = undefined; }
+      if (!a) {
+        a = this.neueFigur(p.zivil ? zivilFuer(p.uid) : kleidungFuer('haeftling', p.uid, p.uid % 5));
+        a.zivil = p.zivil;
+        this.personen.set(p.uid, a);
+      }
+      return a;
+    };
     const nacht = !!this.lastState?.night;
     for (const p of persons) {
       if (p.id >= MAX_FIGUREN_3D) continue;
-      let a = this.personen.get(p.id);
-      if (a && !!a.zivil !== p.zivil) { this.entferne(a); a = undefined; }
-      if (!a) {
-        a = this.neueFigur(p.zivil ? zivilFuer(p.id) : kleidungFuer('haeftling', p.id, p.id % 5));
-        a.zivil = p.zivil;
-        this.personen.set(p.id, a);
-      }
+      const a = figurFuer(p);
       if (p.delay > 0) { a.fig.root.visible = false; continue; }
       a.fig.root.visible = true;
       const cell = this.layout.cells[Math.min(p.cell, this.layout.cells.length - 1)];
@@ -460,46 +481,45 @@ export class World3D {
       const nord = cell?.side === 'n';
       a.fig.liege(liegt, nord);
       // Zwei Varianten: angezogen auf der Decke oder nachts unter der Decke
-      a.fig.decke(liegt && nacht && p.id % 2 === 0, nord, ['#5d6670', '#6b5a48', '#4d6a5a'][p.id % 3]);
+      a.fig.decke(liegt && nacht && p.uid % 2 === 0, nord, ['#5d6670', '#6b5a48', '#4d6a5a'][p.uid % 3]);
       let hoehe = (p.z / BUNK_LIFT_PX) * OBERES_BETT_HOEHE;
       let px = p.x, py = p.y;
       if (liegt && cell) {
-        // in das Bett legen: Mitte des Stockbetts, unten oder oben
+        // ins Bett legen: die Figur steht mit den Füßen am Ursprung, also Füße ans Fußende (Kopf zur Rückwand)
         const r = cell.beds[0].rect;
         px = (r.x0 + r.x1) / 2;
-        py = (r.y0 + r.y1) / 2;
+        py = nord ? r.y1 - 0.35 : r.y0 + 0.35;
         hoehe = oben ? BETT_OBEN : BETT_UNTEN;
       }
+      // Sitzen: Kantine, Lesestühle (die beiden letzten Lese-Plätze sind Stehplätze am Regal), Hofbänke (Platz 4 ist ein Stehplatz)
+      const sitzt = !liegt && !p.moving && (
+        p.loc.kind === 'kantine' ||
+        (p.loc.kind === 'bib' && p.loc.spot !== 8 && p.loc.spot !== 9) ||
+        (p.loc.kind === 'hof' && p.loc.zone === 'sitz' && p.loc.spot !== 4));
+      a.fig.sitze(sitzt);
       a.fig.setze(px, py, hoehe);
       if (!liegt) this.drehen(a, DREHUNG[p.dir], dt);
       a.fig.animiere(dt, p.moving);
     }
     // Entlassene auf dem Weg zum Ausgang
-    const gehende = this.crowd.leaving;
-    for (const [id, a] of this.personen) {
-      if (id >= 1000 && !gehende.some((p) => p.id === id)) { this.entferne(a); this.personen.delete(id); }
-    }
     for (const p of gehende) {
-      let a = this.personen.get(p.id);
-      if (a && !!a.zivil !== p.zivil) { this.entferne(a); a = undefined; }
-      if (!a) {
-        a = this.neueFigur(p.zivil ? zivilFuer(p.id) : kleidungFuer('haeftling', p.id, p.id % 5));
-        a.zivil = p.zivil;
-        this.personen.set(p.id, a);
-      }
+      const a = figurFuer(p);
       a.fig.root.visible = true;
       a.fig.liege(false, false);
+      a.fig.sitze(false);
       a.fig.decke(false, false, '#5d6670');
       a.fig.setze(p.x, p.y, (p.z / BUNK_LIFT_PX) * OBERES_BETT_HOEHE);
       this.drehen(a, DREHUNG[p.dir], dt);
       a.fig.animiere(dt, p.moving);
     }
     const guards = this.patrol.guards;
+    const gear = this.lastState?.guardGear ?? 0;
     while (this.wachen.length > guards.length) this.entferne(this.wachen.pop()!);
     for (let i = 0; i < guards.length; i++) {
       if (!this.wachen[i]) this.wachen[i] = this.neueFigur(kleidungFuer('wache', 20 + i, i % 3));
       const g = guards[i];
       const a = this.wachen[i];
+      a.fig.setzeAusruestung(gear);
       a.fig.setze(g.x, g.y, 0);
       this.drehen(a, DREHUNG[g.dir], dt);
       a.fig.animiere(dt, g.moving);

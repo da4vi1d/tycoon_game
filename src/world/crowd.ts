@@ -94,6 +94,7 @@ export interface Schedule {
 export const RIOT_SPEED = 2;
 
 export interface Person {
+  uid: number;
   id: number;
   cell: number;
   slot: number;
@@ -163,6 +164,8 @@ const GATE_STANDOFF = 0.4;
 
 export class Crowd {
   persons: Person[] = [];
+  private nextUid = 0;
+  private extraWalkers: { x: number; y: number; waiting: string | null }[] = [];
   private layout: Layout;
   private gateStates = new Map<string, GateState>();
   private schedule: Schedule = { meal: false, night: false, shower: false };
@@ -188,6 +191,11 @@ export class Crowd {
   constructor(layout: Layout) {
     this.layout = layout;
     this.syncGates();
+  }
+
+  /** Wachenliste für gemeinsame Schleusensteuerung anbinden */
+  registerWatchers(watchers: { x: number; y: number; waiting: string | null }[]): void {
+    this.extraWalkers = watchers;
   }
 
   private syncGates(): void {
@@ -216,7 +224,10 @@ export class Crowd {
   /** Schleusen: Tore öffnen sich auf Wunsch (nie beide einer Schleuse zugleich), bei Massenbewegungen von selbst */
   private updateGates(dt: number): void {
     const { meal, shower, riot, phase, night } = this.schedule;
-    const alle = this.everyone().filter((p) => p.delay <= 0);
+    const alle: { x: number; y: number; waiting: string | null }[] = [
+      ...this.everyone().filter((p) => p.delay <= 0),
+      ...this.extraWalkers,
+    ];
     const naeher = (g: Gate, r: number) =>
       alle.some((p) => Math.abs(p.x - g.gx) <= r && p.y >= g.y0 - r && p.y <= g.y1 + r);
     const wartet = (g: Gate) => alle.some((p) => p.waiting === g.id);
@@ -257,23 +268,29 @@ export class Crowd {
     }
   }
 
+  /** Geschlossenes Schleusentor im Weg eines Schrittes von (x, y) nach (nx, y)? */
+  blockingGate(x: number, y: number, nx: number): Gate | null {
+    if (nx === x) return null;
+    for (const gs of this.gateStates.values()) {
+      if (gs.open) continue;
+      const g = gs.gate;
+      if (y < g.y0 - 0.01 || y > g.y1 + 0.01) continue;
+      const a = x - g.gx;
+      const b = nx - g.gx;
+      if (a === 0) continue; // steht schon auf der Torlinie
+      const zu = a * b < 0 || (Math.abs(b) < Math.abs(a) && Math.abs(b) < GATE_STANDOFF - 1e-9);
+      if (zu) return g;
+    }
+    return null;
+  }
+
   /**
    * Wenn der Schritt von `p` nach (nx, ny) auf ein geschlossenes Schleusentor zuläuft und über den Wartepunkt
    * (GATE_STANDOFF vor dem Tor) hinausgehen würde: welches?
    */
   private gateAhead(p: Person, nx: number, ny: number): GateState | null {
-    if (nx === p.x) return null;
-    for (const gs of this.gateStates.values()) {
-      if (gs.open) continue;
-      const g = gs.gate;
-      if (ny < g.y0 - 0.01 || ny > g.y1 + 0.01) continue;
-      const a = p.x - g.gx;
-      const b = nx - g.gx;
-      if (a === 0) continue; // steht schon auf der Torlinie
-      const zu = a * b < 0 || (Math.abs(b) < Math.abs(a) && Math.abs(b) < GATE_STANDOFF - 1e-9);
-      if (zu) return gs;
-    }
-    return null;
+    const g = this.blockingGate(p.x, ny, nx);
+    return g ? this.gateStates.get(g.id) ?? null : null;
   }
 
   setLayout(layout: Layout): void {
@@ -352,26 +369,38 @@ export class Crowd {
     void loc;
   }
 
-  /** Wege zwischen Zelle und Hof / Bibliothek – laufen auf den freien Linien zwischen den Möbeln */
-  private toFreizeit(p: Person, lane: number, spot: { x: number; y: number }): Pt[] {
+  private bibFace(spot: { y: number }): Dir | undefined {
+    if (Math.abs(spot.y - (-11.9)) < 0.1 || Math.abs(spot.y - (-8.5)) < 0.1) return 'SW';
+    if (Math.abs(spot.y - (-10.5)) < 0.1 || Math.abs(spot.y - (-7.1)) < 0.1) return 'NE';
+    return undefined;
+  }
+
+  /** Wege zwischen Zelle und Hof / Bibliothek – laufen durch den offenen Schiebeflügel auf freien Linien */
+  private toFreizeit(p: Person, lane: number, spot: { x: number; y: number }, face?: Dir): Pt[] {
     const c = this.cellOf(p.cell);
+    const gateY = c.laneY + 0.45;
     const start: Pt[] = p.loc.kind === 'zelle' ? this.chain(c, p.loc.node, 0) : [];
     return [
       ...start,
-      { x: SPINE_X, y: c.laneY, z: 0 },
+      { x: 0.4, y: c.laneY, z: 0 },
+      { x: 0.4, y: gateY },
+      { x: SPINE_X, y: gateY },
       { x: SPINE_X, y: lane },
       { x: spot.x, y: lane },
-      { x: spot.x, y: spot.y },
+      { x: spot.x, y: spot.y, face },
     ];
   }
 
   private fromFreizeit(p: Person, lane: number, spot: { x: number; y: number }): Pt[] {
     const c = this.cellOf(p.cell);
+    const gateY = c.laneY + 0.45;
     const bed = (2 + p.slot) as 2 | 3;
     return [
       { x: spot.x, y: lane },
       { x: SPINE_X, y: lane },
-      { x: SPINE_X, y: c.laneY },
+      { x: SPINE_X, y: gateY },
+      { x: 0.4, y: gateY },
+      { x: 0.4, y: c.laneY },
       this.nodePos(c, 0),
       ...this.chain(c, 0, bed),
     ];
@@ -456,29 +485,36 @@ export class Crowd {
   /** Weg von der Zelle (oder dem Gang davor) zum Platz in der Kantine */
   private toCanteen(p: Person, seat: number): Pt[] {
     const c = this.cellOf(p.cell);
+    const gateY = c.laneY + 0.45;
     const s = this.layout.seats[seat];
+    const face: Dir = seat % 6 < 3 ? 'SW' : 'NE';
     const loc = p.loc;
     const start: Pt[] = loc.kind === 'zelle' ? this.chain(c, loc.node, 0) : [];
     return [
       ...start,
-      { x: SPINE_X, y: c.laneY, z: 0 },
+      { x: 0.4, y: c.laneY, z: 0 },
+      { x: 0.4, y: gateY },
+      { x: SPINE_X, y: gateY },
       { x: SPINE_X, y: KANTINE_DOOR_Y },
       { x: KANTINE_AISLE_X, y: KANTINE_DOOR_Y },
       { x: KANTINE_AISLE_X, y: s.y },
-      { x: s.x, y: s.y },
+      { x: s.x, y: s.y, face },
     ];
   }
 
   /** Weg vom Kantinenplatz zurück ins eigene Bett */
   private fromCanteen(p: Person, seat: number): Pt[] {
     const c = this.cellOf(p.cell);
+    const gateY = c.laneY + 0.45;
     const s = this.layout.seats[seat];
     const bed = (2 + p.slot) as 2 | 3;
     return [
       { x: KANTINE_AISLE_X, y: s.y },
       { x: KANTINE_AISLE_X, y: KANTINE_DOOR_Y },
       { x: SPINE_X, y: KANTINE_DOOR_Y },
-      { x: SPINE_X, y: c.laneY },
+      { x: SPINE_X, y: gateY },
+      { x: 0.4, y: gateY },
+      { x: 0.4, y: c.laneY },
       this.nodePos(c, 0),
       ...this.chain(c, 0, bed),
     ];
@@ -503,6 +539,50 @@ export class Crowd {
   sync(count: number, initial = false): void {
     const have = this.persons.length;
     if (count < have) {
+      if (!initial && have - count <= MAX_WALK_IN) {
+        // Läuft am Ende noch ein Neuzugang ein, stattdessen einen eingesessenen Zellen-Häftling entlassen
+        for (let idx = have - 1; idx >= count; idx--) {
+          const cand = this.persons[idx];
+          const istNeuzugang = cand.delay > 0 || cand.zivil || cand.loc.kind === 'draussen' || cand.loc.kind === 'aufnahme';
+          if (!istNeuzugang) continue;
+          const k = this.persons.findIndex(
+            (s, i) => i < count && !s.zivil && s.delay <= 0 && s.loc.kind === 'zelle',
+          );
+          if (k < 0) continue;
+          const settled = this.persons[k];
+          this.releaseSeat(settled);
+          this.releaseShower(settled);
+          this.releaseSpot(settled);
+          const oldId = cand.id;
+          cand.id = k;
+          cand.cell = settled.cell;
+          cand.slot = settled.slot;
+          this.queue = this.queue.map((qid) => (qid === oldId ? k : qid));
+          for (const d of this.desks) if (d && d.id === oldId) d.id = k;
+          if (cand.dest?.kind === 'zelle' && cand.path.length > 0) {
+            const cNew = this.cellOf(cand.cell);
+            const bedNew = (2 + cand.slot) as 2 | 3;
+            const gateY = cNew.laneY + 0.45;
+            const tail: Pt[] = [
+              { x: SPINE_X, y: gateY },
+              { x: 0.4, y: gateY },
+              { x: 0.4, y: cNew.laneY },
+              this.nodePos(cNew, 0),
+              ...this.chain(cNew, 0, bedNew),
+            ];
+            const spineIdx = cand.path.findIndex((pt) => pt.x === SPINE_X && pt.y !== NORD_LANE_O);
+            if (spineIdx >= 0) {
+              cand.path = [...cand.path.slice(0, spineIdx), ...tail];
+              cand.dest = { kind: 'zelle', node: bedNew };
+            } else if (cand.x < 0) {
+              cand.path = [{ x: SPINE_X, y: cand.y }, ...tail];
+              cand.dest = { kind: 'zelle', node: bedNew };
+            }
+          }
+          this.persons[k] = cand;
+          this.persons[idx] = settled;
+        }
+      }
       const gone = this.persons.slice(count);
       for (const p of gone) {
         this.releaseSeat(p);
@@ -534,18 +614,23 @@ export class Crowd {
    * Endet am Querflur vor der Tür der Umkleide (Osttür).
    */
   private zurUmkleide(c: CellGeom): Pt[] {
-    const p: Pt[] = [];
-    if (c.wing * WING_PITCH > 0 || true) p.push({ x: SPINE_X, y: c.laneY });
-    p.push({ x: SPINE_X, y: NORD_LANE_O }, { x: -5, y: NORD_LANE_O }, { x: UMKLEIDE_DOOR_O, y: NORD_LANE_O });
-    return p;
+    const gateY = c.laneY + 0.45;
+    return [
+      { x: 0.4, y: c.laneY },
+      { x: 0.4, y: gateY },
+      { x: SPINE_X, y: gateY },
+      { x: SPINE_X, y: NORD_LANE_O },
+      { x: -5, y: NORD_LANE_O },
+      { x: UMKLEIDE_DOOR_O, y: NORD_LANE_O },
+    ];
   }
 
   /** In der Umkleide: Spinde an der Nordwand, Abgabe-Tresen an der Ostseite. Ausgang durch die Westtür in den Querflur. */
   private inUmkleide(abgabe: boolean, tag: 'umgezogen' | 'zivil'): Pt[] {
-    const p: Pt[] = [{ x: UMKLEIDE_DOOR_O, y: -17.7 }];
-    if (abgabe) p.push({ x: -5.3, y: -17.7, pause: 3.5, face: 'NE', tag: 'abgabe' });
-    p.push({ x: -9, y: -17.7 }, { x: -9, y: -19.4, pause: 4.5, face: 'NE', tag });
-    p.push({ x: -9, y: -17.7 }, { x: UMKLEIDE_DOOR_W, y: -17.7 }, { x: UMKLEIDE_DOOR_W, y: NORD_LANE_W });
+    const p: Pt[] = [{ x: UMKLEIDE_DOOR_O, y: -17.3 }];
+    if (abgabe) p.push({ x: -5.3, y: -17.3, pause: 3.5, face: 'NE', tag: 'abgabe' });
+    p.push({ x: -9, y: -17.3 }, { x: -9, y: -19.4, pause: 4.5, face: 'NE', tag });
+    p.push({ x: -9, y: -17.3 }, { x: UMKLEIDE_DOOR_W, y: -17.3 }, { x: UMKLEIDE_DOOR_W, y: NORD_LANE_W });
     return p;
   }
 
@@ -574,7 +659,7 @@ export class Crowd {
     path.push(
       { x: SPINE_X, y: RUECKGABE_LANE_Y },
       { x: -5.1, y: RUECKGABE_LANE_Y },
-      { x: -5.1, y: 5.0, pause: 4, face: 'NE', tag: 'rueckgabe' },
+      { x: -5.1, y: 5.25, pause: 4, face: 'NE', tag: 'rueckgabe' },
       { x: -5.1, y: RUECKGABE_LANE_Y },
       { x: GATE_X + 0.7, y: RUECKGABE_LANE_Y },
       { x: EXIT_SPOT.x, y: EXIT_SPOT.y },
@@ -594,6 +679,7 @@ export class Crowd {
     const node = (2 + slot) as 2 | 3;
     const at = this.nodePos(c, node);
     return {
+      uid: this.nextUid++,
       id,
       cell,
       slot,
@@ -627,18 +713,21 @@ export class Crowd {
    */
   private finishDesk(p: Person, fromX: number): void {
     const c = this.cellOf(p.cell);
+    const gateY = c.laneY + 0.45;
     const path: Pt[] = [{ x: fromX, y: 1.5 }, { x: SPINE_X, y: 1.5 }, { x: SPINE_X, y: NORD_LANE_O }, { x: -5, y: NORD_LANE_O }, { x: UMKLEIDE_DOOR_O, y: NORD_LANE_O }];
     path.push(...this.inUmkleide(true, 'umgezogen'));
-    // Krankenstation: Tür im Süden des Querflurs, Untersuchung vor dem Arzt
+    // Krankenstation: Tür im Süden des Querflurs, Untersuchung direkt vor dem Arzt an der Liege
     path.push(
       { x: KRANK_DOOR_X, y: NORD_LANE_W },
       { x: KRANK_DOOR_X, y: -10 },
-      { x: -17, y: -10, pause: 5.5, face: 'SW', tag: 'untersucht' },
+      { x: -18.5, y: -9.1, pause: 5.5, face: 'SW', tag: 'untersucht' },
       { x: KRANK_DOOR_X, y: -10 },
       { x: KRANK_DOOR_X, y: NORD_LANE_O },
       { x: -5, y: NORD_LANE_O },
       { x: SPINE_X, y: NORD_LANE_O },
-      { x: SPINE_X, y: c.laneY },
+      { x: SPINE_X, y: gateY },
+      { x: 0.4, y: gateY },
+      { x: 0.4, y: c.laneY },
     );
     path.push(this.nodePos(c, 0));
     const bed = (2 + p.slot) as 2 | 3;
@@ -770,6 +859,7 @@ export class Crowd {
           p.moving = false;
           return;
         }
+        if (t.face) p.dir = t.face;
         continue;
       }
       p.dir = dirFromGrid(dx, dy);
@@ -849,7 +939,7 @@ export class Crowd {
           this.releaseSpot(p);
           this.spotOwner.set(`${zone}:${spot}`, p.id);
           const to = this.spotsOf(zone)[spot];
-          p.path = [{ x: here.x, y: lane }, { x: to.x, y: lane }, { x: to.x, y: to.y }];
+          p.path = [{ x: here.x, y: lane }, { x: to.x, y: lane }, { x: to.x, y: to.y, face: zone === 'sitz' ? 'SW' : undefined }];
           p.dest = { kind: 'hof', zone, spot };
           return;
         }
@@ -927,7 +1017,7 @@ export class Crowd {
         const spot = zone ? this.freeSpot(zone, p.rnd) : null;
         if (spot !== null) {
           this.spotOwner.set(`${zone}:${spot}`, p.id);
-          p.path = this.toFreizeit(p, HOF_LANE_Y, this.spotsOf(zone)[spot]);
+          p.path = this.toFreizeit(p, HOF_LANE_Y, this.spotsOf(zone)[spot], zone === 'sitz' ? 'SW' : undefined);
           p.dest = { kind: 'hof', zone, spot };
           return;
         }
@@ -935,7 +1025,8 @@ export class Crowd {
         const spot = this.freeSpot('lesen', p.rnd);
         if (spot !== null) {
           this.spotOwner.set(`lesen:${spot}`, p.id);
-          p.path = this.toFreizeit(p, BIB_LANE_Y, this.spotsOf('lesen')[spot]);
+          const pos = this.spotsOf('lesen')[spot];
+          p.path = this.toFreizeit(p, BIB_LANE_Y, pos, this.bibFace(pos));
           p.dest = { kind: 'bib', spot };
           return;
         }
@@ -998,6 +1089,8 @@ export interface Guard {
   next: number;
   step: 1 | -1;
   wait: number;
+  /** Wartet vor diesem geschlossenen Schleusentor (`Gate.id`) */
+  waiting: string | null;
 }
 
 /**
@@ -1007,8 +1100,14 @@ export interface Guard {
 export class Patrol {
   guards: Guard[] = [];
   private layout: Layout;
+  private crowd: Crowd | null = null;
   /** Wunsch: In der Freizeit gehen die Wachen mit in den Hof (jede zweite, mindestens eine) */
   private wantHof = false;
+
+  attachCrowd(crowd: Crowd): void {
+    this.crowd = crowd;
+    crowd.registerWatchers(this.guards);
+  }
 
   setHofDuty(on: boolean): void {
     this.wantHof = on;
@@ -1047,7 +1146,7 @@ export class Patrol {
     this.guards.length = Math.min(this.guards.length, count);
     for (let id = this.guards.length; id < count; id++) {
       const route = this.routeFor(id);
-      this.guards.push({ id, x: route[0].x, y: route[0].y, dir: 'SE', moving: false, anim: id * 0.3, route, mode: 'streife', next: 1, step: 1, wait: id * 2.5 });
+      this.guards.push({ id, x: route[0].x, y: route[0].y, dir: 'SE', moving: false, anim: id * 0.3, route, mode: 'streife', next: 1, step: 1, wait: id * 2.5, waiting: null });
     }
   }
 
@@ -1062,6 +1161,7 @@ export class Patrol {
       }
       let left = WALK_SPEED * 0.8 * dt;
       g.moving = true;
+      g.waiting = null;
       while (left > 0) {
         const t = g.route[g.next];
         const dx = t.x - g.x;
@@ -1083,10 +1183,24 @@ export class Patrol {
           continue;
         }
         g.dir = dirFromGrid(dx, dy);
-        const step = Math.min(left, dist);
+        let step = Math.min(left, dist);
+        if (this.crowd && Math.abs(dx) >= Math.abs(dy) && dx !== 0) {
+          const gate = this.crowd.blockingGate(g.x, g.y, g.x + Math.sign(dx) * step);
+          if (gate) {
+            const stopX = gate.gx + Math.sign(g.x - gate.gx) * GATE_STANDOFF;
+            const room = Math.abs(stopX - g.x) * (Math.sign(stopX - g.x) === Math.sign(dx) ? 1 : 0);
+            step = Math.min(step, room);
+            g.waiting = gate.id;
+            if (step <= 1e-6) {
+              g.moving = false;
+              break;
+            }
+          }
+        }
         if (Math.abs(dx) >= Math.abs(dy)) g.x += Math.sign(dx) * Math.min(step, Math.abs(dx));
         else g.y += Math.sign(dy) * Math.min(step, Math.abs(dy));
         left -= step;
+        if (g.waiting) break;
       }
     }
   }

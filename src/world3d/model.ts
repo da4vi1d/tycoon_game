@@ -47,6 +47,19 @@ export const COL = {
 
 export class Sammler {
   private teile: THREE.BufferGeometry[] = [];
+  private bodenTeile: THREE.BufferGeometry[] = [];
+  private glasTeile: THREE.BufferGeometry[] = [];
+
+  /** Flache Bodenkachel (2 Dreiecke, wirft keinen Schatten – spart Hunderttausende Dreiecke) */
+  kachel(x: number, z: number, w: number, d: number, color: string, y = 0) {
+    const g = new THREE.PlaneGeometry(w, d);
+    g.rotateX(-Math.PI / 2);
+    g.translate(x, y, z);
+    g.deleteAttribute('uv');
+    const n = g.toNonIndexed();
+    this.faerben(n, color);
+    this.bodenTeile.push(n);
+  }
 
   /** Quader (Mitte x,y,z, Größe w,h,d) mit leicht abgerundeten Kanten */
   box(x: number, y: number, z: number, w: number, h: number, d: number, color: string, rot = 0, radius = 0.004) {
@@ -70,14 +83,14 @@ export class Sammler {
    * Statisches GLB-Modell (Teile mit Vertex- oder Materialfarben) wird eingebacken: unten auf y=0, Mitte bei (x, z),
    * um `dreh` gedreht, `mass` Kacheln pro Meter. `farbe` darf Farben austauschen (r, g, b linear).
    */
-  modell(wurzel: THREE.Object3D, x: number, z: number, dreh = 0, mass = 0.62, farbe?: (c: THREE.Color) => THREE.Color, y = 0, streckX = 1) {
+  modell(wurzel: THREE.Object3D, x: number, z: number, dreh = 0, mass = 0.62, farbe?: (c: THREE.Color) => THREE.Color, y = 0, streckX = 1, streckY = 1) {
     wurzel.updateWorldMatrix(true, true);
     const box = new THREE.Box3().setFromObject(wurzel);
     const mitte = box.getCenter(new THREE.Vector3());
     const norm = new THREE.Matrix4()
       .makeTranslation(x, y, z)
       .multiply(new THREE.Matrix4().makeRotationY(dreh))
-      .multiply(new THREE.Matrix4().makeScale(mass * streckX, mass, mass))
+      .multiply(new THREE.Matrix4().makeScale(mass * streckX, mass * streckY, mass))
       .multiply(new THREE.Matrix4().makeTranslation(-mitte.x, -box.min.y, -mitte.z));
     wurzel.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -85,10 +98,12 @@ export class Sammler {
       let g = m.geometry.clone();
       if (g.index) g = g.toNonIndexed();
       g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(norm, m.matrixWorld));
+      if (!g.getAttribute('normal')) g.computeVertexNormals();
       const n = g.getAttribute('position').count;
       const arr = new Float32Array(n * 3);
       const vc = g.getAttribute('color');
       const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
+      const glas = !!(mat && (mat.transparent || (mat.opacity !== undefined && mat.opacity < 0.95)));
       const c = new THREE.Color();
       for (let i = 0; i < n; i++) {
         if (vc) c.setRGB(vc.getX(i), vc.getY(i), vc.getZ(i)); else c.copy(mat.color ?? new THREE.Color('#999'));
@@ -98,7 +113,7 @@ export class Sammler {
       out.setAttribute('position', g.getAttribute('position'));
       out.setAttribute('normal', g.getAttribute('normal'));
       out.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-      this.teile.push(out);
+      (glas ? this.glasTeile : this.teile).push(out);
     });
   }
 
@@ -117,19 +132,40 @@ export class Sammler {
   }
 
   mesh(): THREE.Mesh {
-    const teile = this.teile.map((g) => {
-      const n = g.index ? g.toNonIndexed() : g;
-      n.deleteAttribute('uv');
-      return n;
-    });
-    const merged = mergeGeometries(teile, false);
-    const m = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }));
-    m.castShadow = true;
-    m.receiveShadow = true;
+    const baue = (liste: THREE.BufferGeometry[]) => {
+      const teile = liste.map((g) => {
+        const n = g.index ? g.toNonIndexed() : g;
+        n.deleteAttribute('uv');
+        return n;
+      });
+      return mergeGeometries(teile, false);
+    };
+    const m = this.teile.length
+      ? new THREE.Mesh(baue(this.teile), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }))
+      : new THREE.Mesh();
+    m.castShadow = this.teile.length > 0;
+    m.receiveShadow = this.teile.length > 0;
+    if (this.bodenTeile.length) {
+      const bm = new THREE.Mesh(baue(this.bodenTeile), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }));
+      bm.castShadow = false;
+      bm.receiveShadow = true;
+      m.add(bm);
+    }
+    if (this.glasTeile.length) {
+      const gm = new THREE.Mesh(
+        baue(this.glasTeile),
+        new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.36, roughness: 0.25, metalness: 0, depthWrite: false }),
+      );
+      gm.castShadow = false;
+      gm.receiveShadow = false;
+      m.add(gm);
+    }
     return m;
   }
 
   get dreiecke(): number {
-    return this.teile.reduce((s, g) => s + (g.index ? g.index.count : g.getAttribute('position').count) / 3, 0);
+    const count = (liste: THREE.BufferGeometry[]) =>
+      liste.reduce((s, g) => s + (g.index ? g.index.count : g.getAttribute('position').count) / 3, 0);
+    return count(this.teile) + count(this.bodenTeile) + count(this.glasTeile);
   }
 }

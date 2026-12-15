@@ -29,8 +29,8 @@ interface Pt {
 /** Spur im Hof: hinein in der oberen, hinaus in der unteren Hälfte des vier Kacheln breiten Tors */
 const LANE_IN = TOR_Y + 1;
 const LANE_OUT = TOR_Y + 3;
-/** Halteposition (Mitte des Fahrzeugs): vor der Aufnahme */
-export const HALT_X = -13;
+/** Halteposition (Mitte des Fahrzeugs): vor Haltelinie und Absperrung */
+export const HALT_X = -15.5;
 
 /** Stützpunkte der Anfahrt: Straße → Tor → Halt */
 const IN_ROUTE: Pt[] = [
@@ -39,18 +39,18 @@ const IN_ROUTE: Pt[] = [
   { x: STRASSE_SPUR_X + 0.6, y: -2.5 },
   { x: STRASSE_SPUR_X + 2.2, y: LANE_IN - 0.9 },
   { x: MAUER_X0 + 0.5, y: LANE_IN },
-  { x: HALT_X - 3, y: LANE_IN },
+  { x: HALT_X - 2.5, y: LANE_IN },
   { x: HALT_X, y: LANE_IN },
 ];
-/** Stützpunkte der Abfahrt: ein Stück vor, in weitem Bogen wenden, durch das Tor hinaus auf die Straße */
+/** Stützpunkte der Abfahrt: westlich der Haltelinie wenden, durch das Tor hinaus auf die Straße */
 const OUT_ROUTE: Pt[] = [
   { x: HALT_X, y: LANE_IN },
-  { x: HALT_X + 2.2, y: LANE_IN },
-  { x: HALT_X + 3.3, y: LANE_IN + 2 },
-  { x: HALT_X + 2.4, y: LANE_IN + 5 },
-  { x: HALT_X - 1, y: LANE_IN + 7 },
+  { x: HALT_X + 1.8, y: LANE_IN + 0.3 },
+  { x: HALT_X + 2.3, y: LANE_IN + 2.2 },
+  { x: HALT_X + 1.5, y: LANE_IN + 4.8 },
+  { x: HALT_X - 1.5, y: LANE_IN + 6.5 },
   { x: HALT_X - 5, y: LANE_OUT + 4.5 },
-  { x: HALT_X - 8, y: LANE_OUT + 0.5 },
+  { x: HALT_X - 7.5, y: LANE_OUT + 0.8 },
   { x: MAUER_X0 + 2, y: LANE_OUT },
   { x: MAUER_X0 - 1.5, y: LANE_OUT },
   { x: STRASSE_SPUR_X + 0.8, y: LANE_OUT + 1.8 },
