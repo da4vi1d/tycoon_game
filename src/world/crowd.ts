@@ -12,6 +12,7 @@ import { dirFromGrid } from './iso';
 import {
   BEDS_PER_CELL,
   BIB_LANE_Y,
+  CELL_X0,
   GATE_X,
   EXIT_SPOT,
   HOF_LANE_Y,
@@ -23,8 +24,9 @@ import {
   WING_LEN,
   NORD_LANE_O,
   NORD_LANE_W,
-  UMKLEIDE_DOOR_O,
-  UMKLEIDE_DOOR_W,
+  UMKLEIDE_DOOR_N,
+  UMKLEIDE_DOOR_S,
+  UMKLEIDE_LANE_Y,
   KRANK_DOOR_X,
   RUECKGABE_LANE_Y,
   type Gate,
@@ -381,8 +383,8 @@ export class Crowd {
     const start: Pt[] = p.loc.kind === 'zelle' ? this.chain(c, p.loc.node, 0) : [];
     return [
       ...start,
-      { x: 0.4, y: c.laneY, z: 0 },
-      { x: 0.4, y: gateY },
+      { x: CELL_X0 + 0.4, y: c.laneY, z: 0 },
+      { x: CELL_X0 + 0.4, y: gateY },
       { x: SPINE_X, y: gateY },
       { x: SPINE_X, y: lane },
       { x: spot.x, y: lane },
@@ -398,8 +400,8 @@ export class Crowd {
       { x: spot.x, y: lane },
       { x: SPINE_X, y: lane },
       { x: SPINE_X, y: gateY },
-      { x: 0.4, y: gateY },
-      { x: 0.4, y: c.laneY },
+      { x: CELL_X0 + 0.4, y: gateY },
+      { x: CELL_X0 + 0.4, y: c.laneY },
       this.nodePos(c, 0),
       ...this.chain(c, 0, bed),
     ];
@@ -512,8 +514,8 @@ export class Crowd {
     const start: Pt[] = loc.kind === 'zelle' ? this.chain(c, loc.node, 0) : [];
     return [
       ...start,
-      { x: 0.4, y: c.laneY, z: 0 },
-      { x: 0.4, y: gateY },
+      { x: CELL_X0 + 0.4, y: c.laneY, z: 0 },
+      { x: CELL_X0 + 0.4, y: gateY },
       { x: SPINE_X, y: gateY },
       { x: SPINE_X, y: KANTINE_DOOR_Y },
       { x: KANTINE_AISLE_X, y: KANTINE_DOOR_Y },
@@ -533,8 +535,8 @@ export class Crowd {
       { x: KANTINE_AISLE_X, y: KANTINE_DOOR_Y },
       { x: SPINE_X, y: KANTINE_DOOR_Y },
       { x: SPINE_X, y: gateY },
-      { x: 0.4, y: gateY },
-      { x: 0.4, y: c.laneY },
+      { x: CELL_X0 + 0.4, y: gateY },
+      { x: CELL_X0 + 0.4, y: c.laneY },
       this.nodePos(c, 0),
       ...this.chain(c, 0, bed),
     ];
@@ -585,12 +587,12 @@ export class Crowd {
             const gateY = cNew.laneY + 0.45;
             const tail: Pt[] = [
               { x: SPINE_X, y: gateY },
-              { x: 0.4, y: gateY },
-              { x: 0.4, y: cNew.laneY },
+              { x: CELL_X0 + 0.4, y: gateY },
+              { x: CELL_X0 + 0.4, y: cNew.laneY },
               this.nodePos(cNew, 0),
               ...this.chain(cNew, 0, bedNew),
             ];
-            const spineIdx = cand.path.findIndex((pt) => pt.x === SPINE_X && pt.y !== NORD_LANE_O);
+            const spineIdx = cand.path.map((pt) => pt.x === SPINE_X).lastIndexOf(true);
             if (spineIdx >= 0) {
               cand.path = [...cand.path.slice(0, spineIdx), ...tail];
               cand.dest = { kind: 'zelle', node: bedNew };
@@ -629,37 +631,7 @@ export class Crowd {
   leaving: Person[] = [];
   private leaveCount = 0;
 
-  /**
-   * Weg von der Zelle (am Gang) zum Hauptflur und nach Norden durch die Schleuse in den Querflur des Verwaltungsflügels.
-   * Endet am Querflur vor der Tür der Umkleide (Osttür).
-   */
-  private zurUmkleide(c: CellGeom): Pt[] {
-    const gateY = c.laneY + 0.45;
-    return [
-      { x: 0.4, y: c.laneY },
-      { x: 0.4, y: gateY },
-      { x: SPINE_X, y: gateY },
-      { x: SPINE_X, y: NORD_LANE_O },
-      { x: -5, y: NORD_LANE_O },
-      { x: UMKLEIDE_DOOR_O, y: NORD_LANE_O },
-    ];
-  }
-
-  /** In der Umkleide: Spinde an der Nordwand, Abgabe-Tresen an der Ostseite. Ausgang durch die Westtür in den Querflur. */
-  private inUmkleide(abgabe: boolean, tag: 'umgezogen' | 'zivil'): Pt[] {
-    const p: Pt[] = [{ x: UMKLEIDE_DOOR_O, y: -22.3 }];
-    if (abgabe) p.push({ x: -5.3, y: -22.3, pause: 3.5, face: 'NE', tag: 'abgabe' });
-    p.push({ x: -9, y: -22.3 }, { x: -9, y: -24.4, pause: 4.5, face: 'NE', tag });
-    p.push({ x: -9, y: -22.3 }, { x: UMKLEIDE_DOOR_W, y: -22.3 }, { x: UMKLEIDE_DOOR_W, y: NORD_LANE_W });
-    return p;
-  }
-
-  /** Zurück vom Querflur durch die Schleuse auf den Hauptflur (y = Nordlinie der Schleuse) */
-  private zumHauptflur(fromX: number): Pt[] {
-    return [{ x: fromX, y: NORD_LANE_O }, { x: -5, y: NORD_LANE_O }, { x: SPINE_X, y: NORD_LANE_O }];
-  }
-
-  /** Entlassung: aus der Zelle zur Umkleide (Zivil an), durch die Rückgabe zum eigenen Ausgang */
+  /** Entlassung: aus der Zelle zur Umkleide (Zivil an), direkt durch die Rückgabe zum eigenen Ausgang */
   private leave(p: Person): void {
     const c = this.cellOf(p.cell);
     p.id = 1000 + this.leaveCount++;
@@ -671,19 +643,26 @@ export class Crowd {
       p.loc = { kind: 'zelle', node: 1 };
     }
     const node = p.loc.kind === 'zelle' ? p.loc.node : 1;
-    const path: Pt[] = [...this.chain(c, node as 0 | 1 | 2 | 3, 0)];
-    path.push(...this.zurUmkleide(c));
-    path.push(...this.inUmkleide(false, 'zivil'));
-    // zurück durch die Schleuse und den Hauptflur nach Süden zur Rückgabe
-    path.push({ x: UMKLEIDE_DOOR_W, y: NORD_LANE_O }, ...this.zumHauptflur(UMKLEIDE_DOOR_W));
-    path.push(
-      { x: SPINE_X, y: RUECKGABE_LANE_Y },
-      { x: -5.1, y: RUECKGABE_LANE_Y },
-      { x: -5.1, y: 5.25, pause: 4, face: 'NE', tag: 'rueckgabe' },
-      { x: -5.1, y: RUECKGABE_LANE_Y },
+    const gateY = c.laneY + 0.45;
+    const path: Pt[] = [
+      ...this.chain(c, node as 0 | 1 | 2 | 3, 0),
+      { x: CELL_X0 + 0.4, y: c.laneY },
+      { x: CELL_X0 + 0.4, y: gateY },
+      { x: SPINE_X, y: gateY },
+      // durch die Schleuse in die Umkleide (Zivil anziehen)
+      { x: SPINE_X, y: UMKLEIDE_LANE_Y },
+      { x: -5.0, y: UMKLEIDE_LANE_Y },
+      { x: -5.0, y: 4.4, pause: 4.5, face: 'NE', tag: 'zivil' },
+      { x: -5.0, y: UMKLEIDE_LANE_Y },
+      // durch die Südtür direkt in die Rückgabe und nach draußen
+      { x: UMKLEIDE_DOOR_S, y: UMKLEIDE_LANE_Y },
+      { x: UMKLEIDE_DOOR_S, y: RUECKGABE_LANE_Y },
+      { x: -5.2, y: RUECKGABE_LANE_Y },
+      { x: -5.2, y: 8.95, pause: 4, face: 'NE', tag: 'rueckgabe' },
+      { x: -5.2, y: RUECKGABE_LANE_Y },
       { x: GATE_X + 0.7, y: RUECKGABE_LANE_Y },
       { x: EXIT_SPOT.x, y: EXIT_SPOT.y },
-    );
+    ];
     p.path = path;
     p.dest = null;
     p.delay = 0;
@@ -734,21 +713,27 @@ export class Crowd {
   private finishDesk(p: Person, fromX: number): void {
     const c = this.cellOf(p.cell);
     const gateY = c.laneY + 0.45;
-    const path: Pt[] = [{ x: fromX, y: 1.5 }, { x: SPINE_X, y: 1.5 }, { x: SPINE_X, y: NORD_LANE_O }, { x: -5, y: NORD_LANE_O }, { x: UMKLEIDE_DOOR_O, y: NORD_LANE_O }];
-    path.push(...this.inUmkleide(true, 'umgezogen'));
-    // Krankenstation: Tür im Süden des Querflurs, Untersuchung direkt vor dem Arzt an der Liege
-    path.push(
+    const path: Pt[] = [
+      { x: fromX, y: 1.5 },
+      { x: UMKLEIDE_DOOR_N, y: 1.5 },
+      { x: UMKLEIDE_DOOR_N, y: UMKLEIDE_LANE_Y },
+      { x: -8.2, y: UMKLEIDE_LANE_Y, pause: 3.5, face: 'NE', tag: 'abgabe' },
+      { x: -5.0, y: UMKLEIDE_LANE_Y },
+      { x: -5.0, y: 4.4, pause: 4.5, face: 'NE', tag: 'umgezogen' },
+      { x: -5.0, y: UMKLEIDE_LANE_Y },
+      { x: SPINE_X, y: UMKLEIDE_LANE_Y },
+      { x: SPINE_X, y: NORD_LANE_O },
+      // Krankenstation: Tür im Süden des Querflurs, Untersuchung direkt vor dem Arzt an der Liege
       { x: KRANK_DOOR_X, y: NORD_LANE_W },
       { x: KRANK_DOOR_X, y: -15 },
       { x: -18.5, y: -14.1, pause: 5.5, face: 'SW', tag: 'untersucht' },
       { x: KRANK_DOOR_X, y: -15 },
       { x: KRANK_DOOR_X, y: NORD_LANE_O },
-      { x: -5, y: NORD_LANE_O },
       { x: SPINE_X, y: NORD_LANE_O },
       { x: SPINE_X, y: gateY },
-      { x: 0.4, y: gateY },
-      { x: 0.4, y: c.laneY },
-    );
+      { x: CELL_X0 + 0.4, y: gateY },
+      { x: CELL_X0 + 0.4, y: c.laneY },
+    ];
     path.push(this.nodePos(c, 0));
     const bed = (2 + p.slot) as 2 | 3;
     path.push(...this.chain(c, 0, bed));
@@ -805,8 +790,8 @@ export class Crowd {
     p.delay = delay;
     p.loc = { kind: 'draussen' };
     p.zivil = true;
-    // erst zur Aufnahme: durch die Tür, in die Schlange; weiter geht es nach dem Schalter (`finishDesk`)
-    p.path = [{ x: GATE_X - 1.5, y: 1 }, { x: GATE_X + 0.7, y: 1 }];
+    // erst zur Aufnahme: durch die Tür und Sicherheitsschleuse in die Schlange; weiter geht es nach dem Schalter (`finishDesk`)
+    p.path = [{ x: GATE_X - 1.5, y: 1 }, { x: GATE_X + 1.5, y: 1 }];
     p.dest = { kind: 'aufnahme' };
     p.wait = 0;
   }
@@ -931,7 +916,7 @@ export class Crowd {
     const c = this.cellOf(p.cell);
     const r = p.rnd();
     const len = this.layout.wingLength(c.wing);
-    const lane = (x: number) => Math.min(len - 0.5, Math.max(0.5, x));
+    const lane = (x: number) => Math.min(CELL_X0 + len - 0.5, Math.max(CELL_X0 + 0.5, x));
     const loc = p.loc;
     const { meal, night, phase } = this.schedule;
     // Einschluss (Zellentüren zu): wie Nachtruhe – alle gehen in ihr Bett und bleiben dort
@@ -1016,7 +1001,7 @@ export class Crowd {
     }
     // Riot: raus in den Gang und kreuz und quer rennen
     if (this.schedule.riot) {
-      const x = lane(p.rnd() * len);
+      const x = lane(CELL_X0 + p.rnd() * len);
       p.path = loc.kind === 'zelle' ? [...this.chain(c, loc.node, 0), { x, y: c.laneY }] : [{ x, y: c.laneY }];
       p.dest = { kind: 'gang', x };
       return;
@@ -1158,8 +1143,8 @@ export class Patrol {
       { x: WACHRAUM_SPOT.x, y: NORD_LANE_O },
       { x: SPINE_X, y: NORD_LANE_O },
     ];
-    if (mode === 'hof') return [...bis, { x: SPINE_X, y: HOF_LANE_Y }, { x: 14, y: HOF_LANE_Y }];
-    return [...bis, { x: SPINE_X, y: laneY }, { x: WING_LEN - 0.5, y: laneY }];
+    if (mode === 'hof') return [...bis, { x: SPINE_X, y: HOF_LANE_Y }, { x: 16, y: HOF_LANE_Y }];
+    return [...bis, { x: SPINE_X, y: laneY }, { x: CELL_X0 + WING_LEN - 0.5, y: laneY }];
   }
 
   sync(count: number): void {

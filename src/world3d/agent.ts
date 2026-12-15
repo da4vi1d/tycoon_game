@@ -32,14 +32,17 @@ export interface Vorlage { scene: THREE.Group; clips: THREE.AnimationClip[] }
 export type Vorlagen = Record<string, Vorlage>;
 
 const UNGENUTZT = new Set([
+  'abandoned-shopping-trolley',
   'acanthus-clump',
   'ball-bin',
   'beach-shower-post',
   'city-taxi',
-  'floodlight-mast',
   'garbage-truck',
+  'gate-seating-row',
   'mop-bucket-trolley',
+  'queue-barrier-stanchion-run',
   'sit-stand-desk',
+  'site-lighting-tower',
   'tambour-storage-cupboard',
   'village-elm',
   'wall-clock',

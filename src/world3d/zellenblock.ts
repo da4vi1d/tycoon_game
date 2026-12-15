@@ -3,7 +3,7 @@
  * Der Grundriss bleibt unverändert – hier wird nur anders gezeichnet.
  */
 import * as THREE from 'three';
-import { buildLayout, AUSGABE_Y, BIBLIOTHEK, PLATZ, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_STAND_Y, SCHALTER_X0, TOR_W, TOR_Y, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, CELL_D, CELL_W, WING_LEN, WING_PITCH, edgeKey, nextBlockRect, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
+import { buildLayout, AUSGABE_Y, BIBLIOTHEK, CELL_X0, PLATZ, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_STAND_Y, SCHALTER_X0, TOR_W, TOR_Y, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, CELL_D, CELL_W, WING_LEN, WING_PITCH, edgeKey, nextBlockRect, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
 import { COL, Sammler } from './model';
 import { zeichneProp, zeichneZaun } from './props';
 import type { Vorlagen } from './agent';
@@ -28,7 +28,7 @@ const rnd = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return 
 /** Unbebaute Zellenbucht eines gebauten Zellenblocks (zwischen Gang und Außenhülle) */
 export function istRohbauZelle(layout: Layout, gx: number, gy: number): boolean {
   if (layout.roomAt(gx, gy)) return false;
-  if (gx < 0 || gx >= WING_LEN) return false;
+  if (gx < CELL_X0 || gx >= CELL_X0 + WING_LEN) return false;
   for (let w = 0; w < layout.wings; w++) {
     const wy = w * WING_PITCH;
     if ((gy >= wy - CELL_D && gy < wy) || (gy >= wy + 2 && gy < wy + 2 + CELL_D)) return true;
@@ -42,7 +42,7 @@ export function bauSlotsFuer(layout: Layout): BauSlot[] {
   let zelleRect: Rect | null = null;
   outer: for (let w = 0; w < layout.wings; w++) {
     const wy = w * WING_PITCH;
-    for (let gx = 0; gx + CELL_W <= WING_LEN; gx += CELL_W) {
+    for (let gx = CELL_X0; gx + CELL_W <= CELL_X0 + WING_LEN; gx += CELL_W) {
       for (const y0 of [wy - CELL_D, wy + 2]) {
         if (istRohbauZelle(layout, gx, y0) && istRohbauZelle(layout, gx + CELL_W - 1, y0)) {
           zelleRect = { x0: gx, y0, x1: gx + CELL_W, y1: y0 + CELL_D };
@@ -123,23 +123,26 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
       s.cyl(px, 0.006, pz, 0.84, 0.84, 0.012, '#39474f', 18);
       for (const dx of [-1, 1]) s.box(px + dx * (pw / 2 - 0.8), 0.008, pz, 0.05, 0.01, 1.9, lin, 0, 0.001); // Zone unter dem Korb
     }
+    if (layout.props.some((p) => p.kind === 'hantelbank')) {
+      s.kachel(28, -13, 13.6, 7.2, '#31343a', 0.005); // Gummi-Trainingsfläche im Südost-Hof
+    }
     const sx = (STRASSE.x0 + STRASSE.x1) / 2, sl = STRASSE.y1 - STRASSE.y0;
     s.kachel(sx, (STRASSE.y0 + STRASSE.y1) / 2, STRASSE.x1 - STRASSE.x0, sl, '#2c2f33', -0.05);
     for (let y = STRASSE.y0 + 2; y < STRASSE.y1; y += 3) s.box(sx, -0.04, y, 0.1, 0.02, 1.4, '#c9a02c', 0, 0.002);
     // Fahrzeughof: Asphalt mit Fahrspuren, Parkbuchten und Zaun-Begrenzung
     const F = FAHRZEUGHOF;
     s.kachel((F.x0 + F.x1) / 2, (F.y0 + F.y1) / 2, F.x1 - F.x0, F.y1 - F.y0, '#3a3d42', 0.008);
-    s.box(-12.4, 0.015, 3.0, 0.1, 0.01, 13.0, '#d8d4c8', 0, 0.002); // Haltelinie / Bordstein vor der Aufnahme
-    for (let x = F.x0 + 1; x < -14; x += 2.5) s.box(x, 0.015, 1.0, 1.2, 0.01, 0.08, '#d8d4c8', 0, 0.002);
-    // Parkbuchten im südlichen Fahrzeughof (außerhalb der Wendeschleife)
-    s.box(-19.5, 0.015, 9.4, 9.0, 0.01, 0.08, '#d8d4c8', 0, 0.002);
-    for (const px of [-24, -18, -15]) s.box(px, 0.015, 11.0, 0.08, 0.01, 3.2, '#d8d4c8', 0, 0.002);
+    s.box(-13.2, 0.015, 3.0, 0.1, 0.01, 13.0, '#d8d4c8', 0, 0.002); // Haltelinie / Bordstein vor der Aufnahme
+    for (let x = F.x0 + 1; x < -14.5; x += 2.5) s.box(x, 0.015, 1.0, 1.2, 0.01, 0.08, '#d8d4c8', 0, 0.002);
+    // Parkbuchten im südlichen Fahrzeughof (westlich des Ausgangswegs -12.4..-10)
+    s.box(-20.5, 0.015, 9.4, 9.0, 0.01, 0.08, '#d8d4c8', 0, 0.002);
+    for (const px of [-25, -19, -16]) s.box(px, 0.015, 11.0, 0.08, 0.01, 3.2, '#d8d4c8', 0, 0.002);
     for (let gx = F.x0; gx < F.x1; gx++) {
       if (gx < -20 || gx >= -18) hofZaun(s, vorlagen, { gx, gy: F.y0, axis: 'y' }, gx + 0.5, F.y0);
       if (gx < -12 || gx >= -10) hofZaun(s, vorlagen, { gx, gy: F.y1, axis: 'y' }, gx + 0.5, F.y1);
     }
-    for (let gy = 7; gy < F.y1; gy++) {
-      if (gy < 9 || gy >= 11) hofZaun(s, vorlagen, { gx: F.x1, gy, axis: 'x' }, F.x1, gy + 0.5);
+    for (let gy = F.y0; gy < -1; gy++) {
+      hofZaun(s, vorlagen, { gx: F.x1, gy, axis: 'x' }, F.x1, gy + 0.5);
     }
     // Gepflasterte Außenwege zwischen den Komplexen
     const gehweg = (x0: number, y0: number, x1: number, y1: number) => {
@@ -149,19 +152,26 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     };
     gehweg(-20, -11, -18, -5);
     gehweg(-12, 13, -10, 17);
-    gehweg(-8, 9, -2, 11);
+    gehweg(-10, 11, -2, 13);
     gehweg(-5, -8, -3, -4);
     gehweg(8, -8, 10, -4);
-    // Kantinen-Ausgabegeländer vor der Essensausgabe
-    s.box(7.7, 0.78, AUSGABE_Y + 1.05, 9.0, 0.05, 0.05, '#8a929a', 0, 0.01);
-    s.box(7.7, 0.44, AUSGABE_Y + 1.05, 9.0, 0.04, 0.04, '#5a6068', 0, 0.01);
-    for (let x = 3.2; x <= 12.21; x += 1.5) s.box(x, 0.41, AUSGABE_Y + 1.05, 0.06, 0.82, 0.06, '#363b40', 0, 0.01);
+    // Vergitterte Essensausgabe direkt über dem Tresen + kompaktes Tablettgeländer davor
+    const gZ = AUSGABE_Y + 0.04;
+    s.box(8.0, 1.44, gZ, 8.08, 0.05, 0.06, '#2a2d30', 0, 0.01);
+    s.box(8.0, 0.78, gZ, 8.08, 0.04, 0.05, '#2a2d30', 0, 0.01);
+    for (const px of [4.0, 6.67, 9.33, 12.0]) s.box(px, 1.11, gZ, 0.06, 0.68, 0.06, '#2a2d30', 0, 0.01);
+    for (let x = 4.18; x <= 11.86; x += 0.16) {
+      const slot = Math.abs(x - 5.33) < 0.36 || Math.abs(x - 8.0) < 0.36 || Math.abs(x - 10.67) < 0.36;
+      s.box(x, slot ? 1.26 : 1.11, gZ, 0.025, slot ? 0.34 : 0.64, 0.025, '#4a4f55', 0, 0.006);
+    }
+    s.box(8.0, 0.62, AUSGABE_Y + 0.62, 8.0, 0.04, 0.05, '#8a929a', 0, 0.008);
+    for (const bx of [4.3, 6.67, 9.33, 11.7]) s.box(bx, 0.61, AUSGABE_Y + 0.50, 0.04, 0.03, 0.24, '#5a6068', 0, 0.005);
   }
   // gelbe Leitlinie in allen Zellengängen und im Hauptflur
   for (let w = 0; w < layout.wings; w++) {
     const gz = w * WING_PITCH + 1.0;
     if (gz < A.y0 || gz > A.y1) continue;
-    for (let gx = Math.max(A.x0, 0); gx < Math.min(A.x1, WING_LEN); gx++) {
+    for (let gx = Math.max(A.x0, 0); gx < Math.min(A.x1, CELL_X0 + WING_LEN); gx++) {
       s.box(gx + 0.5, 0.005, gz, 0.98, 0.012, 0.05, COL.gelb, 0, 0.002);
     }
   }
@@ -251,7 +261,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
       const wy = w * WING_PITCH;
       const yNord = wy - CELL_D;
       const ySued = wy + 2 + CELL_D;
-      for (let gx = 0; gx < WING_LEN; gx++) {
+      for (let gx = CELL_X0; gx < CELL_X0 + WING_LEN; gx++) {
         if (rohbau(gx, yNord) && !rohbau(gx, yNord - 1) && !roomTypeAt(gx, yNord - 1) && !bekannteKanten.has(edgeKey(gx, yNord, 'y'))) {
           bekannteKanten.add(edgeKey(gx, yNord, 'y'));
           wand(gx + 0.5, yNord, 1, true, H_HOCH, false);
@@ -265,7 +275,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
           post(gx + 1, ySued, H_NIEDRIG);
         }
       }
-      for (let gx = CELL_W; gx < WING_LEN; gx += CELL_W) {
+      for (let gx = CELL_X0 + CELL_W; gx < CELL_X0 + WING_LEN; gx += CELL_W) {
         for (const [y0, y1] of [[wy - CELL_D, wy], [wy + 2, wy + 2 + CELL_D]]) {
           for (let gy = y0; gy < y1; gy++) {
             if (rohbau(gx, gy) && rohbau(gx - 1, gy)) {
@@ -370,10 +380,10 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
   }
 
   // Putzeimer, Mülltonne (am Rand des vorderen Gangs, außerhalb der Wachen-Spur)
-  s.cyl(3.4, 0.18, 0.26, 0.15, 0.12, 0.36, '#8a7a2a', 8);
-  s.cyl(3.4, 0.38, 0.26, 0.15, 0.15, 0.03, '#44484c', 8);
-  s.cyl(2.6, 0.26, 1.76, 0.2, 0.17, 0.52, '#3c4247', 8);
-  s.cyl(2.6, 0.53, 1.76, 0.21, 0.21, 0.04, '#2b2f33', 8);
+  s.cyl(CELL_X0 + 3.4, 0.18, 0.26, 0.15, 0.12, 0.36, '#8a7a2a', 8);
+  s.cyl(CELL_X0 + 3.4, 0.38, 0.26, 0.15, 0.15, 0.03, '#44484c', 8);
+  s.cyl(CELL_X0 + 2.6, 0.26, 1.76, 0.2, 0.17, 0.52, '#3c4247', 8);
+  s.cyl(CELL_X0 + 2.6, 0.53, 1.76, 0.21, 0.21, 0.04, '#2b2f33', 8);
 
   if (ganz && mitFahrzeugen) {
     const gelb = (c: THREE.Color) => (c.r > 0.55 && c.g > 0.3 && c.b < 0.12 ? new THREE.Color('#cfd3d4') : c); // gelber Schulbus -> grauer Gefangenentransport
@@ -577,15 +587,37 @@ function baueAnkunft(s: Sammler, v: Vorlagen | undefined, layout: Layout) {
   const M = layout.mauer;
   // Aufnahmehalle: Standmarken vor den Schaltern und Wartelinie (gelb) auf dem Boden
   for (let i = 0; i < MAX_SCHALTER; i++) s.box(SCHALTER_X0 + i * SCHALTER_PITCH, 0.012, SCHALTER_STAND_Y, 0.7, 0.01, 0.7, '#c9a02c', 0, 0.001);
-  s.box(-5, 0.012, 1.3, 5.4, 0.01, 0.06, '#c9a02c', 0, 0.001);
+  const waitW = MAX_SCHALTER * SCHALTER_PITCH;
+  const waitCx = SCHALTER_X0 + ((MAX_SCHALTER - 1) * SCHALTER_PITCH) / 2;
+  s.box(waitCx, 0.012, 1.3, waitW, 0.01, 0.06, '#c9a02c', 0, 0.001);
   aufnahmeKabinen(s);
   // Wachhaus und Schranke neben dem Tor (innen)
   m('security-gatehouse', M.x0 + 2.2, -1.8, Math.PI / 2, 0.36);
   m('lifting-barrier-arm', M.x0 + 3.4, -0.35, 0, 0.55);
-  // Absperrung entlang des Gehwegs vom Bus zur Aufnahme und Sicherheitsbogen an der Tür
-  m('queue-barrier-stanchion-run', -10.2, -0.5, 0);
-  m('queue-barrier-stanchion-run', -10.2, 2.6, 0);
-  m('walk-through-security-arch', GATE_X + 0.5, 1, Math.PI / 2);
+  // Gepflasterte Ein- und Ausgangswege mit niedrigen Führungsgeländern vor Aufnahme und Rückgabe
+  const pfad = (z0: number, z1: number) => {
+    s.kachel(-11.2, (z0 + z1) / 2, 2.4, z1 - z0, '#66686b', 0.009);
+    s.box(-12.36, 0.014, (z0 + z1) / 2, 0.08, 0.014, z1 - z0, '#b5b2a8', 0, 0.002);
+    for (const gz of [z0 - 0.04, z1 + 0.04]) {
+      s.box(-11.2, 0.74, gz, 2.28, 0.04, 0.04, '#6d757d', 0, 0.006);
+      s.box(-11.2, 0.38, gz, 2.28, 0.03, 0.03, '#4c5258', 0, 0.006);
+      for (const px of [-12.28, -11.52, -10.76, -10.06]) s.box(px, 0.39, gz, 0.05, 0.78, 0.05, '#2c3034', 0, 0.006);
+    }
+  };
+  pfad(-0.1, 2.1);
+  pfad(8.7, 11.3);
+  // Metalldetektor-Bogen sauber im Eingangs-Foyer vor Schalter 1
+  m('walk-through-security-arch', GATE_X + 1.0, 1.0, Math.PI / 2);
+  // Innere Sicherheitszone zwischen Hauptflur und Zellenblöcken (Zaun entlang x=4 + Kontrollposten)
+  const zMax = Math.min(M.y1, Math.max(10, (layout.wings - 1) * WING_PITCH + 4));
+  for (let gy = -8; gy < zMax; gy++) {
+    if (!layout.roomAt(3, gy) && !layout.roomAt(4, gy)) {
+      hofZaun(s, v, { gx: 4, gy, axis: 'x' }, 4.0, gy + 0.5, 1.45);
+    }
+  }
+  s.kachel(2.3, 4.3, 2.2, 2.2, '#4c5056', 0.006);
+  if (v?.['security-gatehouse']) m('security-gatehouse', 2.3, 4.3, Math.PI / 2, 0.3);
+  else s.box(2.3, 0.65, 4.3, 1.1, 1.3, 1.1, '#586068', 0, 0.01);
   // Sirenen auf den Dächern der vier Eckwachtürme (neben dem Suchscheinwerfer)
   if (v?.['pa-horn-post']) {
     for (const [cx, cy] of [[M.x0, M.y0], [M.x1, M.y0], [M.x0, M.y1], [M.x1, M.y1]]) {

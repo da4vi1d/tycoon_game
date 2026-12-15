@@ -11,7 +11,7 @@ const mitte = (r: Rect) => ({ cx: (r.x0 + r.x1) / 2, cz: (r.y0 + r.y1) / 2, w: r
 
 /** Welche fertigen Modelle wofür gebraucht werden (Dateiname ohne .glb) */
 const MODELL: Partial<Record<Prop['kind'], string>> = {
-  korb: 'yard-basketball-post', dusche: 'beach-shower-post', ausgabe: 'servery-counter', bank: 'gate-seating-row', schrank: 'locker-bank',
+  korb: 'yard-basketball-post', dusche: 'beach-shower-post', ausgabe: 'servery-counter', schrank: 'locker-bank',
   stuhl: 'task-chair',
 };
 
@@ -45,7 +45,7 @@ const DINGE: { name: string; mass: number; y?: number; grau?: boolean }[] = [
   { name: 'drinks-fridge', mass: 0.8 }, { name: 'wire-shelving-rack', mass: 0.85 }, { name: 'waste-sorting-station', mass: 0.8 },
   { name: 'bus-tub-trolley', mass: 0.75 }, { name: 'stainless-prep-table', mass: 0.72 },
   // 14–18: Hof (Stadion-/Skatepark-Kit, grau verwittert)
-  { name: 'ground-litter-bin', mass: 1.0, grau: true }, { name: 'site-lighting-tower', mass: 0.4, grau: true }, { name: 'abandoned-shopping-trolley', mass: 0.8, grau: true },
+  { name: 'ground-litter-bin', mass: 1.0, grau: true }, { name: 'floodlight-mast', mass: 0.48, grau: true }, { name: 'ground-litter-bin', mass: 1.0, grau: true },
   { name: 'blocking-sled', mass: 0.85, grau: true }, { name: 'ball-cart', mass: 0.85, grau: true },
 ];
 
@@ -122,11 +122,33 @@ export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
       s.cyl(cx, 1.32, cz, Math.min(w, d) * 0.36, Math.min(w, d) * 0.36, 0.06, '#4a5b66', 12);
       s.cyl(cx, 0.1, cz, Math.min(w, d) * 0.5, Math.min(w, d) * 0.5, 0.12, '#3a4348', 12);
       break;
-    case 'bank':
-      s.box(cx, 0.3, cz, w, 0.07, d * 0.55, '#7a5532');
-      s.box(cx, 0.56, cz - d * 0.22, w, 0.3, 0.06, '#7a5532');
-      for (const sx of [-1, 1]) s.box(cx + sx * (w / 2 - 0.08), 0.15, cz, 0.07, 0.3, d * 0.55, '#2c3034');
+    case 'bank': {
+      // Dreireihige Gefängnis-Tribüne (verzinkter Stahlrahmen, Holzbohlen, Schutzgeländer hinten/seitlich)
+      const stahl = '#586068';
+      const stahlDunkel = '#383d42';
+      const holz = '#8c663b';
+      const nStuetzen = Math.max(2, Math.round(w / 1.5) + 1);
+      const stufen = [
+        { z: cz + d * 0.30, y: 0.28, tz: cz + d * 0.44, ty: 0.08 },
+        { z: cz, y: 0.56, tz: cz + d * 0.15, ty: 0.30 },
+        { z: cz - d * 0.30, y: 0.84, tz: cz - d * 0.15, ty: 0.58 },
+      ];
+      for (const st of stufen) {
+        s.box(cx, st.y, st.z, w - 0.06, 0.06, 0.34, holz, 0, 0.01);
+        s.box(cx, st.ty, st.tz, w - 0.08, 0.04, 0.24, '#737b83', 0, 0.008);
+      }
+      for (let i = 0; i < nStuetzen; i++) {
+        const fx = cx - (w / 2 - 0.14) + ((w - 0.28) * i) / (nStuetzen - 1);
+        s.box(fx, 0.03, cz, 0.06, 0.06, d * 0.92, stahlDunkel, 0, 0.006);
+        for (const st of stufen) s.box(fx, st.y / 2, st.z, 0.06, st.y, 0.06, stahlDunkel, 0, 0.006);
+        s.box(fx, 0.72, cz - d * 0.46, 0.055, 1.44, 0.055, stahl, 0, 0.008);
+      }
+      for (const ry of [1.14, 1.42]) {
+        s.box(cx, ry, cz - d * 0.46, w - 0.04, 0.045, 0.045, '#7a838b', 0, 0.008);
+        for (const sx of [-1, 1]) s.box(cx + sx * (w / 2 - 0.06), ry, cz - d * 0.22, 0.045, 0.045, d * 0.48, '#7a838b', 0, 0.008);
+      }
       break;
+    }
     case 'korb': {
       // Pfosten, Brett, Ring mit Netz
       s.cyl(cx, 1.0, cz, 0.05, 0.06, 2.0, '#3a3f44', 8);
@@ -332,7 +354,15 @@ export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
         break;
       }
       const ding = DINGE[p.variant ?? 0];
-      if (ding && v?.[ding.name]) s.modell(v[ding.name].scene.clone(), cx, cz, viertel, ding.mass, ding.grau ? verblassen : undefined, ding.y ?? 0);
+      if (ding && v?.[ding.name]) {
+        s.modell(v[ding.name].scene.clone(), cx, cz, viertel, ding.mass, ding.grau ? verblassen : undefined, ding.y ?? 0);
+      } else if (p.variant === 15) {
+        // Flutlichtmast (Ersatz falls GLB nicht geladen)
+        s.box(cx, 0.14, cz, 0.42, 0.28, 0.42, '#6d7175', 0, 0.01);
+        s.cyl(cx, 1.8, cz, 0.08, 0.11, 3.6, '#7a8086', 8);
+        s.box(cx, 3.58, cz, 0.72, 0.12, 0.24, '#3a3f45', viertel, 0.01);
+        for (const dx of [-0.22, 0.22]) s.box(cx + dx, 3.55, cz, 0.18, 0.14, 0.16, '#fff4cf', 0, 0.005);
+      }
       break;
     }
     case 'tafel':

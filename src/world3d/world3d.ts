@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { Crowd, Patrol, type Person } from '../world/crowd';
 import { Fleet, nearGate, vehicleKindFor } from '../world/vehicles';
-import { type Door, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_X0, SCHALTER_STAFF_Y, TOR_W, TOR_Y, MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, WING_PITCH, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
+import { type Door, CELL_X0, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_X0, SCHALTER_STAFF_Y, TOR_W, TOR_Y, MAX_GENERATORS, MAX_SHOWERS, MAX_TABLES, MAX_TANKS, WING_PITCH, buildLayout, cellsForBeds, tablesForLevel, type Layout, type Room } from '../world/layout';
 import type { WorldHooks, WorldState } from './../world/state';
 import { arztKleidung, FigurAgent, kleidungFuer, ladeAgent, zivilFuer, type Kleidung, type Vorlagen } from './agent';
 import { Sammler } from './model';
@@ -39,6 +39,10 @@ interface Ansicht {
   winkel: number;
   /** Trägt gerade Zivil (Neuzugänge bis zur Umkleide, Entlassene danach) */
   zivil?: boolean;
+  /** Aktuelle Weltposition der schwebenden Statusleiste passend zur Körperhaltung */
+  barX?: number;
+  barY?: number;
+  barH?: number;
 }
 
 /** Fahrzeug aus einem GLB-Modell, Boden auf y=0, Mitte im Ursprung */
@@ -230,7 +234,7 @@ export class World3D {
       const pivot = new THREE.Group();
       pivot.add(m.clone());
       const modWing = ((d.gy % WING_PITCH) + WING_PITCH) % WING_PITCH;
-      const doppelZweite = (d.kind === 'eingang' && (d.gy === 1 || d.gy === 6)) || (d.kind === 'duschen' && modWing === 1);
+      const doppelZweite = (d.kind === 'eingang' && (d.gy === 1 || d.gy === 10)) || (d.kind === 'duschen' && modWing === 1);
       pivot.position.set(d.gx + (d.kind === 'schleuse' && !feste ? 0.1 : 0), 0, d.gy + (doppelZweite ? 1 : 0));
       const basis = doppelZweite ? Math.PI / 2 : d.axis === 'x' ? -Math.PI / 2 : 0;
       pivot.rotation.y = basis;
@@ -265,7 +269,7 @@ export class World3D {
       this.flutLichter.push(p);
     }
 
-    // Flutlichttürme im Hof (Baustellen-Lichtmasten): höchstens 2 Lichter auf Mastkopfhöhe y = 3,5
+    // Flutlichttürme im Hof (Flutlichtmasten): höchstens 2 Lichter auf Mastkopfhöhe y = 3,5
     for (const pr of L.props.filter((x) => x.kind === 'ding' && x.variant === 15).slice(0, 2)) {
       const p = new THREE.PointLight('#fff0c8', 12, 15, 1.4);
       p.position.set((pr.rect.x0 + pr.rect.x1) / 2, 3.5, (pr.rect.y0 + pr.rect.y1) / 2);
@@ -276,7 +280,7 @@ export class World3D {
     }
     // kaltes Innenlicht: bis zu 2 Zellengänge + Nordwest-Trakt + Küche/Kantine + Wäscherei/Lager
     const innen: [number, number][] = [];
-    for (let w = 0; w < Math.min(2, L.wings); w++) innen.push([9, w * WING_PITCH + 1]);
+    for (let w = 0; w < Math.min(2, L.wings); w++) innen.push([CELL_X0 + 9, w * WING_PITCH + 1]);
     innen.push([-14, -19], [7, -13], [-14, 21]);
     for (const [x, z] of innen) {
       const p = new THREE.PointLight('#a9d6ff', 4.5, 11, 1.5);
@@ -367,9 +371,9 @@ export class World3D {
       a.winkel = DREHUNG[blick];
       this.personal.push(a);
     };
-    stelle(kleidungFuer('beamter', 201, 1), -5.3, -23.9, 'SW'); // Abgabe in der Umkleide
+    stelle(kleidungFuer('beamter', 201, 1), -8.2, 4.15, 'SW'); // Abgabe in der Umkleide
     stelle(arztKleidung(), -18.45, -13.0, 'NE'); // Krankenstation neben der Liege
-    stelle(kleidungFuer('beamter', 203, 2), -5.1, 3.85, 'SW'); // Rückgabe-Schalter
+    stelle(kleidungFuer('beamter', 203, 2), -5.2, 8.15, 'SW'); // Rückgabe-Schalter
     stelle(kleidungFuer('beamter', 204, 3), -21.45, -23.95, 'NE'); // Büro am Schreibtisch
     this.personal[3]?.fig.sitze(true);
   }
@@ -561,13 +565,16 @@ export class World3D {
         py = nord ? r.y1 - 0.35 : r.y0 + 0.35;
         hoehe = oben ? BETT_OBEN : BETT_UNTEN;
       }
-      // Sitzen: Kantine, Lesestühle (die beiden letzten Lese-Plätze sind Stehplätze am Regal), Hofbänke (Platz 4 ist ein Stehplatz)
+      // Sitzen: Kantine, Lesestühle (die beiden letzten Lese-Plätze sind Stehplätze am Regal), Hof-Tribünen (Plätze 0–8 sitzen, ab 9 Stehplätze)
       const sitzt = !liegt && !p.moving && (
         p.loc.kind === 'kantine' ||
         (p.loc.kind === 'bib' && p.loc.spot !== 8 && p.loc.spot !== 9) ||
-        (p.loc.kind === 'hof' && p.loc.zone === 'sitz' && p.loc.spot !== 4));
+        (p.loc.kind === 'hof' && p.loc.zone === 'sitz' && p.loc.spot < 9));
       a.fig.sitze(sitzt);
       a.fig.setze(px, py, hoehe);
+      a.barX = px;
+      a.barY = py;
+      a.barH = (liegt ? 0.58 : sitzt ? 1.05 : 1.35) + hoehe;
       if (!liegt) this.drehen(a, DREHUNG[p.dir], dt);
       a.fig.animiere(dt, p.moving);
     }
@@ -912,7 +919,11 @@ export class World3D {
       const fill = el.firstElementChild as HTMLElement;
       fill.style.width = `${pct}%`;
       fill.style.background = col;
-      const pt = this.weltZuBildschirm(p.x, p.y, 1.35 + (p.z / BUNK_LIFT_PX) * OBERES_BETT_HOEHE);
+      const a = this.personen.get(p.uid);
+      const bx = a?.barX ?? p.x;
+      const by = a?.barY ?? p.y;
+      const bh = a?.barH ?? (1.35 + (p.z / BUNK_LIFT_PX) * OBERES_BETT_HOEHE);
+      const pt = this.weltZuBildschirm(bx, by, bh);
       const off = pt.x < -20 || pt.x > this.cssW + 20 || pt.y < -20 || pt.y > this.cssH + 20;
       el.hidden = off;
       if (!off) {
