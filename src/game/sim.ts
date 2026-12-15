@@ -39,11 +39,92 @@ export interface GameState {
   unpaid: boolean;
   /** Zeitstempel (ms) bis zu dem simuliert wurde */
   lastTick: number;
+  /** Ausbau jeder einzelnen Zelle (Index = Zellennummer, 0-basiert) */
+  cells: CellUp[];
+  /** Ausbau des Duschraums je Zellenblock */
+  baths: BathUp[];
+  /** Bauaufträge in Reihenfolge: die ersten `bauSlots` werden gebaut, der Rest wartet (Geld ist schon bezahlt) */
+  builds: Build[];
+  /** Erledigte und abgeholte Aufträge (Index in `BALANCE.auftraege`) */
+  questsDone: number[];
+  /** Zufällige Ereignisse: Sekunden bis zum nächsten, laufende Grippewelle (Sekunden) und das letzte Ergebnis für die Anzeige */
+  eventIn: number;
+  flu: number;
+  eventCount: number;
+  lastEvent: GameEvent | null;
+}
+
+export type EventId = 'inspektion' | 'schmuggel' | 'grippe';
+export interface GameEvent {
+  id: EventId;
+  /** gut = Prämie, schlecht = Strafe/Unruhe, neutral = Grippe */
+  outcome: 'gut' | 'schlecht';
+  /** Geld (+ Prämie, − Strafe) oder 0 */
+  amount: number;
+  /** Spielzeit (`time`) des Ereignisses */
+  at: number;
+}
+
+// ---------- Einzel-Upgrades (Zellen, Duschräume), Bauzeit, Aufträge ----------
+
+export type CellItem = keyof typeof BALANCE.zellenObjekte;
+export type BathItem = keyof typeof BALANCE.duschraumObjekte;
+export const CELL_ITEMS = Object.keys(BALANCE.zellenObjekte) as CellItem[];
+export const BATH_ITEMS = Object.keys(BALANCE.duschraumObjekte) as BathItem[];
+
+/** Stufen der Objekte einer Zelle */
+export interface CellUp {
+  bett: number;
+  regal: number;
+  fernseher: number;
+}
+/** Stufen der Duschraum-Objekte eines Blocks (je Sorte `duschraumAnzahl` Stück) */
+export interface BathUp {
+  dusche: number[];
+  waschbecken: number[];
+  klo: number[];
+}
+export interface Build {
+  /** Schlüssel des Ziels, siehe `targetKey` */
+  key: string;
+  remaining: number;
+  total: number;
+}
+
+/** Was ausgebaut wird: Objekt einer Zelle, Objekt im Duschraum oder ein neuer Block */
+export type Target =
+  | { t: 'cell'; i: number; item: CellItem }
+  | { t: 'bath'; b: number; item: BathItem; slot: number }
+  | { t: 'block' };
+
+export function targetKey(t: Target): string {
+  return t.t === 'cell' ? `cell:${t.i}:${t.item}` : t.t === 'bath' ? `bath:${t.b}:${t.item}:${t.slot}` : 'block';
+}
+
+export function parseTarget(key: string): Target | null {
+  const p = key.split(':');
+  if (key === 'block') return { t: 'block' };
+  if (p[0] === 'cell' && p.length === 3 && p[2] in BALANCE.zellenObjekte) return { t: 'cell', i: Number(p[1]), item: p[2] as CellItem };
+  if (p[0] === 'bath' && p.length === 4 && p[2] in BALANCE.duschraumObjekte) return { t: 'bath', b: Number(p[1]), item: p[2] as BathItem, slot: Number(p[3]) };
+  return null;
+}
+
+function startBath(first: boolean): BathUp {
+  const st = first ? BALANCE.duschraumStartErster : BALANCE.duschraumStartNeu;
+  return { dusche: [...st.dusche], waschbecken: [...st.waschbecken], klo: [...st.klo] };
+}
+
+/** Zellen und Duschräume so weit anlegen, wie es Zellen und Blöcke gibt (neue starten bei Stufe 0 bzw. mit dem Startausbau) */
+export function syncStructure(s: GameState): void {
+  const n = Math.ceil(capacity(s) / 2);
+  while (s.cells.length < n) s.cells.push({ bett: 0, regal: 0, fernseher: 0 });
+  const b = blocks(s);
+  while (s.baths.length < b) s.baths.push(startBath(s.baths.length === 0));
 }
 
 export function newGame(now: number): GameState {
   const levels = Object.fromEntries(UPGRADE_IDS.map((id) => [id, 0])) as Record<UpgradeId, number>;
-  return {
+  const s: GameState = {
     version: 1,
     money: BALANCE.startGeld,
     prisoners: 0,
@@ -62,7 +143,17 @@ export function newGame(now: number): GameState {
     strike: false,
     unpaid: false,
     lastTick: now,
+    cells: [],
+    baths: [],
+    builds: [],
+    questsDone: [],
+    eventIn: BALANCE.ereignisse.abstandMax,
+    flu: 0,
+    eventCount: 0,
+    lastEvent: null,
   };
+  syncStructure(s);
+  return s;
 }
 
 // ---------- abgeleitete Werte ----------
@@ -84,6 +175,7 @@ export function maxBeds(s: GameState): number {
 /** Kann dieses Upgrade gerade gar nicht gekauft werden (unabhängig vom Geld)? */
 export function upgradeBlocked(s: GameState, id: UpgradeId): boolean {
   if (id === 'zellen') return capacity(s) + BALANCE.upgrades.zellen.wirkung > maxBeds(s);
+  if (id === 'block' && s.builds.some((b) => b.key === 'block')) return true; // ein Block wird schon gebaut
   const u = BALANCE.upgrades[id] as { maxStufe?: number; braucht?: UpgradeId };
   if (u.maxStufe !== undefined && s.levels[id] >= u.maxStufe) return true;
   if (u.braucht && s.levels[u.braucht] <= 0) return true;
@@ -96,14 +188,37 @@ export function upgradeNeeds(s: GameState, id: UpgradeId): UpgradeId | null {
   return u.braucht && s.levels[u.braucht] <= 0 ? u.braucht : null;
 }
 
+/** Durchschnittliche Stufe eines Zellen-Objekts über alle Zellen */
+export function cellAverage(s: GameState, item: CellItem): number {
+  const n = Math.ceil(capacity(s) / 2);
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += cellLevel(s, i, item);
+  return n > 0 ? sum / n : 0;
+}
+
+export function cellLevel(s: GameState, i: number, item: CellItem): number {
+  return s.cells[i]?.[item] ?? 0;
+}
+
+export function bathLevel(s: GameState, b: number, item: BathItem, slot: number): number {
+  return s.baths[b]?.[item][slot] ?? 0;
+}
+
+/** Summe der Stufen einer Objektsorte im Duschraum von Block b */
+export function bathPoints(s: GameState, b: number, item: BathItem): number {
+  let sum = 0;
+  for (let k = 0; k < BALANCE.duschraumAnzahl; k++) sum += bathLevel(s, b, item, k);
+  return sum;
+}
+
 /** Zufriedenheit 0–100 aus der Zellen-Ausstattung */
 export function happiness(s: GameState): number {
-  const up = BALANCE.upgrades;
+  const z = BALANCE.zellenObjekte;
   const f = BALANCE.freizeit;
   return Math.min(
     100,
-    s.levels.regal * up.regal.wirkung +
-      s.levels.fernseher * up.fernseher.wirkung +
+    cellAverage(s, 'regal') * z.regal.wirkung +
+      cellAverage(s, 'fernseher') * z.fernseher.wirkung +
       s.levels.basketball * f.basketball.zufrieden +
       s.levels.bibliothek * f.bibliothek.zufrieden,
   );
@@ -141,7 +256,15 @@ export function wholePrisoners(s: GameState): number {
 
 /** Schlafmangel 0–100: wie unbequem die Zellen sind (hängt nur am Ausbau, ändert sich sofort) */
 export function sleepLack(s: GameState): number {
-  return Math.max(0, BALANCE.schlafMangelBasis - s.levels.komfort * BALANCE.upgrades.komfort.wirkung);
+  return Math.max(0, BALANCE.schlafMangelBasis - cellAverage(s, 'bett') * BALANCE.zellenObjekte.bett.wirkung);
+}
+
+/** Stress-Punkte weniger durch ausgebaute Duschraum-Klos (Durchschnitt der Blöcke) */
+export function toiletRelief(s: GameState): number {
+  const b = blocks(s);
+  let sum = 0;
+  for (let i = 0; i < b; i++) sum += bathPoints(s, i, 'klo');
+  return (b > 0 ? sum / b : 0) * BALANCE.duschraumObjekte.klo.wirkung;
 }
 
 /** Stress, 0–100: gewichteter Mix der Bedürfnisse (Gewichte in balance.ts) plus Nervosität, wo Wachen fehlen */
@@ -151,7 +274,7 @@ export function stress(s: GameState): number {
   const unguarded = BALANCE.stressUnbewacht * (1 - guardCover(s));
   const happy = happiness(s) * BALANCE.zufriedenheitGegenStress;
   const dark = powerOk(s) ? 0 : BALANCE.stressStromausfall;
-  return Math.min(100, Math.max(0, g.hunger * s.hunger + g.dreck * s.dirt + g.schlaf * sleepLack(s) + unguarded + dark - happy - calm - freizeitStress(s)));
+  return Math.min(100, Math.max(0, g.hunger * s.hunger + g.dreck * s.dirt + g.schlaf * sleepLack(s) + unguarded + dark - happy - calm - freizeitStress(s) - toiletRelief(s)));
 }
 
 // ---------- Wachen, Unruhe, Riot ----------
@@ -189,10 +312,104 @@ export function stressFactor(s: GameState): number {
   return 1 - BALANCE.stressPauschaleAbzug * (stress(s) / 100);
 }
 
+// ---------- Zufällige Ereignisse ----------
+
+/** Fester „Zufall“ aus einer Zahl (0–1), damit Tests und Spielstände nachvollziehbar bleiben */
+function hash01(n: number): number {
+  let x = Math.imul(n + 0x9e3779b9, 0x85ebca6b);
+  x ^= x >>> 13;
+  x = Math.imul(x, 0xc2b2ae35);
+  x ^= x >>> 16;
+  return (x >>> 0) / 4294967296;
+}
+
+/** Abstand bis zum nächsten Ereignis, Sekunden */
+function nextEventGap(s: GameState): number {
+  const e = BALANCE.ereignisse;
+  return e.abstandMin + hash01(s.eventCount * 7 + 1) * (e.abstandMax - e.abstandMin);
+}
+
+/** Welches Ereignis als nächstes kommt (aus der Zählung, nicht aus der Zeit) */
+export function nextEventId(s: GameState): EventId {
+  const r = hash01(s.eventCount * 13 + 5);
+  return r < 0.4 ? 'inspektion' : r < 0.75 ? 'schmuggel' : 'grippe';
+}
+
+/** Löst ein Ereignis aus und trägt das Ergebnis in `lastEvent` ein */
+export function triggerEvent(s: GameState, id: EventId): GameEvent {
+  const e = BALANCE.ereignisse;
+  const perMin = incomePerSecond(s) * 60;
+  let ev: GameEvent;
+  if (id === 'inspektion') {
+    const gut = prisonRating(s).stars >= e.inspektionSterne;
+    const amount = gut ? perMin * e.inspektionPraemieMinuten : -Math.min(s.money, perMin * e.inspektionStrafeMinuten);
+    s.money += amount;
+    ev = { id, outcome: gut ? 'gut' : 'schlecht', amount, at: s.time };
+  } else if (id === 'schmuggel') {
+    const gut = guardCover(s) >= e.schmuggelAbdeckung;
+    const amount = gut ? perMin * e.schmuggelPraemieMinuten : 0;
+    if (gut) s.money += amount;
+    else s.unrest = Math.min(99, s.unrest + e.schmuggelUnruhe);
+    ev = { id, outcome: gut ? 'gut' : 'schlecht', amount, at: s.time };
+  } else {
+    s.flu = e.grippeDauer;
+    ev = { id, outcome: 'schlecht', amount: 0, at: s.time };
+  }
+  s.lastEvent = ev;
+  s.eventCount += 1;
+  s.eventIn = nextEventGap(s);
+  return ev;
+}
+
+/** Ereignis-Uhr für `dt` Sekunden (Ereignisse gibt es nur mit genug Häftlingen und nicht mitten im Riot) */
+export function advanceEvents(s: GameState, dt: number): void {
+  if (s.flu > 0) s.flu = Math.max(0, s.flu - dt);
+  if (wholePrisoners(s) < BALANCE.ereignisse.abHaeftlingen || s.riot > 0) return;
+  s.eventIn -= dt;
+  if (s.eventIn <= 0) triggerEvent(s, nextEventId(s));
+}
+
+/** Faktor auf die Pauschale durch die Grippewelle */
+export function eventFactor(s: GameState): number {
+  return s.flu > 0 ? BALANCE.ereignisse.grippeFaktor : 1;
+}
+
+// ---------- Gefängnis-Bewertung ----------
+
+export interface Rating {
+  /** Die fünf Teile, je 0–100 */
+  parts: { zufrieden: number; sauber: number; essen: number; sicherheit: number; ausstattung: number };
+  /** Gesamt, 0–100 */
+  score: number;
+  /** Sterne, 1–5 (mit Kommastellen) */
+  stars: number;
+}
+
+/** Wie gut ist das Gefängnis? Baut auf Zufriedenheit, Hunger, Dreck, Wachen/Unruhe und dem Zustand der Räume auf */
+export function prisonRating(s: GameState): Rating {
+  const rooms = BALANCE.bewertung.ausstattungRaeume;
+  const zustand = rooms.reduce((a, r) => a + Math.max(0, roomCondition(s, r)), 0) / Math.max(1, rooms.length);
+  const parts = {
+    zufrieden: Math.min(100, happiness(s) + freizeitStress(s)),
+    sauber: 100 - s.dirt,
+    essen: 100 - s.hunger,
+    sicherheit: Math.max(0, guardCover(s) * 100 - s.unrest * 0.5),
+    ausstattung: (zustand / 3) * 100,
+  };
+  const g = BALANCE.bewertung.gewichte;
+  const score = Math.max(0, Math.min(100, parts.zufrieden * g.zufrieden + parts.sauber * g.sauber + parts.essen * g.essen + parts.sicherheit * g.sicherheit + parts.ausstattung * g.ausstattung));
+  return { parts, score, stars: 1 + (score / 100) * 4 };
+}
+
+/** Faktor auf die Pauschale: 1 bei 3 Sternen, darüber mehr, darunter weniger */
+export function ratingFactor(s: GameState): number {
+  return 1 + BALANCE.bewertung.bonusProStern * (prisonRating(s).stars - 3);
+}
+
 /** Während eines Riots zahlt der Staat nichts */
 export function incomePerSecond(s: GameState): number {
   if (s.riot > 0) return 0;
-  return wholePrisoners(s) * incomePerPrisoner(s) * stressFactor(s);
+  return wholePrisoners(s) * incomePerPrisoner(s) * stressFactor(s) * ratingFactor(s) * eventFactor(s);
 }
 
 // ---------- Kantine ----------
@@ -232,9 +449,9 @@ export function hungerTarget(s: GameState): number {
 
 // ---------- Duschen ----------
 
-/** Duschplätze pro Block */
-export function showerPlaces(s: GameState): number {
-  return BALANCE.duschPlaetzeBasis + s.levels.duschen * BALANCE.upgrades.duschen.wirkung;
+/** Duschen-Punkte (Summe der Stufen der Duschen) im Duschraum von Block b */
+export function showerPoints(s: GameState, b: number): number {
+  return bathPoints(s, b, 'dusche');
 }
 
 /** Häftlinge in Block b (die Blöcke werden der Reihe nach belegt, wie in der Welt) */
@@ -242,18 +459,26 @@ export function prisonersInBlock(s: GameState, b: number): number {
   return Math.min(BALANCE.bettenProBlock, Math.max(0, wholePrisoners(s) - b * BALANCE.bettenProBlock));
 }
 
+/** Um wie viel die Waschbecken des Blocks den Duschbedarf senken (0–1) */
+export function sinkRelief(s: GameState, b: number): number {
+  return Math.min(0.9, bathPoints(s, b, 'waschbecken') * BALANCE.duschraumObjekte.waschbecken.wirkung);
+}
+
 /** Duschgänge pro Minute: Bedarf und was die Duschen des eigenen Blocks schaffen */
 export function showerStats(s: GameState): { need: number; served: number; perBlock: number } {
-  const perBlock = showerPlaces(s) * BALANCE.duschgaengeProPlatzProMinute;
   let need = 0;
   let served = 0;
-  for (let b = 0; b < blocks(s); b++) {
-    const n = (prisonersInBlock(s, b) * BALANCE.duschenProTag) / BALANCE.tagInMinuten;
+  let cap = 0;
+  const nb = blocks(s);
+  for (let b = 0; b < nb; b++) {
+    const perBlock = showerPoints(s, b) * BALANCE.duschgaengeProPlatzProMinute;
+    cap += perBlock;
+    const n = ((prisonersInBlock(s, b) * BALANCE.duschenProTag) / BALANCE.tagInMinuten) * (1 - sinkRelief(s, b));
     need += n;
     // jede Dusche hilft nur ihrem eigenen Block; ohne Wasser läuft keine
     served += waterOk(s) ? Math.min(n, perBlock) : 0;
   }
-  return { need, served, perBlock };
+  return { need, served, perBlock: nb > 0 ? cap / nb : 0 };
 }
 
 /** Wohin der Dreck gerade läuft: fehlender Anteil an Duschgängen, 0–100 */
@@ -436,11 +661,17 @@ export function roomCondition(s: GameState, type: string): number {
       break;
     case 'zelle':
     case 'flur':
-      level = L.komfort + L.regal + L.fernseher;
+      level = Math.round(cellAverage(s, 'bett') + cellAverage(s, 'regal') + cellAverage(s, 'fernseher'));
       type = 'zelle';
       break;
     case 'kantine': level = L.kantine; break;
-    case 'duschen': level = L.duschen; break;
+    case 'duschen': {
+      const nb = blocks(s);
+      let pts = 0;
+      for (let i = 0; i < nb; i++) pts += bathPoints(s, i, 'dusche') + bathPoints(s, i, 'waschbecken') + bathPoints(s, i, 'klo');
+      level = Math.round(pts / Math.max(1, nb) / 3);
+      break;
+    }
     case 'strom': level = L.generator; break;
     case 'wasser': level = L.pumpe; break;
     case 'aufnahme': level = L.aufnahme; break;
@@ -485,7 +716,158 @@ export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
   const cost = upgradeCost(s, id);
   if (upgradeBlocked(s, id) || s.money < cost) return false;
   s.money -= cost;
+  // Ein neuer Block wird gebaut (Bauzeit); alles andere steht sofort
+  if (id === 'block') {
+    s.builds.push({ key: 'block', remaining: BALANCE.blockBauzeit, total: BALANCE.blockBauzeit });
+    return true;
+  }
   s.levels[id] += 1;
+  syncStructure(s);
+  return true;
+}
+
+// ---------- Einzel-Upgrades kaufen und bauen ----------
+
+/** Aktuelle Stufe des Ziels (Block: Zahl der gebauten Zusatzblöcke) */
+export function targetLevel(s: GameState, t: Target): number {
+  if (t.t === 'cell') return cellLevel(s, t.i, t.item);
+  if (t.t === 'bath') return bathLevel(s, t.b, t.item, t.slot);
+  return s.levels.block;
+}
+
+/** Höchste Stufe des Ziels */
+export function targetMax(t: Target): number {
+  if (t.t === 'cell') return BALANCE.zellenObjekte[t.item].kosten.length;
+  if (t.t === 'bath') return BALANCE.duschraumObjekte[t.item].kosten.length;
+  return Infinity;
+}
+
+/** Wird dieses Ziel gerade gebaut oder wartet in der Schlange? */
+export function targetQueued(s: GameState, t: Target): boolean {
+  const k = targetKey(t);
+  return s.builds.some((b) => b.key === k);
+}
+
+export function targetCost(s: GameState, t: Target): number {
+  if (t.t === 'block') return upgradeCost(s, 'block');
+  const list = t.t === 'cell' ? BALANCE.zellenObjekte[t.item].kosten : BALANCE.duschraumObjekte[t.item].kosten;
+  return list[Math.min(targetLevel(s, t), list.length - 1)];
+}
+
+export function targetDuration(s: GameState, t: Target): number {
+  if (t.t === 'block') return BALANCE.blockBauzeit;
+  const list = t.t === 'cell' ? BALANCE.zellenObjekte[t.item].dauer : BALANCE.duschraumObjekte[t.item].dauer;
+  return list[Math.min(targetLevel(s, t), list.length - 1)];
+}
+
+/** Geht dieser Ausbau gerade gar nicht (unabhängig vom Geld)? Grund als Text, sonst null */
+export function targetBlockedReason(s: GameState, t: Target): 'fertig' | 'baut' | 'braucht-regal' | 'gibt-es-nicht' | 'block-voll' | null {
+  if (t.t === 'block') return upgradeBlocked(s, 'block') || targetQueued(s, t) ? (targetQueued(s, t) ? 'baut' : 'fertig') : null;
+  if (t.t === 'cell' && (t.i < 0 || t.i >= Math.ceil(capacity(s) / 2))) return 'gibt-es-nicht';
+  if (t.t === 'bath' && (t.b < 0 || t.b >= blocks(s) || t.slot < 0 || t.slot >= BALANCE.duschraumAnzahl)) return 'gibt-es-nicht';
+  if (targetLevel(s, t) >= targetMax(t)) return 'fertig';
+  if (targetQueued(s, t)) return 'baut';
+  if (t.t === 'cell' && t.item === 'fernseher' && cellLevel(s, t.i, 'regal') <= 0) return 'braucht-regal';
+  return null;
+}
+
+export function canAffordTarget(s: GameState, t: Target): boolean {
+  return targetBlockedReason(s, t) === null && s.money >= targetCost(s, t);
+}
+
+/** Ausbau bezahlen und in die Bauschlange stellen. Die Stufe steigt erst, wenn der Bau fertig ist. */
+export function buyTarget(s: GameState, t: Target): boolean {
+  if (t.t === 'block') return buyUpgrade(s, 'block');
+  if (!canAffordTarget(s, t)) return false;
+  s.money -= targetCost(s, t);
+  const total = targetDuration(s, t);
+  s.builds.push({ key: targetKey(t), remaining: total, total });
+  return true;
+}
+
+/** Ein Bau ist fertig: Stufe hoch */
+function finishBuild(s: GameState, b: Build): void {
+  const t = parseTarget(b.key);
+  if (!t) return;
+  if (t.t === 'block') {
+    s.levels.block += 1;
+  } else if (t.t === 'cell') {
+    syncStructure(s);
+    if (s.cells[t.i]) s.cells[t.i][t.item] += 1;
+  } else {
+    syncStructure(s);
+    const arr = s.baths[t.b]?.[t.item];
+    if (arr && t.slot in arr) arr[t.slot] += 1;
+  }
+  syncStructure(s);
+}
+
+/** Wie viele Bauaufträge gerade wirklich gebaut werden (der Rest wartet) */
+export function activeBuilds(s: GameState): Build[] {
+  return s.builds.slice(0, BALANCE.bauSlots);
+}
+
+/** Baufortschritt für `dt` Sekunden: die ersten `bauSlots` Aufträge laufen */
+export function advanceBuilds(s: GameState, dt: number): void {
+  if (s.builds.length === 0) return;
+  const running = s.builds.slice(0, BALANCE.bauSlots);
+  const done: Build[] = [];
+  for (const b of running) {
+    b.remaining -= dt;
+    if (b.remaining <= 0) done.push(b);
+  }
+  if (done.length === 0) return;
+  s.builds = s.builds.filter((b) => !done.includes(b));
+  for (const b of done) finishBuild(s, b);
+}
+
+/** Mehrere gleiche Ausbauten auf einmal in die Schlange stellen (so viele, wie das Geld reicht). Gibt die Zahl zurück. */
+export function buyMany(s: GameState, targets: Target[]): number {
+  let n = 0;
+  for (const t of targets) if (buyTarget(s, t)) n++;
+  return n;
+}
+
+// ---------- Aufträge ----------
+
+export interface Quest {
+  /** Position in `BALANCE.auftraege` */
+  index: number;
+  objekt: string;
+  stufe: number;
+  anzahl: number;
+  belohnung: number;
+  /** Wie viele Objekte schon auf der verlangten Stufe sind (höchstens `anzahl`) */
+  fortschritt: number;
+}
+
+/** Wie viele Objekte stehen mindestens auf `stufe`? */
+export function countAtLevel(s: GameState, objekt: string, stufe: number): number {
+  let n = 0;
+  if (objekt in BALANCE.zellenObjekte) {
+    for (const c of s.cells) if (c[objekt as CellItem] >= stufe) n++;
+  } else if (objekt in BALANCE.duschraumObjekte) {
+    for (const b of s.baths) for (const v of b[objekt as BathItem]) if (v >= stufe) n++;
+  }
+  return n;
+}
+
+/** Die ersten drei noch nicht abgeholten Aufträge */
+export function activeQuests(s: GameState): Quest[] {
+  const out: Quest[] = [];
+  BALANCE.auftraege.forEach((q, index) => {
+    if (out.length >= 3 || s.questsDone.includes(index)) return;
+    out.push({ index, ...q, fortschritt: Math.min(q.anzahl, countAtLevel(s, q.objekt, q.stufe)) });
+  });
+  return out;
+}
+
+/** Belohnung abholen, wenn der Auftrag erfüllt ist */
+export function claimQuest(s: GameState, index: number): boolean {
+  const q = activeQuests(s).find((x) => x.index === index);
+  if (!q || q.fortschritt < q.anzahl) return false;
+  s.money += q.belohnung;
+  s.questsDone.push(index);
   return true;
 }
 
@@ -536,6 +918,8 @@ export function simulate(s: GameState, seconds: number, opts: SimOptions = {}): 
   while (left > 0) {
     const dt = Math.min(MAX_STEP, left);
     // erst kassieren (mit dem Stand zu Beginn des Schritts), dann Gehälter, dann Neuzugänge
+    advanceBuilds(s, dt);
+    advanceEvents(s, dt);
     const earned = incomePerSecond(s) * dt;
     s.money += earned;
     s.totalEarned += earned;

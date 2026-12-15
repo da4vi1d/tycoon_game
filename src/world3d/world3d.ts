@@ -333,7 +333,7 @@ export class World3D {
     this.lastState = s;
     const cells = cellsForBeds(s.beds);
     const tables = tablesForLevel(s.kantineLevel);
-    const showers = Math.min(MAX_SHOWERS, s.showerPlaces);
+    const showers = Math.min(MAX_SHOWERS, s.showerPlaces ?? 2);
     const f = s.furnish;
     const gens = Math.min(MAX_GENERATORS, s.generators);
     const tanks = Math.min(MAX_TANKS, s.tanks);
@@ -344,10 +344,10 @@ export class World3D {
       const v = s.condition[k];
       return `${k}:${v <= 0 ? 0 : v >= 2 ? 2 : 1}`;
     }).join(',');
-    const key = `${cells}|${Math.min(tables, MAX_TABLES)}|${s.blocks}|${showers}|${f.bed}|${f.shelf}|${f.tv}|${gens}|${tanks}|${s.hof.sitz}${s.hof.basket}${s.hof.gym}|${s.bibliothek}|${comp}|${counters}|${powerKey}|${condKey}`;
+    const key = `${cells}|${Math.min(tables, MAX_TABLES)}|${s.blocks}|${showers}|${f.bed}|${f.shelf}|${f.tv}|${s.cellUp ? s.cellUp.map((c) => `${c.bed}${c.shelf ? 1 : 0}${c.tv ? 1 : 0}`).join('') : ''}|${s.baths ? JSON.stringify(s.baths) : ''}|${gens}|${tanks}|${s.hof.sitz}${s.hof.basket}${s.hof.gym}|${s.bibliothek}|${comp}|${counters}|${powerKey}|${condKey}`;
     if (key !== this.layoutKey) {
       this.layoutKey = key;
-      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers, furnish: f, generators: gens, tanks, hof: s.hof, bibliothek: s.bibliothek, computers: comp, counters });
+      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers, furnish: f, cellUp: s.cellUp, baths: s.baths, generators: gens, tanks, hof: s.hof, bibliothek: s.bibliothek, computers: comp, counters });
       this.crowd.setLayout(this.layout);
       this.patrol.setLayout(this.layout);
       this.baueSzene();

@@ -232,7 +232,7 @@ export interface CellGeom {
 }
 
 export type PropKind =
-  | 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen' | 'ausgabe' | 'dusche' | 'regal' | 'fernseher' | 'generator' | 'tank'
+  | 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen' | 'ausgabe' | 'dusche' | 'waschbecken' | 'regal' | 'fernseher' | 'generator' | 'tank'
   // Hof, Bibliothek, Außenwelt, Ruinen, Fahrzeuge (Grafik: blocks.ts)
   | 'hantelbank' | 'klimmzug' | 'korb' | 'bank' | 'buecherregal' | 'schutt' | 'wachturm' | 'baum' | 'bus' | 'polizeiauto'
   // Verwaltungs- und Versorgungsflügel (Etappe 3)
@@ -374,8 +374,12 @@ export interface LayoutOptions {
   blocks?: number;
   /** Duschplätze je Block (sichtbar höchstens MAX_SHOWERS) */
   showers?: number;
-  /** Ausstattung der Zellen */
+  /** Ausstattung der Zellen (für alle gleich; `cellUp` hat Vorrang) */
   furnish?: Furnish;
+  /** Ausbau jeder einzelnen Zelle (Index = Zellennummer): Betten-Stufe, Regal, Fernseher */
+  cellUp?: Furnish[];
+  /** Ausbau der Duschräume je Block: Stufen von je 3 Duschen, Waschbecken und Klos (0 = nicht gebaut) */
+  baths?: { dusche: number[]; waschbecken: number[]; klo: number[] }[];
   /** Sichtbare Generatoren im Stromraum (mindestens 1, höchstens MAX_GENERATORS) */
   generators?: number;
   /** Sichtbare Tanks im Wasserwerk (mindestens 1, höchstens MAX_TANKS) */
@@ -397,7 +401,6 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   const wings = Math.max(Math.ceil(pairs / PAIRS_PER_WING), Math.floor(opts.blocks ?? 1));
   const showerCount = Math.max(1, Math.min(MAX_SHOWERS, Math.floor(opts.showers ?? 2)));
   const f = opts.furnish ?? NO_FURNISH;
-  const bed = Math.max(0, Math.min(MAX_BED, Math.floor(f.bed)));
 
   const rooms: Room[] = [];
   const props: Prop[] = [];
@@ -692,17 +695,19 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
       beds,
       toilet,
     });
-    props.push({ kind: 'hochbett', rect: bunk, room: id, flip: !north, variant: bed });
+    const cf = opts.cellUp?.[i] ?? f;
+    const cbed = Math.max(0, Math.min(MAX_BED, Math.floor(cf.bed)));
+    props.push({ kind: 'hochbett', rect: bunk, room: id, flip: !north, variant: cbed });
     props.push({ kind: 'klo', rect: toilet, room: id });
     // Regal an der Rückwand, mittlere Spalte (dort läuft niemand). Bei Südzellen ist die
     // Rückwand eine vordere Wand – das Regal ist deshalb höher als die Wand und schaut drüber.
-    if (f.shelf) {
+    if (cf.shelf) {
       const ry0 = north ? wy - CELL_D : wy + 2 + CELL_D - 0.5;
       props.push({ kind: 'regal', rect: { x0: col + 1, y0: ry0, x1: col + 2, y1: ry0 + 0.5 }, room: id, flip: !north, variant: 0 });
     }
     // Fernseher hängt hoch an einer sichtbaren Wand und zeigt in die Zelle:
     // Nordzellen an der Rückwand, Südzellen an der Westwand (die Rückwand dort zeigt von der Kamera weg)
-    if (f.tv) {
+    if (cf.tv && cf.shelf) {
       if (north) props.push({ kind: 'fernseher', rect: { x0: col + 2.3, y0: wy - CELL_D, x1: col + 3.3, y1: wy - CELL_D + 0.5 }, room: id });
       else props.push({ kind: 'fernseher', rect: { x0: col, y0: wy + 2.2, x1: col + 0.5, y1: wy + 3.2 }, room: id });
     }
@@ -717,21 +722,35 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
       id,
       type: 'duschen',
       name: `Duschen Block ${String.fromCharCode(65 + w)}`,
-      upgrade: 'duschen',
       rects: [{ x0: CELL_X0 + WING_LEN, y0: wy - CELL_D, x1: CELL_X0 + WING_LEN + SHOWER_W, y1: wy + 2 + CELL_D }],
       group: id,
     });
     addDoor(CELL_X0 + WING_LEN, wy, 'x', 'duschen');
     addDoor(CELL_X0 + WING_LEN, wy + 1, 'x', 'duschen');
-    // Duschen in zwei Reihen (an der Nordwand und vor der Südwand), je 4; die ersten an der Nordwand
+    // Duschraum: Duschen an der Nordwand, Waschbecken an der Südwand, Klos an der Ostwand. Gebaut ist, was Stufe ≥ 1 hat
+    // (ohne `baths`: so viele Duschen wie `showers`, keine Waschbecken/Klos – für Tests und Vorschau).
+    const bx = CELL_X0 + WING_LEN;
+    const bath = opts.baths?.[w];
     const spots: { x: number; y: number }[] = [];
-    for (let i = 0; i < showerCount; i++) {
-      const row = i < 4 ? 0 : 1;
-      const x = CELL_X0 + WING_LEN + 0.5 + (i % 4);
-      const y = row === 0 ? wy - CELL_D + 0.5 : wy + 2 + CELL_D - 0.5;
+    const duschenStufe = bath ? bath.dusche : Array.from({ length: 3 }, (_, k) => (k < showerCount ? 1 : 0));
+    duschenStufe.forEach((lv, k) => {
+      if (lv <= 0) return;
+      const x = bx + 0.5 + k;
+      const y = wy - CELL_D + 0.5;
       spots.push({ x, y });
-      props.push({ kind: 'dusche', rect: { x0: x - 0.5, y0: y - 0.5, x1: x + 0.5, y1: y + 0.5 }, room: id, flip: row === 1 });
-    }
+      props.push({ kind: 'dusche', rect: { x0: x - 0.5, y0: y - 0.5, x1: x + 0.5, y1: y + 0.5 }, room: id, variant: lv });
+    });
+    (bath?.waschbecken ?? []).forEach((lv, k) => {
+      if (lv <= 0) return;
+      const x = bx + 0.5 + k;
+      const y = wy + 2 + CELL_D - 0.5;
+      props.push({ kind: 'waschbecken', rect: { x0: x - 0.5, y0: y - 0.5, x1: x + 0.5, y1: y + 0.5 }, room: id, flip: true, variant: lv });
+    });
+    (bath?.klo ?? []).forEach((lv, k) => {
+      if (lv <= 0) return;
+      const y = [wy - 2.5, wy + 3.5, wy + 4.5][k] ?? wy + 3.5;
+      props.push({ kind: 'klo', rect: { x0: bx + SHOWER_W - 1, y0: y - 0.5, x1: bx + SHOWER_W, y1: y + 0.5 }, room: id, variant: lv });
+    });
     showers.push(spots);
   }
 
@@ -802,8 +821,10 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   props.push({ kind: 'ding', variant: 14, rect: { x0: 1.2, y0: -27.5, x1: 2.2, y1: -26.5 }, room: 'hof' });
   props.push({ kind: 'ding', variant: 14, rect: { x0: 34.4, y0: -27.5, x1: 35.4, y1: -26.5 }, room: 'hof' });
   props.push({ kind: 'ding', variant: 14, rect: { x0: 34.4, y0: -22.5, x1: 35.4, y1: -21.5 }, room: 'hof' });
-  props.push({ kind: 'ding', variant: 15, rect: { x0: 0.6, y0: -27.7, x1: 1.2, y1: -27.1 }, room: 'hof' });
-  props.push({ kind: 'ding', variant: 15, rect: { x0: 34.8, y0: -9.2, x1: 35.4, y1: -8.6 }, room: 'hof' });
+  // Flutlichtmasten stehen HINTER dem Hofzaun (zwischen Hofzaun und Außenmauer), nie davor: Gittermasten am Zaun wären
+  // eine Kletterhilfe. Ihr Licht fällt über den Zaun in den Hof.
+  props.push({ kind: 'ding', variant: 15, rot: 2, rect: { x0: 1.2, y0: -29.3, x1: 1.8, y1: -28.7 }, room: 'hof' }); // rot 2: Lampenkopf zeigt in den Hof
+  props.push({ kind: 'ding', variant: 15, rect: { x0: 36.7, y0: -9.3, x1: 37.3, y1: -8.7 }, room: 'hof' });
   if (!hofOpt.sitz) {
     rubble(
       [

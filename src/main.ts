@@ -11,7 +11,6 @@ import {
   capacity,
   dirtTarget,
   maxBeds,
-  showerPlaces,
   showerStats,
   sleepLack,
   upgradeBlocked,
@@ -49,8 +48,25 @@ import {
   waterDemand,
   waterOk,
   waterSupply,
+  activeBuilds,
+  prisonRating,
+  ratingFactor,
+  activeQuests,
+  buyMany,
+  buyTarget,
+  canAffordTarget,
+  claimQuest,
+  parseTarget,
+  targetBlockedReason,
+  targetCost,
+  targetDuration,
+  targetLevel,
+  targetMax,
+  type BathItem,
+  type CellItem,
   type GameState,
   type StepResult,
+  type Target,
 } from './game/sim';
 import * as saves from './game/save';
 import * as fmt from './ui/format';
@@ -87,10 +103,6 @@ function effectText(id: UpgradeId): string {
       return `Kantine: ${fmt.number(canteenCapacity(state))}\u00a0» ${fmt.number(canteenCapacity(next))} Portionen/Min.`;
     case 'block':
       return `Blöcke: ${blocks(state)}\u00a0» ${blocks(next)} · Platz für ${maxBeds(next)} Betten`;
-    case 'duschen':
-      return `Duschplätze je Block: ${showerPlaces(state)}\u00a0» ${showerPlaces(next)}`;
-    case 'komfort':
-      return `Schlafmangel: ${sleepLack(state)}\u00a0» ${sleepLack(next)}\u00a0%`;
     case 'generator':
       return `Strom: ${fmt.number(powerSupply(state))}\u00a0» ${fmt.number(powerSupply(next))} kW (Verbrauch jetzt ${fmt.decimal(powerDemand(state))} kW)`;
     case 'pumpe':
@@ -106,9 +118,6 @@ function effectText(id: UpgradeId): string {
         id === 'hof' ? ` · braucht ${Math.round(BALANCE.hofWachenAufschlag * 100)}\u00a0% mehr Wachen` : id === 'gym' ? ` · Riots ${Math.round(BALANCE.gymRiotAufschlag * 100)}\u00a0% länger` : '';
       return `${verb}Stress: ${Math.round(stress(state))}\u00a0» ${Math.round(stress(next))}\u00a0%${extra}`;
     }
-    case 'regal':
-    case 'fernseher':
-      return `Zufriedenheit: ${happiness(state)}\u00a0» ${happiness(next)}\u00a0% · Stress −${fmt.decimal(happiness(next) * BALANCE.zufriedenheitGegenStress)}`;
   }
 }
 
@@ -138,12 +147,8 @@ function staffStatus(id: StaffId): { text: string; short: boolean } {
 
 const UPGRADE_ROOM: Record<UpgradeId, Room['type'] | 'slot-block'> = {
   zellen: 'zelle',
-  komfort: 'zelle',
-  regal: 'zelle',
-  fernseher: 'zelle',
   block: 'slot-block',
   kantine: 'kantine',
-  duschen: 'duschen',
   generator: 'strom',
   pumpe: 'wasser',
   hof: 'hof',
@@ -277,8 +282,8 @@ interface Group {
   cards: { el: HTMLElement; update: () => void }[];
 }
 const GROUPS: Group[] = [
-  { id: 'zellen', title: 'Zellen', icon: 'zellen', upgrades: ['zellen', 'block', 'komfort', 'regal', 'fernseher'], cards: [] },
-  { id: 'versorgung', title: 'Versorgung', icon: 'versorgung', upgrades: ['kantine', 'duschen', 'generator', 'pumpe'], cards: [] },
+  { id: 'zellen', title: 'Zellen', icon: 'zellen', upgrades: ['zellen', 'block'], cards: [] },
+  { id: 'versorgung', title: 'Versorgung', icon: 'versorgung', upgrades: ['kantine', 'generator', 'pumpe'], cards: [] },
   { id: 'freizeit', title: 'Freizeit', icon: 'freizeit', upgrades: ['hof', 'basketball', 'gym', 'bibliothek'], cards: [] },
   { id: 'sicherheit', title: 'Sicherheit', icon: 'sicherheit', upgrades: ['ausruestung'], cards: [] },
   { id: 'verwaltung', title: 'Verwaltung', icon: 'verwaltung', upgrades: ['aufnahme', 'computer', 'vertrag'], cards: [] },
@@ -315,6 +320,175 @@ $('btn-staff').querySelector('.ico-slot')!.outerHTML = iconSvg('personal');
 const staffCards = STAFF_IDS.map((id) => makeStaffCard(id));
 $('staff-cards').append(...staffCards.map((c) => c.el));
 
+// ---------- Einzel-Upgrades: Zellen und Duschräume ----------
+
+const ITEM_ICON: Record<string, IconId> = {
+  bett: 'komfort', regal: 'regal', fernseher: 'fernseher', dusche: 'duschen', waschbecken: 'waschbecken', klo: 'klo',
+};
+const itemName = (item: string): string =>
+  item in BALANCE.zellenObjekte ? BALANCE.zellenObjekte[item as CellItem].name : BALANCE.duschraumObjekte[item as BathItem].name;
+const targetItem = (t: Target): string => (t.t === 'block' ? 'block' : t.item);
+
+/** Ein Knopf je Objekt: Symbol, Name, Stufe und was der nächste Ausbau kostet und dauert */
+function makeItemButton(t: Target, label: string): { el: HTMLButtonElement; update: () => void } {
+  const el = document.createElement('button');
+  el.className = 'item';
+  const name = `${label}`;
+  el.innerHTML = `${iconSvg(ITEM_ICON[targetItem(t)] ?? 'zellen', true)}<span class="item-name">${name}</span><span class="item-lv"></span><span class="item-cost"></span>`;
+  const lv = el.querySelector<HTMLElement>('.item-lv')!;
+  const cost = el.querySelector<HTMLElement>('.item-cost')!;
+  el.addEventListener('click', () => {
+    const kosten = targetCost(state, t);
+    if (buyTarget(state, t)) {
+      spawnMoneyPopup(-kosten, t.t === 'bath' ? 'duschen' : 'zelle');
+      saves.save(state);
+      render();
+    }
+  });
+  return {
+    el,
+    update() {
+      const reason = targetBlockedReason(state, t);
+      lv.textContent = `${targetLevel(state, t)}/${targetMax(t)}`;
+      el.classList.toggle('maxed', reason === 'fertig');
+      el.classList.toggle('building', reason === 'baut');
+      if (reason === 'fertig') cost.textContent = 'MAX';
+      else if (reason === 'baut') cost.textContent = 'wird gebaut';
+      else if (reason === 'braucht-regal') cost.textContent = 'braucht Regal';
+      else cost.textContent = `${fmt.money(targetCost(state, t))} · ${fmt.duration(targetDuration(state, t))}`;
+      el.disabled = !canAffordTarget(state, t);
+    },
+  };
+}
+
+/** Knopf „alle dieser Sorte im Block“: stellt jeden möglichen nächsten Ausbau in die Bauschlange */
+function makeBulkButton(item: string, targetsOf: () => Target[], what: string): { el: HTMLButtonElement; update: () => void } {
+  const el = document.createElement('button');
+  el.className = 'bulk';
+  el.addEventListener('click', () => {
+    if (buyMany(state, targetsOf()) > 0) {
+      saves.save(state);
+      render();
+    }
+  });
+  return {
+    el,
+    update() {
+      const ok = targetsOf().filter((t) => targetBlockedReason(state, t) === null);
+      const sum = ok.reduce((a, t) => a + targetCost(state, t), 0);
+      el.textContent = ok.length === 0 ? `${what}: nichts zu tun` : `${what}: ${ok.length}× ${itemName(item)} (${fmt.money(sum)})`;
+      el.disabled = ok.length === 0 || !ok.some((t) => state.money >= targetCost(state, t));
+    },
+  };
+}
+
+/** Panel einer einzelnen Zelle: Raster ihrer Objekte, Pfeile zur Nachbarzelle, Sammelknöpfe für den Block */
+function makeCellPanel(i: number, goTo: (i: number) => void): { el: HTMLElement; update: () => void } {
+  const el = document.createElement('article');
+  el.className = 'upgrade cellpanel';
+  const cells = Math.ceil(capacity(state) / 2);
+  const block = Math.floor(i / (BALANCE.bettenProBlock / 2));
+  el.innerHTML = `
+    <header class="cellnav"><button class="prev" aria-label="Vorherige Zelle">◀</button><h3>Zelle ${i + 1} <span class="level">von ${cells}</span></h3><button class="next" aria-label="Nächste Zelle">▶</button></header>
+    <div class="itemgrid"></div>
+    <p class="desc">Block ${String.fromCharCode(65 + block)} · so wird der ganze Block auf einmal ausgebaut:</p>
+    <div class="bulks"></div>`;
+  el.querySelector<HTMLButtonElement>('.prev')!.addEventListener('click', () => goTo((i - 1 + cells) % cells));
+  el.querySelector<HTMLButtonElement>('.next')!.addEventListener('click', () => goTo((i + 1) % cells));
+  const grid = el.querySelector<HTMLElement>('.itemgrid')!;
+  const bulks = el.querySelector<HTMLElement>('.bulks')!;
+  const parts: { el: HTMLElement; update: () => void }[] = [];
+  for (const item of Object.keys(BALANCE.zellenObjekte) as CellItem[]) {
+    const b = makeItemButton({ t: 'cell', i, item }, item === 'fernseher' ? 'TV' : itemName(item));
+    grid.append(b.el);
+    parts.push(b);
+    const inBlock = () => {
+      const per = BALANCE.bettenProBlock / 2;
+      const out: Target[] = [];
+      for (let k = block * per; k < Math.min(cells, (block + 1) * per); k++) out.push({ t: 'cell', i: k, item });
+      return out;
+    };
+    const bk = makeBulkButton(item, inBlock, 'Alle');
+    bulks.append(bk.el);
+    parts.push(bk);
+  }
+  return { el, update: () => parts.forEach((p) => p.update()) };
+}
+
+/** Panel eines Duschraums: 3 Duschen, 3 Waschbecken, 3 Klos */
+function makeBathPanel(b: number): { el: HTMLElement; update: () => void } {
+  const el = document.createElement('article');
+  el.className = 'upgrade cellpanel';
+  el.innerHTML = `<header><h3>Duschraum Block ${String.fromCharCode(65 + b)}</h3></header><div class="itemgrid bathgrid"></div><div class="bulks"></div>`;
+  const grid = el.querySelector<HTMLElement>('.itemgrid')!;
+  const bulks = el.querySelector<HTMLElement>('.bulks')!;
+  const parts: { el: HTMLElement; update: () => void }[] = [];
+  for (const item of Object.keys(BALANCE.duschraumObjekte) as BathItem[]) {
+    const all: Target[] = [];
+    for (let slot = 0; slot < BALANCE.duschraumAnzahl; slot++) {
+      const t: Target = { t: 'bath', b, item, slot };
+      all.push(t);
+      const btn = makeItemButton(t, `${item === 'waschbecken' ? 'Becken' : itemName(item)} ${slot + 1}`);
+      grid.append(btn.el);
+      parts.push(btn);
+    }
+    const bk = makeBulkButton(item, () => all, 'Alle');
+    bulks.append(bk.el);
+    parts.push(bk);
+  }
+  return { el, update: () => parts.forEach((p) => p.update()) };
+}
+
+// ---------- Bauschlange und Aufträge ----------
+
+const buildQueueEl = $('build-queue');
+const questsEl = $('quests');
+
+function targetLabel(t: Target): string {
+  if (t.t === 'block') return `Neuer Zellenblock`;
+  if (t.t === 'cell') return `${itemName(t.item)} · Zelle ${t.i + 1}`;
+  return `${itemName(t.item)} ${t.slot + 1} · Duschraum ${String.fromCharCode(65 + t.b)}`;
+}
+
+function renderBuilds() {
+  const running = new Set(activeBuilds(state));
+  const rows = state.builds.map((b) => {
+    const t = parseTarget(b.key);
+    const text = t ? targetLabel(t) : b.key;
+    const rest = running.has(b) ? fmt.duration(Math.ceil(b.remaining)) : 'wartet';
+    return `<div class="build-row${running.has(b) ? '' : ' waiting'}"><span>${text}</span><span class="build-time">${rest}</span></div>`;
+  });
+  buildQueueEl.hidden = rows.length === 0;
+  const html = rows.length ? `<strong>Baustelle ${running.size}/${BALANCE.bauSlots}</strong>${rows.slice(0, 8).join('')}${rows.length > 8 ? `<div class="build-row waiting"><span>… +${rows.length - 8}</span></div>` : ''}` : '';
+  if (buildQueueEl.innerHTML !== html) buildQueueEl.innerHTML = html;
+}
+
+let questsHtml = '';
+function renderQuests() {
+  const list = activeQuests(state);
+  const html = list
+    .map((q) => {
+      const done = q.fortschritt >= q.anzahl;
+      return `<button class="quest${done ? ' done' : ''}" data-q="${q.index}" ${done ? '' : 'disabled'}>
+        <span class="quest-text">${itemName(q.objekt)}: ${q.anzahl}× auf Stufe ${q.stufe}</span>
+        <span class="quest-bar">${iconSvg(ITEM_ICON[q.objekt] ?? 'zellen')}<b>${q.fortschritt}/${q.anzahl}</b></span>
+        <span class="quest-reward">${done ? 'Abholen ' : 'Belohnung '}${fmt.money(q.belohnung)}</span></button>`;
+    })
+    .join('');
+  if (html !== questsHtml) {
+    questsHtml = html;
+    questsEl.innerHTML = html;
+  }
+  questsEl.hidden = list.length === 0;
+}
+questsEl.addEventListener('click', (e) => {
+  const q = (e.target as HTMLElement).closest<HTMLElement>('[data-q]');
+  if (q && claimQuest(state, Number(q.dataset.q))) {
+    saves.save(state);
+    render();
+  }
+});
+
 // ---------- Darstellung ----------
 
 let world: World3D | null = null;
@@ -330,8 +504,9 @@ function syncWorld() {
     hunger: state.hunger,
     dirt: state.dirt,
     blocks: blocks(state),
-    showerPlaces: showerPlaces(state),
-    furnish: { bed: state.levels.komfort, shelf: state.levels.regal > 0, tv: state.levels.fernseher > 0 },
+    furnish: { bed: 0, shelf: false, tv: false },
+    cellUp: state.cells.map((c) => ({ bed: c.bett, shelf: c.regal > 0, tv: c.fernseher > 0 })),
+    baths: state.baths.map((b) => ({ dusche: [...b.dusche], waschbecken: [...b.waschbecken], klo: [...b.klo] })),
     generators: 1 + state.levels.generator,
     tanks: 1 + state.levels.pumpe,
     riot: state.riot > 0,
@@ -371,7 +546,12 @@ function render() {
   const stressEl = $('stress');
   stressEl.textContent = `${Math.round(st)}\u00a0%`;
   stressEl.classList.toggle('negative', st >= 50);
+  const rt = prisonRating(state);
+  $('rating').textContent = `★ ${fmt.decimal(Math.round(rt.stars * 10) / 10)}`;
+  $('stat-rating').title =
+    `Gefängnis-Bewertung (1–5 Sterne). Zufriedenheit ${Math.round(rt.parts.zufrieden)}, Sauberkeit ${Math.round(rt.parts.sauber)}, Essen ${Math.round(rt.parts.essen)}, Sicherheit ${Math.round(rt.parts.sicherheit)}, Ausstattung ${Math.round(rt.parts.ausstattung)}. Pauschale ${rt.stars >= 3 ? '+' : '−'}${Math.round(Math.abs(ratingFactor(state) - 1) * 100)} %`;
   renderRiot();
+  renderEvents();
   $('income-label').textContent = state.strike ? 'Streik!' : 'Einnahmen';
   $('income-label').classList.toggle('negative', state.strike);
   $('stat-total').textContent = fmt.money(state.totalEarned);
@@ -392,6 +572,8 @@ function render() {
   $('staff-badge').hidden = !STAFF_IDS.some((id) => staffStatus(id).short);
 
   renderSupply();
+  renderBuilds();
+  renderQuests();
   updateRoomPanel();
   syncWorld();
 }
@@ -455,7 +637,7 @@ function renderSupply() {
   $('supply-info').textContent =
     `Betriebskosten ${fmt.money(utilitiesPerSecond(state) * 60)}/Min. Pumpen brauchen Strom: Fällt er aus, fließt auch kein Wasser.`;
   const badge = GROUPS.find((g) => g.id === 'versorgung')!.badge!;
-  const buyable = ['kantine', 'duschen', 'generator', 'pumpe'].filter((id) => canAfford(state, id as UpgradeId)).length;
+  const buyable = ['kantine', 'generator', 'pumpe'].filter((id) => canAfford(state, id as UpgradeId)).length;
   const alert = !!(problem || tight);
   badge.hidden = !alert && buyable === 0;
   badge.textContent = alert ? '!' : String(buyable);
@@ -480,6 +662,29 @@ function renderSupply() {
 /** Warnung bei hoher Unruhe nur einmal, bis sie wieder deutlich gesunken ist */
 let unrestWarned = false;
 let riotAnnounced = false;
+
+/** Meldung zum letzten Ereignis (25 Sekunden lang) und zur laufenden Grippewelle */
+function eventText(): { text: string; good: boolean } | null {
+  const e = state.lastEvent;
+  if (e && state.time - e.at < 25) {
+    const money = fmt.money(Math.abs(e.amount));
+    if (e.id === 'inspektion') return e.outcome === 'gut' ? { text: `Inspektion bestanden: Prämie ${money}`, good: true } : { text: `Inspektion mit Mängeln: Strafe ${money}`, good: false };
+    if (e.id === 'schmuggel') return e.outcome === 'gut' ? { text: `Schmuggel entdeckt, die Wachen waren aufmerksam: Prämie ${money}`, good: true } : { text: 'Schmuggel im Block! Zu wenige Wachen, die Unruhe steigt', good: false };
+    if (e.id === 'grippe') return { text: `Grippewelle! Weniger Pauschale, noch ca. ${fmt.duration(state.flu)}`, good: false };
+  }
+  if (state.flu > 0) return { text: `Grippewelle: Pauschale −${Math.round((1 - BALANCE.ereignisse.grippeFaktor) * 100)} %, noch ca. ${fmt.duration(state.flu)}`, good: false };
+  return null;
+}
+
+function renderEvents() {
+  const el = $('event-banner');
+  const t = eventText();
+  el.hidden = !t;
+  if (t) {
+    el.textContent = t.text;
+    el.classList.toggle('gut', t.good);
+  }
+}
 
 function renderRiot() {
   const u = state.unrest;
@@ -615,6 +820,17 @@ addEventListener('keydown', (e) => {
 let openRoom: Room | null = null;
 let roomCards: { el: HTMLElement; update: () => void }[] = [];
 
+function openCellPanel(i: number) {
+  closePanels();
+  tip.hidden = true;
+  openRoom = { id: `zelle-${i}`, type: 'zelle', name: `Zelle ${i + 1}`, rects: [], group: `zelle-${i}` };
+  roomCards = [makeCellPanel(i, openCellPanel)];
+  $('room-title').textContent = `Zelle ${i + 1}`;
+  $('room-upgrade').replaceChildren(...roomCards.map((c) => c.el));
+  roomPanel.hidden = false;
+  updateRoomPanel();
+}
+
 function onRoomClick(room: Room | null) {
   closePanels();
   tip.hidden = true;
@@ -622,6 +838,21 @@ function onRoomClick(room: Room | null) {
     openRoom = room;
     roomCards = [makeCard('block')];
     $('room-title').textContent = 'Neuer Zellenblock';
+    $('room-upgrade').replaceChildren(...roomCards.map((c) => c.el));
+    roomPanel.hidden = false;
+    updateRoomPanel();
+    return;
+  }
+  const zellenNr = room ? /^zelle-(\d+)$/.exec(room.id) : null;
+  if (room && zellenNr && Number(zellenNr[1]) < Math.ceil(capacity(state) / 2)) {
+    openCellPanel(Number(zellenNr[1]));
+    return;
+  }
+  const duschNr = room ? /^duschen-(\d+)$/.exec(room.id) : null;
+  if (room && duschNr && Number(duschNr[1]) < blocks(state)) {
+    openRoom = room;
+    roomCards = [makeBathPanel(Number(duschNr[1]))];
+    $('room-title').textContent = 'Duschraum';
     $('room-upgrade').replaceChildren(...roomCards.map((c) => c.el));
     roomPanel.hidden = false;
     updateRoomPanel();
@@ -637,7 +868,7 @@ function onRoomClick(room: Room | null) {
   if (room.type === 'hof') roomCards.push(makeCard('basketball'), makeCard('gym'));
   $('room-title').textContent = room.type === 'zelle' ? 'Zellenblock' : room.name;
   // Zellen: Neuer-Block-Karte gleich dazu (das ist das Upgrade, das man braucht, wenn der Block voll ist)
-  if (room.type === 'zelle') roomCards.push(makeCard('komfort'), makeCard('regal'), makeCard('fernseher'), makeCard('block'));
+  if (room.type === 'zelle') roomCards.push(makeCard('block'));
   $('room-upgrade').replaceChildren(...roomCards.map((c) => c.el));
   roomPanel.hidden = false;
   updateRoomPanel();
@@ -656,7 +887,7 @@ function onHover(room: Room | null, x: number, y: number) {
     tip.hidden = true;
     return;
   }
-  const klickbar = !!(room.upgrade || room.staff || room.type === 'kueche');
+  const klickbar = !!(room.upgrade || room.staff || room.type === 'kueche' || room.type === 'duschen' || /^zelle-\d+$/.test(room.id));
   const ruin = (room.type === 'hof' && state.levels.hof === 0) || (room.type === 'bibliothek' && state.levels.bibliothek === 0);
   if (room.id === 'slot-block') {
     tip.innerHTML = `<strong>Neuer Zellenblock</strong> <span>klicken zum Bauen (${fmt.money(upgradeCost(state, 'block'))})</span>`;
@@ -683,8 +914,8 @@ function roomInfoText(room: Room): string {
       return `${blocks(state)} ${blocks(state) === 1 ? 'Block' : 'Blöcke'} · ${world?.info.cells ?? 0} Zellen · ${capacity(state)} von max. ${maxBeds(state)} Betten · ${wholePrisoners(state)} belegt. Schlafmangel ${sleepLack(state)}\u00a0%, Zufriedenheit ${happiness(state)}\u00a0%.`;
     case 'duschen': {
       const sh = showerStats(state);
-      return `${showerPlaces(state)} Duschplätze je Block · Bedarf ${fmt.decimal(sh.need)} Duschgänge/Min., geschafft ${fmt.decimal(sh.served)}. ` +
-        `Dreck ${Math.round(state.dirt)}\u00a0%. ${dirtTarget(state) < 0.5 ? 'Alle werden sauber.' : 'Engpass: zu wenig Duschplätze.'}`;
+      return `Duschleistung ${fmt.decimal(sh.perBlock)} Gänge/Min. je Block · Bedarf ${fmt.decimal(sh.need)} Duschgänge/Min., geschafft ${fmt.decimal(sh.served)}. ` +
+        `Dreck ${Math.round(state.dirt)}\u00a0%. ${dirtTarget(state) < 0.5 ? 'Alle werden sauber.' : 'Engpass: zu wenig Duschen (Stufen ausbauen).'}`;
     }
     case 'strom':
       return `Die Generatoren liefern ${fmt.number(powerSupply(state))} kW, gebraucht werden ${fmt.decimal(powerDemand(state))} kW. ` +
@@ -829,7 +1060,7 @@ World3D.create($('world'), { onRoomClick, onHover })
     updateZoomLabel();
     if (import.meta.env.DEV) {
       // Nur für Entwicklung/Screenshots: window.__tycoon.state / .world
-      (window as unknown as Record<string, unknown>).__tycoon = { state: () => state, world: () => world, render };
+      (window as unknown as Record<string, unknown>).__tycoon = { state: () => state, world: () => world, render, openCell: openCellPanel, clickRoom: (id: string) => onRoomClick(world?.debug().layout.rooms.find((r) => r.id === id) ?? null) };
     }
   })
   .catch((err) => {

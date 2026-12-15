@@ -145,10 +145,7 @@ export const BALANCE = {
   /** Wie oft ein Häftling pro Spieltag duschen muss */
   duschenProTag: 1,
 
-  /** Duschplätze pro Block ohne Ausbau */
-  duschPlaetzeBasis: 2,
-
-  /** So viele Häftlinge schafft ein Duschplatz pro Minute */
+  /** So viele Duschgänge pro Minute schafft ein Duschplatz je Ausbaustufe (3 Duschen × Stufe 3 = 9 Punkte je Block) */
   duschgaengeProPlatzProMinute: 0.6,
 
   /**
@@ -168,7 +165,7 @@ export const BALANCE = {
 
   /**
    * Schlafmangel 0–100 durch unbequeme Zellen. Ohne Ausbau liegen alle auf blankem Metall-Hochbett.
-   * Jede Stufe „Bessere Betten“ zieht `upgrades.komfort.wirkung` ab (nie unter 0).
+   * Die Betten der Zellen (Durchschnitt aller Zellen) ziehen `zellenObjekte.bett.wirkung` je Stufe ab (nie unter 0).
    */
   schlafMangelBasis: 40,
 
@@ -180,7 +177,7 @@ export const BALANCE = {
   stressUnbewacht: 25,
 
   /**
-   * Zufriedenheit 0–100 kommt aus der Zellen-Ausstattung (Regal, Fernseher – je `wirkung` Punkte).
+   * Zufriedenheit 0–100 kommt aus der Zellen-Ausstattung (Regal, Fernseher – je `wirkung` Punkte, Durchschnitt aller Zellen).
    * Sie zieht Stress ab: 100 % Zufriedenheit × 0.2 = 20 Punkte weniger Stress.
    */
   zufriedenheitGegenStress: 0.2,
@@ -273,7 +270,7 @@ export const BALANCE = {
   /**
    * Zustand der Räume (nur Optik): „ranzig“ (0) bis „top“ (3). Jede Zahl ist eine Schwelle der Ausbaustufe des Raums:
    * [2, 6, 12] = ab Stufe 2 Zustand 1, ab Stufe 6 Zustand 2, ab Stufe 12 Zustand 3.
-   * Zellen zählen Betten + Regal + Fernseher zusammen, Fluren gilt der Zustand der Zellen.
+   * Zellen zählen Betten + Regal + Fernseher (Durchschnitt je Zelle) zusammen, Fluren gilt der Zustand der Zellen. Duschräume: Summe der Stufen aller Objekte je Block ÷ 3.
    */
   zustandSchwellen: {
     zelle: [1, 2, 4],
@@ -287,6 +284,116 @@ export const BALANCE = {
     hof: [1, 2, 3],
     bibliothek: [1, 2, 2],
   } as Record<string, number[]>,
+
+  // ---------- Gefängnis-Bewertung (Sterne) ----------
+  bewertung: {
+    /** Wie stark jeder Teil zählt (zusammen 1). Alles wird auf 0–100 gebracht, daraus ergeben sich 1–5 Sterne. */
+    gewichte: { zufrieden: 0.25, sauber: 0.2, essen: 0.2, sicherheit: 0.2, ausstattung: 0.15 },
+    /** Pauschale: +/- so viel je Stern über oder unter 3 Sternen (0.04 → 5 Sterne = +8 %, 1 Stern = −8 %) */
+    bonusProStern: 0.04,
+    /** Für die Ausstattung zählen diese Räume (Zustand 0–3, siehe `zustandSchwellen`) */
+    ausstattungRaeume: ['zelle', 'duschen', 'kantine'] as string[],
+  },
+
+  // ---------- Zufällige Ereignisse ----------
+  ereignisse: {
+    /** Erstes Ereignis frühestens nach so vielen Häftlingen (Anfangsschutz) */
+    abHaeftlingen: 6,
+    /** Abstand zwischen zwei Ereignissen in Sekunden (zufällig dazwischen) */
+    abstandMin: 600,
+    abstandMax: 1200,
+    /** Inspektion: ab `inspektionSterne` Sterne gibt es eine Prämie, darunter eine Strafe (in Minuten der Pauschalen) */
+    inspektionSterne: 3,
+    inspektionPraemieMinuten: 4,
+    inspektionStrafeMinuten: 2,
+    /** Schmuggel: sind die Wachen nicht stark genug (Abdeckung unter `schmuggelAbdeckung`), steigt die Unruhe, sonst gibt es eine Prämie */
+    schmuggelAbdeckung: 0.8,
+    schmuggelUnruhe: 25,
+    schmuggelPraemieMinuten: 2,
+    /** Grippewelle: so lange (Sekunden) sinken die Einnahmen auf den Faktor */
+    grippeDauer: 180,
+    grippeFaktor: 0.75,
+  },
+
+  // ---------- Einzel-Upgrades: Zellen und Duschräume, mit Bauzeit ----------
+  // Jede Zelle und jedes Objekt im Duschraum wird einzeln ausgebaut. Kosten und Dauer je Stufe stehen in den Listen
+  // (erster Eintrag = Stufe 1, zweiter = Stufe 2 …). Dauer in Sekunden. Hier balancierst du.
+
+  /** So viele Bauaufträge werden gleichzeitig gebaut, der Rest wartet in der Warteschlange (Geld ist dann schon bezahlt) */
+  bauSlots: 3,
+
+  /** Bauzeit für einen neuen Zellenblock in Sekunden (die Kosten stehen unter `upgrades.block`) */
+  blockBauzeit: 120,
+
+  /** Objekte in jeder Zelle */
+  zellenObjekte: {
+    bett: {
+      name: 'Bett',
+      kosten: [60, 180],
+      dauer: [30, 60],
+      /** − Punkte Schlafmangel pro Stufe (Durchschnitt aller Zellen) */
+      wirkung: 20,
+    },
+    regal: {
+      name: 'Regal',
+      kosten: [200],
+      dauer: [45],
+      /** + Punkte Zufriedenheit (Durchschnitt aller Zellen) */
+      wirkung: 40,
+    },
+    fernseher: {
+      name: 'Fernseher',
+      kosten: [800],
+      dauer: [60],
+      /** + Punkte Zufriedenheit (Durchschnitt aller Zellen); steht auf dem Regal, braucht es also zuerst */
+      wirkung: 60,
+    },
+  },
+
+  /** Objekte im Duschraum (je Block gibt es von jeder Sorte `duschraumAnzahl` Stück, jedes bis Stufe 3) */
+  duschraumAnzahl: 3,
+  duschraumObjekte: {
+    dusche: {
+      name: 'Dusche',
+      kosten: [300, 900, 2700],
+      dauer: [40, 60, 90],
+    },
+    waschbecken: {
+      name: 'Waschbecken',
+      kosten: [150, 450, 1350],
+      dauer: [30, 45, 70],
+      /** Anteil, um den ein Stufenpunkt den Duschbedarf senkt (wer sich die Hände wäscht, ist weniger dreckig). 0.04 × 9 Punkte = −36 % */
+      wirkung: 0.04,
+    },
+    klo: {
+      name: 'Klo',
+      kosten: [150, 450, 1350],
+      dauer: [30, 45, 70],
+      /** − Stress-Punkte je Stufenpunkt (Durchschnitt der Blöcke) */
+      wirkung: 0.5,
+    },
+  },
+  /** Der erste Duschraum startet mit diesen Stufen (Block A: zwei Duschen auf Stufe 1, wie früher 2 Duschplätze) */
+  duschraumStartErster: { dusche: [1, 1, 0], waschbecken: [0, 0, 0], klo: [0, 0, 0] },
+  /** Jeder neue Block startet damit */
+  duschraumStartNeu: { dusche: [1, 0, 0], waschbecken: [0, 0, 0], klo: [0, 0, 0] },
+
+  /**
+   * Kleine Aufträge (werden oben in der Leiste angezeigt, immer die ersten drei offenen).
+   * Erledigt = Belohnung abholen, dann rückt der nächste nach. Reihenfolge = Reihenfolge der Liste.
+   */
+  auftraege: [
+    { objekt: 'bett', stufe: 1, anzahl: 4, belohnung: 150 },
+    { objekt: 'klo', stufe: 1, anzahl: 3, belohnung: 200 },
+    { objekt: 'waschbecken', stufe: 1, anzahl: 3, belohnung: 200 },
+    { objekt: 'dusche', stufe: 2, anzahl: 3, belohnung: 500 },
+    { objekt: 'regal', stufe: 1, anzahl: 6, belohnung: 600 },
+    { objekt: 'klo', stufe: 3, anzahl: 3, belohnung: 1500 },
+    { objekt: 'bett', stufe: 2, anzahl: 8, belohnung: 1200 },
+    { objekt: 'fernseher', stufe: 1, anzahl: 6, belohnung: 2500 },
+    { objekt: 'waschbecken', stufe: 3, anzahl: 3, belohnung: 1500 },
+    { objekt: 'dusche', stufe: 3, anzahl: 3, belohnung: 3000 },
+  ] as { objekt: string; stufe: number; anzahl: number; belohnung: number }[],
 
   upgrades: {
     zellen: {
@@ -322,14 +429,6 @@ export const BALANCE = {
       /** Blöcke pro Level */
       wirkung: 1,
     },
-    duschen: {
-      name: 'Duschen',
-      beschreibung: 'Ein Duschplatz mehr – in jedem Block.',
-      basisKosten: 80,
-      kostenFaktor: 1.35,
-      /** + Duschplätze pro Block und Level */
-      wirkung: 1,
-    },
     generator: {
       name: 'Strom',
       beschreibung: 'Ein weiterer Generator im Stromraum: mehr Strom für Licht, Pumpen und neue Blöcke.',
@@ -345,36 +444,6 @@ export const BALANCE = {
       kostenFaktor: 1.35,
       /** + Wasser-Einheiten/Min. pro Level */
       wirkung: 8,
-    },
-    komfort: {
-      name: 'Betten',
-      beschreibung: 'Erst dickere Matratzen, dann Wolldecken – in allen Zellen. Gut geschlafen = weniger Stress.',
-      basisKosten: 400,
-      kostenFaktor: 3,
-      /** − Punkte Schlafmangel pro Level */
-      wirkung: 20,
-      /** Höchste Stufe */
-      maxStufe: 2,
-    },
-    regal: {
-      name: 'Regal',
-      beschreibung: 'Ein Regal mit Büchern in jeder Zelle. Macht zufriedener.',
-      basisKosten: 1500,
-      kostenFaktor: 1,
-      /** + Punkte Zufriedenheit */
-      wirkung: 40,
-      maxStufe: 1,
-    },
-    fernseher: {
-      name: 'TV',
-      beschreibung: 'Ein kleiner Fernseher aufs Regal, in jeder Zelle. Macht deutlich zufriedener.',
-      basisKosten: 6000,
-      kostenFaktor: 1,
-      /** + Punkte Zufriedenheit */
-      wirkung: 60,
-      maxStufe: 1,
-      /** Steht auf dem Regal */
-      braucht: 'regal',
     },
     ausruestung: {
       name: 'Schutz',

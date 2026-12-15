@@ -328,7 +328,8 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     const r = p.rect;
     if (!inside(A, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)) continue;
     if (p.kind === 'hochbett') hochbett(s, p);
-    else if (p.kind === 'klo') klo(s, r);
+    else if (p.kind === 'klo') klo(s, r, p.variant);
+    else if (p.kind === 'waschbecken') waschbecken(s, p);
     else if (p.kind === 'fernseher') fernseher(s, p, stromAn);
     else if (p.kind === 'regal') regal(s, p);
     else if (p.kind === 'dusche') dusche(s, p);
@@ -488,11 +489,28 @@ function fernseher(s: Sammler, p: Prop, stromAn = true) {
   }
 }
 
-function klo(s: Sammler, r: Rect) {
+/** Keramikfarbe je Ausbaustufe im Duschraum: 1 = vergilbt, 2 = sauber, 3 = strahlend weiß */
+const KERAMIK = ['#b9b49c', '#b9b49c', COL.porzellan, '#f2f5f5'];
+
+function klo(s: Sammler, r: Rect, stufe?: number) {
   const cz = (r.y0 + r.y1) / 2;
-  s.box(r.x1 - 0.2, 0.17, cz, 0.28, 0.34, 0.34, COL.porzellan, 0, 0.06);
-  s.box(r.x1 - 0.1, 0.5, cz, 0.12, 0.34, 0.34, COL.porzellan, 0, 0.04);
+  const c = stufe ? KERAMIK[Math.min(3, stufe)] : COL.porzellan;
+  s.box(r.x1 - 0.2, 0.17, cz, 0.28, 0.34, 0.34, c, 0, 0.06);
+  s.box(r.x1 - 0.1, 0.5, cz, 0.12, 0.34, 0.34, c, 0, 0.04);
   s.box(r.x1 - 0.2, 0.355, cz, 0.3, 0.03, 0.36, '#d9dede', 0, 0.01);
+  if (stufe && stufe >= 3) s.box(r.x1 - 0.1, 0.72, cz, 0.06, 0.05, 0.1, COL.chrom, 0, 0.01); // Spülknopf
+}
+
+/** Waschbecken an der Südwand (niedrige Cutaway-Wand): Becken, Hahn, ab Stufe 3 Spiegel */
+function waschbecken(s: Sammler, p: Prop) {
+  const r = p.rect;
+  const cx = (r.x0 + r.x1) / 2;
+  const w = r.y1 - 0.2;
+  const c = KERAMIK[Math.min(3, p.variant ?? 1)];
+  s.box(cx, 0.55, w, 0.56, 0.12, 0.38, c, 0, 0.03);
+  s.box(cx, 0.27, w + 0.02, 0.1, 0.54, 0.1, '#9aa0a0', 0, 0.01);
+  s.box(cx, 0.68, w + 0.1, 0.04, 0.12, 0.04, COL.chrom, 0, 0.01);
+  if ((p.variant ?? 1) >= 3) s.box(cx, 1.0, w + 0.17, 0.46, 0.3, 0.02, '#cfe0e4', 0, 0.01);
 }
 
 function regal(s: Sammler, p: Prop) {

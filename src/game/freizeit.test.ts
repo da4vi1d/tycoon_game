@@ -109,7 +109,7 @@ describe('Zustand der Räume (ranzig bis top)', () => {
     }
     for (let i = 0; i < 12; i++) buyUpgrade(s, 'kantine');
     expect(roomCondition(s, 'kantine')).toBe(3);
-    buyUpgrade(s, 'komfort');
+    for (const c of s.cells) c.bett = 1;
     expect(roomCondition(s, 'zelle')).toBe(1);
     expect(roomCondition(s, 'flur')).toBe(1);
   });

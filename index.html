@@ -38,6 +38,10 @@
             <span class="label">Unruhe</span>
             <span class="value" id="unrest"></span>
           </div>
+          <div class="stat" id="stat-rating" title="">
+            <span class="label">Bewertung</span>
+            <span class="value" id="rating"></span>
+          </div>
           <div class="stat" title="Stromverbrauch gegen Erzeugung">
             <span class="label">Strom</span>
             <span class="value" id="top-power"></span>
@@ -58,10 +62,13 @@
           <button id="zoom-in" title="Reinzoomen (+)" aria-label="Reinzoomen">+</button>
           <button id="zoom-home" title="Zum Gebäude (Pos1)" aria-label="Zum Gebäude"><svg viewBox="0 0 9 8" style="--w:9" aria-hidden="true"><path d="M4 0h1v1h-1zM3 1h3v1h-3zM2 2h5v1h-5zM1 3h7v1h-7zM0 4h9v1h-9zM1 5h2v1h-2zM6 5h2v1h-2zM1 6h2v1h-2zM6 6h2v1h-2zM1 7h2v1h-2zM6 7h2v1h-2z"/></svg></button>
         </div>
+        <div id="quests" class="quests" hidden></div>
+        <div id="build-queue" class="build-queue" hidden></div>
         <div id="world-tip" class="world-tip" hidden></div>
         <p id="world-error" class="world-error" hidden></p>
         <p id="riot-banner" class="riot-banner" hidden></p>
         <p id="supply-banner" class="riot-banner supply-banner" hidden></p>
+        <p id="event-banner" class="riot-banner event-banner" hidden></p>
       </main>
 
       <section id="room-panel" class="popover popover-left" hidden aria-label="Raum">

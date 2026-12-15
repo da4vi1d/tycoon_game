@@ -29,11 +29,15 @@ export interface WorldState {
   dirt: number;
   /** Gebaute Zellenblöcke (je Block ein Gang mit Duschraum) */
   blocks: number;
-  /** Duschplätze je Block */
-  showerPlaces: number;
+  /** Duschplätze je Block (nur ohne `baths`; für Tests und Vorschau) */
+  showerPlaces?: number;
   /** Stufe „Bequemere Zellen“ */
-  /** Ausstattung der Zellen */
+  /** Ausstattung der Zellen (für alle gleich; `cellUp` hat Vorrang) */
   furnish: Furnish;
+  /** Ausbau jeder einzelnen Zelle */
+  cellUp?: Furnish[];
+  /** Ausbau der Duschräume je Block (Stufen von 3 Duschen, 3 Waschbecken, 3 Klos) */
+  baths?: { dusche: number[]; waschbecken: number[]; klo: number[] }[];
   /** Sichtbare Generatoren (1 + Ausbaustufe) und Tanks/Pumpen (1 + Ausbaustufe) */
   generators: number;
   tanks: number;
