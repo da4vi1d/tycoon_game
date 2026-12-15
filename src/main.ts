@@ -397,7 +397,7 @@ function makeCellPanel(i: number, goTo: (i: number) => void): { el: HTMLElement;
   const bulks = el.querySelector<HTMLElement>('.bulks')!;
   const parts: { el: HTMLElement; update: () => void }[] = [];
   for (const item of Object.keys(BALANCE.zellenObjekte) as CellItem[]) {
-    const b = makeItemButton({ t: 'cell', i, item }, itemName(item));
+    const b = makeItemButton({ t: 'cell', i, item }, item === 'fernseher' ? 'TV' : itemName(item));
     grid.append(b.el);
     parts.push(b);
     const inBlock = () => {
@@ -426,7 +426,7 @@ function makeBathPanel(b: number): { el: HTMLElement; update: () => void } {
     for (let slot = 0; slot < BALANCE.duschraumAnzahl; slot++) {
       const t: Target = { t: 'bath', b, item, slot };
       all.push(t);
-      const btn = makeItemButton(t, `${itemName(item)} ${slot + 1}`);
+      const btn = makeItemButton(t, `${item === 'waschbecken' ? 'Becken' : itemName(item)} ${slot + 1}`);
       grid.append(btn.el);
       parts.push(btn);
     }
@@ -1030,7 +1030,7 @@ World3D.create($('world'), { onRoomClick, onHover })
     updateZoomLabel();
     if (import.meta.env.DEV) {
       // Nur für Entwicklung/Screenshots: window.__tycoon.state / .world
-      (window as unknown as Record<string, unknown>).__tycoon = { state: () => state, world: () => world, render };
+      (window as unknown as Record<string, unknown>).__tycoon = { state: () => state, world: () => world, render, openCell: openCellPanel, clickRoom: (id: string) => onRoomClick(world?.debug().layout.rooms.find((r) => r.id === id) ?? null) };
     }
   })
   .catch((err) => {

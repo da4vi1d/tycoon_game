@@ -387,11 +387,11 @@ button.group .badge { margin-left: 0; }
 .cellpanel { display: flex; flex-direction: column; gap: calc(var(--px) * 4); }
 .cellnav { display: flex; justify-content: space-between; align-items: center; }
 .cellnav button { padding: calc(var(--px) * 2) calc(var(--px) * 4); }
-.itemgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--px) * 3); }
+.itemgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--px) * 3); }
 .item {
   display: grid; justify-items: center; gap: calc(var(--px) * 1);
-  padding: calc(var(--px) * 3) calc(var(--px) * 2);
-  background: var(--b1); color: var(--c-text); text-align: center;
+  padding: calc(var(--px) * 3) calc(var(--px) * 2); min-width: 0;
+  background: var(--b1); color: var(--c-text); text-align: center; overflow-wrap: anywhere;
 }
 .item .ico { width: calc(var(--px) * 18); height: calc(var(--px) * 18); fill: currentColor; }
 .item .item-name { color: var(--white); }

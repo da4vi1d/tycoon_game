@@ -117,12 +117,10 @@ function parse(json: string, now: number): GameState {
     // Duschen: früher 2 + Stufe Duschplätze je Block; jetzt 3 Duschen mit je bis zu 3 Stufen (Punkte werden verteilt)
     const punkte = Math.min(BALANCE.duschraumAnzahl * 3, 2 + old('duschen'));
     for (const bath of base.baths) {
-      let rest = punkte;
-      bath.dusche = bath.dusche.map(() => {
-        const v = Math.min(3, rest);
-        rest -= v;
-        return v;
-      });
+      // reihum verteilen: 2 Punkte → zwei Duschen auf Stufe 1, nicht eine auf Stufe 2
+      const v = bath.dusche.map(() => 0);
+      for (let k = 0; k < punkte; k++) v[k % v.length] += 1;
+      bath.dusche = v;
     }
   }
   // Bauaufträge und abgeholte Aufträge
