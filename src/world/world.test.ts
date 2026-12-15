@@ -131,12 +131,13 @@ describe('Layout', () => {
         expect(seen.has(`${Math.floor(c.free.x)},${Math.floor(c.free.y)}`), `Zelle ${c.index} bei ${n} Zellen`).toBe(true);
         for (const b of c.beds) expect(seen.has(`${Math.floor(b.x)},${Math.floor(b.y)}`)).toBe(true);
       }
-      expect(seen.has('-5,-3')).toBe(true); // Verwaltung
-      expect(seen.has('12,-5')).toBe(true); // Kantine, hinterste Ecke
-      expect(seen.has('11,-14')).toBe(true); // Küche
-      expect(seen.has('-12,-12')).toBe(true); // Bibliothek
-      expect(seen.has('26,-21')).toBe(true); // Hof
-      expect(seen.has('-7,6')).toBe(true); // Wachraum
+      expect(seen.has('-21,-23')).toBe(true); // Verwaltung
+      expect(seen.has('-5,-3')).toBe(true); // Schalterbüro
+      expect(seen.has('11,-10')).toBe(true); // Kantine, hinterste Ecke
+      expect(seen.has('11,-17')).toBe(true); // Küche
+      expect(seen.has('-12,-13')).toBe(true); // Bibliothek
+      expect(seen.has('26,-25')).toBe(true); // Hof
+      expect(seen.has('-15,-23')).toBe(true); // Wachraum
       for (let w = 0; w < L.wings; w++) for (const sp of L.showers[w]) expect(seen.has(`${Math.floor(sp.x)},${Math.floor(sp.y)}`)).toBe(true);
     }
   });
@@ -176,10 +177,17 @@ describe('Layout', () => {
     expect(wall(7)).toBe(false); // dahinter beginnt nichts mehr
   });
 
-  it('Schalterbüro und Bibliothek grenzen lückenlos aneinander; Aufnahme und Rückgabe haben Eingangstüren', () => {
-    const L = buildLayout(2);
-    expect(L.roomAt(-5, -6)?.type).toBe('schalterbuero');
-    expect(L.roomAt(-5, -7)?.type).toBe('bibliothek');
+  it('Komplexe sind durch freien Außenraum getrennt; Aufnahme und Rückgabe haben Eingangstüren', () => {
+    const L = buildLayout(30);
+    expect(L.roomAt(-5, -3)?.type).toBe('schalterbuero');
+    expect(L.roomAt(-5, -6)).toBeUndefined();
+    expect(L.roomAt(-5, -13)?.type).toBe('bibliothek');
+    expect(L.roomAt(6, -10)?.type).toBe('kantine');
+    expect(L.roomAt(6, -6)).toBeUndefined();
+    expect(L.roomAt(2, -2)?.type).toBe('zelle');
+    expect(L.roomAt(2, 4)?.type).toBe('zelle');
+    expect(L.roomAt(2, 8)).toBeUndefined();
+    expect(L.roomAt(2, 12)?.type).toBe('zelle');
     const eingaenge = L.doors.filter((d) => d.kind === 'eingang' && d.gx === GATE_X).map((d) => d.gy).sort((a, b) => a - b);
     expect(eingaenge).toEqual([0, 1, 5, 6]);
   });

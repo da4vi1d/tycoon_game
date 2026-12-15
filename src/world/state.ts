@@ -65,5 +65,7 @@ export interface WorldState {
   power?: boolean;
   /** Personal streikt (Wachen und Köche stehen still) */
   strike?: boolean;
+  /** Gesamtstress 0–100 (für Statusbalken über Figuren beim Reinzoomen) */
+  stress?: number;
 }
 

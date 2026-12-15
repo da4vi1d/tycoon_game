@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Crowd, GATE_BUZZ, type Person } from './crowd';
+import { Crowd, GATE_BUZZ, Patrol, type Person } from './crowd';
 import { buildLayout, NORD_LANE_O } from './layout';
 
 /** Stellt eine Person an einen Ort und schickt sie auf den Weg (ohne die Aufnahme zu durchlaufen) */
@@ -98,8 +98,35 @@ describe('Schleusen (funktional)', () => {
     c.sync(2, true);
     c.setSchedule({ meal: false, night: false, riot: true });
     c.persons[0].x = -1;
-    c.persons[0].y = -12;
+    c.persons[0].y = -22;
     c.update(0.1);
     expect(offen(c, 'hof-w')).toBe(true);
+  });
+
+  it('Türauslöser reagieren nur auf quer ein-/ausgehende Figuren, nicht auf stehende oder parallel vorbeilaufende', () => {
+    const c = new Crowd(L);
+    c.sync(2, true);
+    const p = c.persons[0];
+    p.delay = 0;
+    // Steht direkt vor einer Zellen-Tür (axis 'y'), bewegt sich aber nicht
+    p.x = 5.5; p.y = -0.3; p.dir = 'NE'; p.moving = false;
+    expect(c.anyoneCrossingDoor(5.5, 0, 'y')).toBe(false);
+    // Läuft parallel den Zellengang entlang (SE/NW) an der Tür vorbei
+    p.x = 5.5; p.y = 0.5; p.dir = 'SE'; p.moving = true;
+    expect(c.anyoneCrossingDoor(5.5, 0, 'y')).toBe(false);
+    // Biegt quer durch die Tür ab (SW/NE)
+    p.x = 5.5; p.y = -0.4; p.dir = 'SW'; p.moving = true;
+    expect(c.anyoneCrossingDoor(5.5, 0, 'y')).toBe(true);
+
+    // Registrierte Wache an einer X-Wand-Tür: nur quer (SE/NW) löst aus, parallel (SW/NE) nicht
+    const pt = new Patrol(L);
+    c.registerWatchers(pt.guards);
+    pt.sync(1);
+    const g = pt.guards[0];
+    g.x = -2.4; g.y = NORD_LANE_O; g.moving = true;
+    g.dir = 'SW';
+    expect(c.anyoneCrossingDoor(-2, NORD_LANE_O, 'x')).toBe(false);
+    g.dir = 'SE';
+    expect(c.anyoneCrossingDoor(-2, NORD_LANE_O, 'x')).toBe(true);
   });
 });

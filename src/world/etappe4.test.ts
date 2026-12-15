@@ -7,8 +7,8 @@ describe('Etappe 4: Kantine, Küche, Hof, Bibliothek', () => {
   const L = buildLayout(12, MAX_TABLES, { hof: { sitz: true, basket: true, gym: true }, bibliothek: 2 });
 
   it('Küche und Kantine sind getrennte Räume, nur die Durchreiche ist offen; die Köche stehen in der Küche', () => {
-    expect(L.roomAt(6, -13)?.type).toBe('kueche');
-    expect(L.roomAt(6, -6)?.type).toBe('kantine');
+    expect(L.roomAt(6, -17)?.type).toBe('kueche');
+    expect(L.roomAt(6, -10)?.type).toBe('kantine');
     const walls = new Set(L.wallEdges.map((e) => edgeKey(e.gx, e.gy, e.axis)));
     for (let gx = 4; gx < 12; gx++) expect(walls.has(edgeKey(gx, AUSGABE_Y, 'y')), `Durchreiche x=${gx}`).toBe(false);
     expect(walls.has(edgeKey(2, AUSGABE_Y, 'y'))).toBe(true);

@@ -13,7 +13,7 @@ import type { WorldHooks, WorldState } from './../world/state';
 import { arztKleidung, FigurAgent, kleidungFuer, ladeAgent, zivilFuer, type Kleidung, type Vorlagen } from './agent';
 import { Sammler } from './model';
 import { setzeTageszeit, type Lichter } from './tageszeit';
-import { baueTorFluegel, baueTuer, baueZellenblock, istRohbauZelle, tuerHoehe } from './zellenblock';
+import { baueTorFluegel, baueTuer, baueZellenblock, bauSlotsFuer, istRohbauZelle, tuerHoehe } from './zellenblock';
 
 /** Mehr Häftlinge zeichnet die 3D-Welt nicht (jede Figur kostet viele Draw Calls) */
 export const MAX_FIGUREN_3D = 40;
@@ -83,7 +83,7 @@ export class World3D {
 
   // Türen: Gittertüren, die nach Tagesplan oder bei Annäherung aufschwingen
   private beamte: Ansicht[] = [];
-  private tueren: { door: Door; pivot: THREE.Group; p: number; ziel: number; basis: number; dir: 1 | -1 }[] = [];
+  private tueren: { door: Door; pivot: THREE.Group; p: number; ziel: number; basis: number; dir: 1 | -1; halte: number }[] = [];
   private tuerTakt = 0;
   private tuerMeshe = new Map<string, THREE.Mesh>();
 
@@ -96,14 +96,20 @@ export class World3D {
   private fahrzeuge = new Map<number, THREE.Object3D>();
   private fahrzeugTypen = new Map<string, THREE.Mesh | null>();
 
-  // Kamera
+  // Kamera & Overlays
   private zoomIdx = 1;
+  private zoomAktuell = 1;
   private pan = new THREE.Vector3();
+  private panZiel = new THREE.Vector3();
   private dpr = 1;
   private cssW = 1;
   private cssH = 1;
   private tasten = new Set<string>();
   private hover: Room | null = null;
+  private hoverRahmen: THREE.LineLoop | null = null;
+  private overlayHost: HTMLElement | null = null;
+  private slotEls = new Map<string, HTMLDivElement>();
+  private figBarEls = new Map<number, HTMLDivElement>();
   private zaehler = 0;
   private zuletzt = performance.now();
   private rest = 0;
@@ -120,6 +126,7 @@ export class World3D {
 
   private async init(host: HTMLElement): Promise<void> {
     this.host = host;
+    this.overlayHost = host.querySelector<HTMLElement>('#world-overlays');
     this.vorlage = await ladeAgent();
     const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: import.meta.env.DEV });
     r.shadowMap.enabled = true;
@@ -161,6 +168,8 @@ export class World3D {
     for (let i = 0; i < ZOOM_STUFEN.length; i++) if (ZOOM_STUFEN[i] <= ziel) fitIdx = i;
     this.zoomIdx = fitIdx;
     this.recenter();
+    this.zoomAktuell = this.zoom;
+    this.pan.copy(this.panZiel);
     this.stundeSetzen(8);
 
     new ResizeObserver(() => this.resize()).observe(host);
@@ -211,6 +220,7 @@ export class World3D {
     this.scene.add(mesh);
     for (const d of this.tueren) this.scene.remove(d.pivot);
     this.tueren = [];
+    if (this.hover?.id.startsWith('slot-')) { this.hover = null; this.aktualisiereHoverRahmen(null); }
     for (const d of L.doors) {
       const hh = tuerHoehe(d.kind);
       const feste = d.kind === 'schleuse' && !!d.fest;
@@ -225,7 +235,7 @@ export class World3D {
       const basis = doppelZweite ? Math.PI / 2 : d.axis === 'x' ? -Math.PI / 2 : 0;
       pivot.rotation.y = basis;
       this.scene.add(pivot);
-      this.tueren.push({ door: d, pivot, p: 0, ziel: 0, basis, dir: doppelZweite ? -1 : 1 });
+      this.tueren.push({ door: d, pivot, p: 0, ziel: 0, basis, dir: doppelZweite ? -1 : 1, halte: 0 });
     }
 
     // warme Lampen in Nordzellen (höchstens 4), Flutlichter und max. 5 kalte Innenlichter → Summe <= 13 PointLights
@@ -267,7 +277,7 @@ export class World3D {
     // kaltes Innenlicht: bis zu 2 Zellengänge + Nordwest-Trakt + Küche/Kantine + Wäscherei/Lager
     const innen: [number, number][] = [];
     for (let w = 0; w < Math.min(2, L.wings); w++) innen.push([9, w * WING_PITCH + 1]);
-    innen.push([-14, -13], [7, -10], [-14, 20]);
+    innen.push([-14, -19], [7, -13], [-14, 21]);
     for (const [x, z] of innen) {
       const p = new THREE.PointLight('#a9d6ff', 4.5, 11, 1.5);
       p.position.set(x, 1.5, z);
@@ -357,10 +367,10 @@ export class World3D {
       a.winkel = DREHUNG[blick];
       this.personal.push(a);
     };
-    stelle(kleidungFuer('beamter', 201, 1), -5.3, -18.9, 'SW'); // Abgabe in der Umkleide
-    stelle(arztKleidung(), -18.45, -8.0, 'NE'); // Krankenstation neben der Liege
+    stelle(kleidungFuer('beamter', 201, 1), -5.3, -23.9, 'SW'); // Abgabe in der Umkleide
+    stelle(arztKleidung(), -18.45, -13.0, 'NE'); // Krankenstation neben der Liege
     stelle(kleidungFuer('beamter', 203, 2), -5.1, 3.85, 'SW'); // Rückgabe-Schalter
-    stelle(kleidungFuer('beamter', 204, 3), -21.45, -18.95, 'NE'); // Büro am Schreibtisch
+    stelle(kleidungFuer('beamter', 204, 3), -21.45, -23.95, 'NE'); // Büro am Schreibtisch
     this.personal[3]?.fig.sitze(true);
   }
 
@@ -422,13 +432,18 @@ export class World3D {
       for (const b of this.beamte) b.fig.animiere(dt, false);
     }
     for (const a of this.personal) a.fig.animiere(dt, false);
+    const f = 1 - Math.exp(-12 * dt);
+    this.zoomAktuell += (this.zoom - this.zoomAktuell) * f;
+    if (Math.abs(this.zoom - this.zoomAktuell) < 0.001) this.zoomAktuell = this.zoom;
+    this.pan.lerp(this.panZiel, f);
+    if (this.pan.distanceToSquared(this.panZiel) < 1e-6) this.pan.copy(this.panZiel);
     this.kameraSetzen();
     this.renderer.render(this.scene, this.kamera);
+    this.overlaysAktualisieren();
   }
 
-  /** Soll die Tür offen sein? Schleusentore: nach der Schleusensteuerung der Figuren (Wachen haben einen Schlüssel); sonst Tagesphase und Annäherung */
+  /** Soll die Tür offen sein? Schleusentore: nach der Schleusensteuerung der Figuren; sonst Tagesphase und Quer-Annäherung */
   private tuerOffen(d: Door, s: WorldState): boolean {
-    const wacheNah = () => this.patrol.guards.some((g) => Math.abs(g.x - d.cx) <= 1.6 && Math.abs(g.y - d.cy) <= 1.6);
     if (d.kind === 'schleuse') return this.crowd.gateOpen(d.gate);
     if (s.riot) return true;
     const ph = s.phase;
@@ -442,17 +457,41 @@ export class World3D {
       case 'tor': byPhase = this.fleet.vehicles.some(nearGate); break;
     }
     if (byPhase) return true;
-    if (this.crowd.anyoneNear(d.cx, d.cy, 1.4)) return true;
-    return wacheNah();
+    return this.crowd.anyoneCrossingDoor(d.cx, d.cy, d.axis);
   }
 
   private tuerenAktualisieren(dt: number): void {
+    for (const d of this.tueren) d.halte = Math.max(0, d.halte - dt);
     this.tuerTakt += dt;
     const s = this.lastState;
     if (s && this.tuerTakt >= 0.25) {
       this.tuerTakt = 0;
-      // Schleuse: nur ein Flügel (ungerade Kachel) gleitet auf, der andere ist festes Gitter
-      for (const d of this.tueren) d.ziel = d.door.kind === 'schleuse' && d.door.fest ? 0 : this.tuerOffen(d.door, s) ? 1 : 0;
+      const wants = this.tueren.map((d) => (d.door.kind === 'schleuse' && d.door.fest ? false : this.tuerOffen(d.door, s)));
+      for (let i = 0; i < this.tueren.length; i++) {
+        const d = this.tueren[i];
+        // Schleuse: nur ein Flügel (ungerade Kachel) gleitet auf, der andere ist festes Gitter
+        if (d.door.kind === 'schleuse' && d.door.fest) {
+          d.ziel = 0;
+          continue;
+        }
+        let willOffen = wants[i];
+        if (d.door.kind === 'eingang' || d.door.kind === 'duschen') {
+          for (let j = 0; j < this.tueren.length; j++) {
+            if (j === i || !wants[j]) continue;
+            const other = this.tueren[j].door;
+            if (other.kind === d.door.kind && other.gx === d.door.gx && Math.abs(other.gy - d.door.gy) <= 1) {
+              willOffen = true;
+              break;
+            }
+          }
+        }
+        if (willOffen) {
+          d.ziel = 1;
+          d.halte = d.door.kind === 'tor' ? 2.5 : d.door.kind === 'schleuse' ? 0 : 1.8;
+        } else if (d.halte <= 0) {
+          d.ziel = 0;
+        }
+      }
     }
     for (const d of this.tueren) {
       if (d.p === d.ziel) continue;
@@ -593,7 +632,7 @@ export class World3D {
   // ---------- Kamera ----------
 
   private ppu(): number {
-    return (PX_PRO_EINHEIT * this.zoom) / this.dpr; // CSS-Pixel pro Kachel-Einheit
+    return (PX_PRO_EINHEIT * this.zoomAktuell) / this.dpr; // CSS-Pixel pro Kachel-Einheit
   }
 
   private kameraSetzen(): void {
@@ -625,11 +664,12 @@ export class World3D {
     const g = this.layout.ground;
     this.pan.x = Math.max(g.x0, Math.min(g.x1, this.pan.x));
     this.pan.z = Math.max(g.y0, Math.min(g.y1, this.pan.z));
+    this.panZiel.copy(this.pan);
   }
 
   recenter(): void {
     const b = this.layout.mauer;
-    this.pan.set((b.x0 + b.x1) / 2, 0, (b.y0 + b.y1) / 2);
+    this.panZiel.set((b.x0 + b.x1) / 2, 0, (b.y0 + b.y1) / 2);
   }
 
   zoomBy(step: number): void {
@@ -721,7 +761,7 @@ export class World3D {
   }
 
   private ray = new THREE.Raycaster();
-  /** Welcher Raum liegt unter dem Zeiger? (Bodenebene y = 0, inkl. Rohbau-Zellen und Funktionsräume, ohne Flure/Schleusen) */
+  /** Welcher Raum oder Bauslot liegt unter dem Zeiger? (Bodenebene y = 0, inkl. Rohbau-Zellen, Slots und Funktionsräume) */
   private raumBei(sx: number, sy: number): Room | null {
     const ndc = new THREE.Vector2((sx / this.cssW) * 2 - 1, -(sy / this.cssH) * 2 + 1);
     this.ray.setFromCamera(ndc, this.kamera);
@@ -729,9 +769,56 @@ export class World3D {
     const hit = new THREE.Vector3();
     if (!this.ray.ray.intersectPlane(ebene, hit)) return null;
     const gx = Math.floor(hit.x), gy = Math.floor(hit.z);
+    const slots = bauSlotsFuer(this.layout);
+    const blockSlot = slots.find((s) => s.kind === 'block');
+    if (blockSlot) {
+      const r = blockSlot.rect;
+      if (gx >= r.x0 && gx < r.x1 && gy >= r.y0 && gy < r.y1) {
+        return { id: 'slot-block', type: 'zelle', name: 'Neuer Zellenblock', upgrade: 'block', rects: [{ ...r }], group: 'slot-block' };
+      }
+    }
     const room = this.layout.roomAt(gx, gy);
-    if (!room) return istRohbauZelle(this.layout, gx, gy) ? (this.layout.rooms.find((r) => r.type === 'zelle') ?? null) : null;
+    if (!room) {
+      if (istRohbauZelle(this.layout, gx, gy)) {
+        const zSlot = slots.find((s) => s.kind === 'zelle');
+        if (zSlot) {
+          const r = zSlot.rect;
+          if (gx >= r.x0 && gx < r.x1 && gy >= r.y0 && gy < r.y1) {
+            return { id: 'slot-zelle', type: 'zelle', name: 'Freier Bauplatz: Zelle', upgrade: 'zellen', rects: [{ ...r }], group: 'slot-zelle' };
+          }
+        }
+        return this.layout.rooms.find((r) => r.type === 'zelle') ?? null;
+      }
+      return null;
+    }
     return room.type === 'flur' || room.type === 'schleuse' ? null : room;
+  }
+
+  private aktualisiereHoverRahmen(room: Room | null): void {
+    if (this.hoverRahmen) {
+      this.scene.remove(this.hoverRahmen);
+      this.hoverRahmen.geometry.dispose();
+      (this.hoverRahmen.material as THREE.Material).dispose();
+      this.hoverRahmen = null;
+    }
+    if (!room || room.rects.length === 0) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const r of room.rects) {
+      x0 = Math.min(x0, r.x0);
+      y0 = Math.min(y0, r.y0);
+      x1 = Math.max(x1, r.x1);
+      y1 = Math.max(y1, r.y1);
+    }
+    const pts = [
+      new THREE.Vector3(x0, 0.07, y0),
+      new THREE.Vector3(x1, 0.07, y0),
+      new THREE.Vector3(x1, 0.07, y1),
+      new THREE.Vector3(x0, 0.07, y1),
+    ];
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const mat = new THREE.LineBasicMaterial({ color: '#f9c22b' });
+    this.hoverRahmen = new THREE.LineLoop(geo, mat);
+    this.scene.add(this.hoverRahmen);
   }
 
   private setHover(room: Room | null, x: number, y: number): void {
@@ -739,8 +826,106 @@ export class World3D {
     if (room?.id !== this.hover?.id) {
       this.hover = room;
       this.renderer.domElement.style.cursor = klickbar ? 'pointer' : 'grab';
+      this.aktualisiereHoverRahmen(klickbar ? room : null);
     }
     this.hooks.onHover?.(room, x, y);
+  }
+
+  /** Rechnet Weltkoordinaten (gx, gy, Höhe) in CSS-Pixel auf dem World-Canvas um */
+  weltZuBildschirm(gx: number, gy: number, h = 0): { x: number; y: number } {
+    const v = new THREE.Vector3(gx, h, gy).project(this.kamera);
+    return { x: ((v.x + 1) / 2) * this.cssW, y: ((1 - v.y) / 2) * this.cssH };
+  }
+
+  /** Bildschirmposition eines Raumtyps oder des freien Block-Bauslots (für Geld-Popups) */
+  raumBildschirmPos(target: Room['type'] | 'slot-block'): { x: number; y: number } | null {
+    if (target === 'slot-block') {
+      const slot = bauSlotsFuer(this.layout).find((s) => s.kind === 'block');
+      if (!slot) return null;
+      return this.weltZuBildschirm((slot.rect.x0 + slot.rect.x1) / 2, (slot.rect.y0 + slot.rect.y1) / 2, 0.9);
+    }
+    const r = this.layout.rooms.find((x) => x.type === target);
+    if (!r || r.rects.length === 0) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const q of r.rects) {
+      x0 = Math.min(x0, q.x0);
+      y0 = Math.min(y0, q.y0);
+      x1 = Math.max(x1, q.x1);
+      y1 = Math.max(y1, q.y1);
+    }
+    return this.weltZuBildschirm((x0 + x1) / 2, (y0 + y1) / 2, 0.9);
+  }
+
+  private overlaysAktualisieren(): void {
+    const host = this.overlayHost;
+    if (!host) return;
+    const slots = bauSlotsFuer(this.layout);
+    const slotIds = new Set(slots.map((s) => s.id));
+    for (const [id, el] of this.slotEls) {
+      if (!slotIds.has(id)) {
+        el.remove();
+        this.slotEls.delete(id);
+      }
+    }
+    for (const slot of slots) {
+      let el = this.slotEls.get(slot.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'slot-label';
+        el.textContent = `+ ${slot.label}`;
+        host.append(el);
+        this.slotEls.set(slot.id, el);
+      }
+      const r = slot.rect;
+      const pt = this.weltZuBildschirm((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, 0.25);
+      const off = pt.x < -60 || pt.x > this.cssW + 60 || pt.y < -30 || pt.y > this.cssH + 30;
+      el.hidden = off;
+      if (!off) {
+        el.style.left = `${pt.x}px`;
+        el.style.top = `${pt.y}px`;
+      }
+    }
+
+    const s = this.lastState;
+    if (this.zoomAktuell < 1.5 || !s) {
+      if (this.figBarEls.size > 0) {
+        for (const el of this.figBarEls.values()) el.remove();
+        this.figBarEls.clear();
+      }
+      return;
+    }
+    const aktiv = new Set<number>();
+    const belastung = Math.min(100, Math.max(s.hunger, s.dirt, s.stress ?? 0));
+    for (const p of this.crowd.persons) {
+      if (p.id >= MAX_FIGUREN_3D || p.delay > 0) continue;
+      aktiv.add(p.uid);
+      let el = this.figBarEls.get(p.uid);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'fig-bar';
+        el.append(document.createElement('i'));
+        host.append(el);
+        this.figBarEls.set(p.uid, el);
+      }
+      const pct = Math.max(8, Math.min(100, Math.round(100 - belastung + ((p.uid % 11) - 5))));
+      const col = s.riot || pct < 30 ? '#e83b3b' : pct < 60 ? '#f9c22b' : '#63c74d';
+      const fill = el.firstElementChild as HTMLElement;
+      fill.style.width = `${pct}%`;
+      fill.style.background = col;
+      const pt = this.weltZuBildschirm(p.x, p.y, 1.35 + (p.z / BUNK_LIFT_PX) * OBERES_BETT_HOEHE);
+      const off = pt.x < -20 || pt.x > this.cssW + 20 || pt.y < -20 || pt.y > this.cssH + 20;
+      el.hidden = off;
+      if (!off) {
+        el.style.left = `${pt.x}px`;
+        el.style.top = `${pt.y}px`;
+      }
+    }
+    for (const [uid, el] of this.figBarEls) {
+      if (!aktiv.has(uid)) {
+        el.remove();
+        this.figBarEls.delete(uid);
+      }
+    }
   }
 
   /** Nur für Entwicklung/Screenshots */

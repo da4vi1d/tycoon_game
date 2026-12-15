@@ -3,12 +3,19 @@
  * Der Grundriss bleibt unverändert – hier wird nur anders gezeichnet.
  */
 import * as THREE from 'three';
-import { buildLayout, PLATZ, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_STAND_Y, SCHALTER_X0, TOR_W, TOR_Y, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, CELL_D, CELL_W, WING_LEN, WING_PITCH, edgeKey, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
+import { buildLayout, AUSGABE_Y, BIBLIOTHEK, PLATZ, MAX_SCHALTER, SCHALTER_PITCH, SCHALTER_STAND_Y, SCHALTER_X0, TOR_W, TOR_Y, FAHRZEUGHOF, GATE_X, STRASSE, STRASSE_SPUR_X, CELL_D, CELL_W, WING_LEN, WING_PITCH, edgeKey, nextBlockRect, type Layout, type Prop, type Rect, type RoomType } from '../world/layout';
 import { COL, Sammler } from './model';
 import { zeichneProp, zeichneZaun } from './props';
 import type { Vorlagen } from './agent';
 
 export interface Ausschnitt { x0: number; y0: number; x1: number; y1: number }
+
+export interface BauSlot {
+  id: string;
+  kind: 'zelle' | 'block' | 'hof' | 'bibliothek';
+  label: string;
+  rect: Rect;
+}
 
 const T = 0.16; // Wanddicke
 const H_HOCH = 1.45;
@@ -27,6 +34,32 @@ export function istRohbauZelle(layout: Layout, gx: number, gy: number): boolean 
     if ((gy >= wy - CELL_D && gy < wy) || (gy >= wy + 2 && gy < wy + 2 + CELL_D)) return true;
   }
   return false;
+}
+
+/** Sichtbare Bauslots auf der Karte (nächste freie Zelle, neuer Zellenblock, Ruinen-Ausbau) */
+export function bauSlotsFuer(layout: Layout): BauSlot[] {
+  const slots: BauSlot[] = [];
+  let zelleRect: Rect | null = null;
+  outer: for (let w = 0; w < layout.wings; w++) {
+    const wy = w * WING_PITCH;
+    for (let gx = 0; gx + CELL_W <= WING_LEN; gx += CELL_W) {
+      for (const y0 of [wy - CELL_D, wy + 2]) {
+        if (istRohbauZelle(layout, gx, y0) && istRohbauZelle(layout, gx + CELL_W - 1, y0)) {
+          zelleRect = { x0: gx, y0, x1: gx + CELL_W, y1: y0 + CELL_D };
+          break outer;
+        }
+      }
+    }
+  }
+  if (zelleRect) slots.push({ id: 'slot-zelle', kind: 'zelle', label: 'ZELLE', rect: zelleRect });
+  slots.push({ id: 'slot-block', kind: 'block', label: 'NEUER BLOCK', rect: nextBlockRect(layout.wings) });
+  if (!layout.props.some((p) => p.room === 'hof' && p.kind === 'bank')) {
+    slots.push({ id: 'slot-hof', kind: 'hof', label: 'HOF', rect: { ...PLATZ } });
+  }
+  if (!layout.props.some((p) => p.kind === 'buecherregal')) {
+    slots.push({ id: 'slot-bibliothek', kind: 'bibliothek', label: 'BIBLIOTHEK', rect: { ...BIBLIOTHEK } });
+  }
+  return slots;
 }
 
 /** Zustand aus der Simulation, der die Ausstattung sichtbar verändert */
@@ -49,7 +82,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
 
   // --- Boden: Schachbrett je Raumtyp -------------------------------------------------------
   const roomTypeAt = (gx: number, gy: number): RoomType | undefined => layout.roomAt(gx, gy)?.type;
-  const hofRuine = !layout.props.some((p) => p.kind === 'bank');
+  const hofRuine = !layout.props.some((p) => p.room === 'hof' && p.kind === 'bank');
   const bibRuine = !layout.props.some((p) => p.kind === 'buecherregal');
   const BODEN: Partial<Record<RoomType, [string, string]>> = {
     zelle: [COL.bodenZelle, COL.bodenZelle2], duschen: [COL.bodenDusche, COL.bodenDusche2],
@@ -93,14 +126,51 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     const sx = (STRASSE.x0 + STRASSE.x1) / 2, sl = STRASSE.y1 - STRASSE.y0;
     s.kachel(sx, (STRASSE.y0 + STRASSE.y1) / 2, STRASSE.x1 - STRASSE.x0, sl, '#2c2f33', -0.05);
     for (let y = STRASSE.y0 + 2; y < STRASSE.y1; y += 3) s.box(sx, -0.04, y, 0.1, 0.02, 1.4, '#c9a02c', 0, 0.002);
-    // Fahrzeughof: Asphalt mit Fahrspuren, Haltelinie und Wendemarkierung
+    // Fahrzeughof: Asphalt mit Fahrspuren, Parkbuchten und Zaun-Begrenzung
     const F = FAHRZEUGHOF;
     s.kachel((F.x0 + F.x1) / 2, (F.y0 + F.y1) / 2, F.x1 - F.x0, F.y1 - F.y0, '#3a3d42', 0.008);
-    s.box(-12.4, 0.015, 6.5, 0.1, 0.01, 12.5, '#d8d4c8', 0, 0.002); // Haltelinie / Bordstein vor der Aufnahme
-    for (let x = F.x0 + 1; x < -15; x += 2.5) s.box(x, 0.015, 2, 1.2, 0.01, 0.08, '#d8d4c8', 0, 0.002);
+    s.box(-12.4, 0.015, 3.0, 0.1, 0.01, 13.0, '#d8d4c8', 0, 0.002); // Haltelinie / Bordstein vor der Aufnahme
+    for (let x = F.x0 + 1; x < -14; x += 2.5) s.box(x, 0.015, 1.0, 1.2, 0.01, 0.08, '#d8d4c8', 0, 0.002);
+    // Parkbuchten im südlichen Fahrzeughof (außerhalb der Wendeschleife)
+    s.box(-19.5, 0.015, 9.4, 9.0, 0.01, 0.08, '#d8d4c8', 0, 0.002);
+    for (const px of [-24, -18, -15]) s.box(px, 0.015, 11.0, 0.08, 0.01, 3.2, '#d8d4c8', 0, 0.002);
+    for (let gx = F.x0; gx < F.x1; gx++) {
+      if (gx < -20 || gx >= -18) hofZaun(s, vorlagen, { gx, gy: F.y0, axis: 'y' }, gx + 0.5, F.y0);
+      if (gx < -12 || gx >= -10) hofZaun(s, vorlagen, { gx, gy: F.y1, axis: 'y' }, gx + 0.5, F.y1);
+    }
+    for (let gy = 7; gy < F.y1; gy++) {
+      if (gy < 9 || gy >= 11) hofZaun(s, vorlagen, { gx: F.x1, gy, axis: 'x' }, F.x1, gy + 0.5);
+    }
+    // Gepflasterte Außenwege zwischen den Komplexen
+    const gehweg = (x0: number, y0: number, x1: number, y1: number) => {
+      s.kachel((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, '#66686b', 0.007);
+      for (let x = x0; x <= x1; x += 2) s.box(x, 0.01, (y0 + y1) / 2, 0.04, 0.008, y1 - y0, '#525458', 0, 0.001);
+      for (let y = y0; y <= y1; y += 2) s.box((x0 + x1) / 2, 0.01, y, x1 - x0, 0.008, 0.04, '#525458', 0, 0.001);
+    };
+    gehweg(-20, -11, -18, -5);
+    gehweg(-12, 13, -10, 17);
+    gehweg(-8, 9, -2, 11);
+    gehweg(-5, -8, -3, -4);
+    gehweg(8, -8, 10, -4);
+    // Kantinen-Ausgabegeländer vor der Essensausgabe
+    s.box(7.7, 0.78, AUSGABE_Y + 1.05, 9.0, 0.05, 0.05, '#8a929a', 0, 0.01);
+    s.box(7.7, 0.44, AUSGABE_Y + 1.05, 9.0, 0.04, 0.04, '#5a6068', 0, 0.01);
+    for (let x = 3.2; x <= 12.21; x += 1.5) s.box(x, 0.41, AUSGABE_Y + 1.05, 0.06, 0.82, 0.06, '#363b40', 0, 0.01);
   }
-  // gelbe Leitlinie im Flur
-  for (let gx = Math.max(A.x0, -2); gx < Math.min(A.x1, 18); gx++) s.box(gx + 0.5, 0.005, 1.0, 0.98, 0.012, 0.05, COL.gelb, 0, 0.002);
+  // gelbe Leitlinie in allen Zellengängen und im Hauptflur
+  for (let w = 0; w < layout.wings; w++) {
+    const gz = w * WING_PITCH + 1.0;
+    if (gz < A.y0 || gz > A.y1) continue;
+    for (let gx = Math.max(A.x0, 0); gx < Math.min(A.x1, WING_LEN); gx++) {
+      s.box(gx + 0.5, 0.005, gz, 0.98, 0.012, 0.05, COL.gelb, 0, 0.002);
+    }
+  }
+  if (ganz && A.x0 <= -1 && A.x1 >= -1) {
+    const yEnd = Math.max(25, (layout.wings - 1) * WING_PITCH + 2);
+    for (let gy = Math.max(A.y0, -23); gy < Math.min(A.y1, yEnd); gy++) {
+      if (roomTypeAt(-1, gy) === 'flur') s.box(-1.0, 0.005, gy + 0.5, 0.05, 0.012, 0.98, COL.gelb, 0, 0.002);
+    }
+  }
 
   // --- Wände -----------------------------------------------------------------------------
   const postH = new Map<string, number>();
@@ -147,6 +217,13 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     // Hof zum Gelände hin: nur Maschendraht, keine Wand
     if ((aTyp === 'hof' && !bTyp && !rohB) || (bTyp === 'hof' && !aTyp && !rohA)) {
       hofZaun(s, vorlagen, e, mx, my);
+      continue;
+    }
+    // Außenliegende Korridor-Verbindungen: niedriger Sockel + Maschendrahtzaun (freie Sichtachse)
+    if ((aTyp === 'flur' && !bTyp && !rohB) || (bTyp === 'flur' && !aTyp && !rohA)) {
+      const quer = e.axis === 'y';
+      s.box(mx, 0.12, my, quer ? 1 : T, 0.24, quer ? T : 1, COL.wandSockel, 0, 0.01);
+      hofZaun(s, vorlagen, e, mx, my, 1.35);
       continue;
     }
     const ext = !aTyp && !rohA ? 'hinten' : !bTyp && !rohB ? 'vorn' : null;
@@ -300,8 +377,8 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
 
   if (ganz && mitFahrzeugen) {
     const gelb = (c: THREE.Color) => (c.r > 0.55 && c.g > 0.3 && c.b < 0.12 ? new THREE.Color('#cfd3d4') : c); // gelber Schulbus -> grauer Gefangenentransport
-    if (vorlagen?.['yellow-school-bus']) s.modell(vorlagen['yellow-school-bus'].scene.clone(), -21.5, -6.5, Math.PI / 2 + Math.PI, 0.62, gelb);
-    else zeichneProp(s, { kind: 'bus', rect: { x0: -22.4, y0: -9, x1: -20.6, y1: -4.5 }, room: 'aussen' });
+    if (vorlagen?.['yellow-school-bus']) s.modell(vorlagen['yellow-school-bus'].scene.clone(), -21.0, 11.0, Math.PI, 0.62, gelb);
+    else zeichneProp(s, { kind: 'bus', rect: { x0: -23.2, y0: 10.1, x1: -18.8, y1: 11.9 }, room: 'aussen' });
     if (vorlagen?.['city-taxi']) s.modell(vorlagen['city-taxi'].scene.clone(), -31.6, -14, Math.PI, 0.62);
     if (vorlagen?.['garbage-truck']) s.modell(vorlagen['garbage-truck'].scene.clone(), -31.6, 26, 0, 0.62);
   }
@@ -311,11 +388,28 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
     else zeichneZaun(s, layout.fenceEdges, layout.fencePosts, (x, y) => inside(A, x, y), 2.4, true);
   }
 
-  // --- Sockel + Rasen ---------------------------------------------------------------------
-  const rooms = layout.rooms.filter((r) => ['zelle', 'duschen'].includes(r.type) || r.id === 'flur');
-  void rooms;
+  // --- Bauslots, Diorama-Rahmen & Sockel ---------------------------------------------------
   const bx0 = A.x0, bx1 = A.x1, by0 = A.y0, by1 = A.y1;
-  if (!ganz) s.box((bx0 + bx1) / 2, -0.32, (by0 + by1) / 2, bx1 - bx0 + 0.2, 0.5, by1 - by0 + 0.2, COL.sockel, 0, 0.03);
+  if (ganz) {
+    baueBauSlots(s, layout);
+    const fx0 = Math.min(STRASSE.x0, M.x0) - 1.5;
+    const fx1 = M.x1 + 2.5;
+    const fz0 = M.y0 - 2.0;
+    const fz1 = M.y1 + 2.0;
+    const fcz = (fz0 + fz1) / 2;
+    const rahmen = (cx: number, cz: number, w: number, d: number) => s.box(cx, -0.14, cz, w, 0.34, d, '#34373b', 0, 0.02);
+    // Nord/Süd-Rahmen mit Aussparung an der Landstraße (STRASSE)
+    if (STRASSE.x0 > fx0) {
+      rahmen((fx0 + STRASSE.x0) / 2, fz0, STRASSE.x0 - fx0, 0.65);
+      rahmen((fx0 + STRASSE.x0) / 2, fz1, STRASSE.x0 - fx0, 0.65);
+    }
+    rahmen((STRASSE.x1 + fx1) / 2, fz0, fx1 - STRASSE.x1, 0.65);
+    rahmen((STRASSE.x1 + fx1) / 2, fz1, fx1 - STRASSE.x1, 0.65);
+    rahmen(fx0, fcz, 0.65, fz1 - fz0 + 0.65);
+    rahmen(fx1, fcz, 0.65, fz1 - fz0 + 0.65);
+  } else {
+    s.box((bx0 + bx1) / 2, -0.32, (by0 + by1) / 2, bx1 - bx0 + 0.2, 0.5, by1 - by0 + 0.2, COL.sockel, 0, 0.03);
+  }
 
   const lampen: { x: number; y: number; z: number }[] = [];
   for (const c of layout.cells) if (c.side === 'n' && inside(A, c.rect.x0 + 1, c.rect.y0 + 1) && c.index % 4 === 0) lampen.push({ x: c.rect.x0 + 1.5, y: 1.3, z: c.rect.y0 + 0.5 });
@@ -632,18 +726,64 @@ export function baueTorFluegel(v: Vorlagen): THREE.Mesh | null {
   return s.mesh();
 }
 
-/** Maschendrahtzaun des Hofs: ein Lauf je Kante (Polyfork „mesh-perimeter-fence-run“, 2 m hoch, ohne Stacheldraht) */
+/** Maschendrahtzaun: ein Lauf je Kante (Polyfork „mesh-perimeter-fence-run“, 2 m hoch, ohne Stacheldraht) */
 const HOF_ZAUN_MASS = 0.82;
 const HOF_ZAUN_LAUF = 0.968 * HOF_ZAUN_MASS;
-function hofZaun(s: Sammler, v: Vorlagen | undefined, e: { gx: number; gy: number; axis: 'x' | 'y' }, mx: number, my: number) {
+function hofZaun(s: Sammler, v: Vorlagen | undefined, e: { gx: number; gy: number; axis: 'x' | 'y' }, mx: number, my: number, hoehe?: number) {
   const z = v?.['mesh-perimeter-fence-run'];
   if (!z) {
-    zeichneZaun(s, [e], [{ gx: e.gx, gy: e.gy }, e.axis === 'x' ? { gx: e.gx, gy: e.gy + 1 } : { gx: e.gx + 1, gy: e.gy }], () => true, 1.9);
+    zeichneZaun(s, [e], [{ gx: e.gx, gy: e.gy }, e.axis === 'x' ? { gx: e.gx, gy: e.gy + 1 } : { gx: e.gx + 1, gy: e.gy }], () => true, hoehe ?? 1.9);
     return;
   }
   // Das Modell läuft entlang z; in ein Hilfsobjekt gedreht, läuft es entlang x und wird auf eine ganze Kachel gestreckt
   const huelle = new THREE.Group();
-  huelle.add(z.scene.clone());
+  const zaunObj = z.scene.clone();
+  const yOff = hoehe ? 0.22 : 0;
+  if (hoehe) zaunObj.scale.y = Math.max(0.4, (hoehe - yOff) / (2 * HOF_ZAUN_MASS));
+  huelle.add(zaunObj);
   huelle.rotation.y = Math.PI / 2;
-  s.modell(huelle, mx, my, e.axis === 'x' ? Math.PI / 2 : 0, HOF_ZAUN_MASS, undefined, 0, 1 / HOF_ZAUN_LAUF);
+  s.modell(huelle, mx, my, e.axis === 'x' ? Math.PI / 2 : 0, HOF_ZAUN_MASS, undefined, yOff, 1 / HOF_ZAUN_LAUF);
+}
+
+/** Zeichnet 3D-Markierungen, „+“-Felder und Baustellen-Deko für verfügbare Expansions-Slots */
+function baueBauSlots(s: Sammler, layout: Layout) {
+  for (const slot of bauSlotsFuer(layout)) {
+    const { x0, y0, x1, y1 } = slot.rect;
+    const w = x1 - x0;
+    const d = y1 - y0;
+    const cx = (x0 + x1) / 2;
+    const cz = (y0 + y1) / 2;
+    const farbe = '#c9a02c';
+    if (slot.kind === 'block') {
+      // Verdichtetes Baufeld mit Bauzaun-Böcken und Materialstapel
+      s.kachel(cx, cz, w, d, '#45484d', 0.005);
+      const schranke = (sx: number, sz: number, len: number, quer: boolean) => {
+        s.box(sx, 0.42, sz, quer ? len : 0.08, 0.22, quer ? 0.08 : len, farbe, 0, 0.01);
+        s.box(sx, 0.16, sz, quer ? len : 0.06, 0.06, quer ? 0.06 : len, '#363a40', 0, 0.01);
+        for (const p of [-len / 2 + 0.12, len / 2 - 0.12]) {
+          s.box(quer ? sx + p : sx, 0.3, quer ? sz : sz + p, 0.08, 0.6, 0.08, '#363a40', 0, 0.01);
+        }
+      };
+      for (const bx of [x0 + 2.5, x1 - 2.5]) {
+        schranke(bx, y0 + 0.25, 2.6, true);
+        schranke(bx, y1 - 0.25, 2.6, true);
+      }
+      schranke(x1 - 0.25, cz, Math.min(4, d - 1.5), false);
+      // Stapel Betonsteine & Bauholz in der Ecke
+      s.box(x0 + 1.4, 0.18, y1 - 1.3, 1.0, 0.36, 0.7, '#7c7e82', 0, 0.02);
+      s.box(x0 + 1.4, 0.42, y1 - 1.3, 0.85, 0.16, 0.55, '#6a6d72', 0, 0.02);
+      s.box(x0 + 2.8, 0.12, y1 - 1.2, 1.3, 0.24, 0.45, '#7e6545', 0.08, 0.02);
+    }
+    // Bodenrahmen & zentriertes „+“-Symbol
+    const ins = 0.2;
+    const rw = Math.max(0.8, w - ins * 2);
+    const rd = Math.max(0.8, d - ins * 2);
+    s.box(cx, 0.018, y0 + ins, rw, 0.016, 0.1, farbe, 0, 0.002);
+    s.box(cx, 0.018, y1 - ins, rw, 0.016, 0.1, farbe, 0, 0.002);
+    s.box(x0 + ins, 0.018, cz, 0.1, 0.016, rd, farbe, 0, 0.002);
+    s.box(x1 - ins, 0.018, cz, 0.1, 0.016, rd, farbe, 0, 0.002);
+    s.box(cx, 0.016, cz, 1.7, 0.012, 1.7, '#2a2d32', 0, 0.01);
+    s.box(cx, 0.028, cz, 1.2, 0.016, 0.28, '#d4aa32', 0, 0.005);
+    s.box(cx, 0.028, cz, 0.28, 0.016, 1.2, '#d4aa32', 0, 0.005);
+  }
 }
