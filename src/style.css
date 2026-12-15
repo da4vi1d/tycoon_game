@@ -330,7 +330,7 @@ body.riot #world::after {
 .upgrade .status { grid-area: status; margin: 0; color: var(--c-muted); }
 .upgrade .status.negative { color: var(--red); }
 .supply-banner { top: calc(var(--gap) + var(--px) * 22); }
-.event-banner { top: calc(var(--gap) + var(--px) * 44); background: var(--b2); color: var(--white); }
+.event-banner { top: auto; bottom: calc(var(--gap) + var(--px) * 4); background: var(--b2); color: var(--white); }
 .event-banner.gut { color: var(--gold); }
 
 /* Versorgung: Balken für Verbrauch gegen Leistung */
