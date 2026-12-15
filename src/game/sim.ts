@@ -174,7 +174,7 @@ export function maxBeds(s: GameState): number {
 
 /** Kann dieses Upgrade gerade gar nicht gekauft werden (unabhängig vom Geld)? */
 export function upgradeBlocked(s: GameState, id: UpgradeId): boolean {
-  if (id === 'zellen') return capacity(s) + BALANCE.upgrades.zellen.wirkung > maxBeds(s);
+  if (id === 'zellen') return capacity(s) + (pendingBuilds(s, 'zellen') + 1) * BALANCE.upgrades.zellen.wirkung > maxBeds(s);
   if (id === 'block' && s.builds.some((b) => b.key === 'block')) return true; // ein Block wird schon gebaut
   const u = BALANCE.upgrades[id] as { maxStufe?: number; braucht?: UpgradeId };
   if (u.maxStufe !== undefined && s.levels[id] >= u.maxStufe) return true;
@@ -717,7 +717,12 @@ export function payWages(s: GameState, dt: number): void {
 
 export function upgradeCost(s: GameState, id: UpgradeId): number {
   const u = BALANCE.upgrades[id];
-  return Math.ceil(u.basisKosten * Math.pow(u.kostenFaktor, s.levels[id]));
+  return Math.ceil(u.basisKosten * Math.pow(u.kostenFaktor, s.levels[id] + pendingBuilds(s, id)));
+}
+
+/** Wie viele Bauaufträge dieser Sorte (`zellen` oder `block`) sind schon bezahlt, aber noch nicht fertig? */
+export function pendingBuilds(s: GameState, id: UpgradeId): number {
+  return id === 'zellen' || id === 'block' ? s.builds.filter((b) => b.key === id).length : 0;
 }
 
 // ---------- Aktionen ----------
@@ -730,9 +735,10 @@ export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
   const cost = upgradeCost(s, id);
   if (upgradeBlocked(s, id) || s.money < cost) return false;
   s.money -= cost;
-  // Ein neuer Block wird gebaut (Bauzeit); alles andere steht sofort
-  if (id === 'block') {
-    s.builds.push({ key: 'block', remaining: BALANCE.blockBauzeit, total: BALANCE.blockBauzeit });
+  // Neue Zellen und Blöcke werden gebaut (Bauzeit); alles andere steht sofort
+  if (id === 'block' || id === 'zellen') {
+    const total = id === 'block' ? BALANCE.blockBauzeit : BALANCE.zellenBauzeit;
+    s.builds.push({ key: id, remaining: total, total });
     return true;
   }
   s.levels[id] += 1;
@@ -774,12 +780,6 @@ export function targetCost(s: GameState, t: Target): number {
   return Math.ceil(base * BALANCE.kostenSkala * Math.pow(BALANCE.kostenProBlock, targetBlock(t)));
 }
 
-export function targetDuration(s: GameState, t: Target): number {
-  if (t.t === 'block') return BALANCE.blockBauzeit;
-  const list = t.t === 'cell' ? BALANCE.zellenObjekte[t.item].dauer : BALANCE.duschraumObjekte[t.item].dauer;
-  return list[Math.min(targetLevel(s, t), list.length - 1)];
-}
-
 /** Geht dieser Ausbau gerade gar nicht (unabhängig vom Geld)? Grund als Text, sonst null */
 export function targetBlockedReason(s: GameState, t: Target): 'fertig' | 'baut' | 'braucht-regal' | 'gibt-es-nicht' | 'block-voll' | null {
   if (t.t === 'block') return upgradeBlocked(s, 'block') || targetQueued(s, t) ? (targetQueued(s, t) ? 'baut' : 'fertig') : null;
@@ -795,18 +795,23 @@ export function canAffordTarget(s: GameState, t: Target): boolean {
   return targetBlockedReason(s, t) === null && s.money >= targetCost(s, t);
 }
 
-/** Ausbau bezahlen und in die Bauschlange stellen. Die Stufe steigt erst, wenn der Bau fertig ist. */
+/** Objekt bezahlen und aufstellen: Möbel und Geräte stehen sofort (nur Zellen und Blöcke haben Bauzeit). */
 export function buyTarget(s: GameState, t: Target): boolean {
   if (t.t === 'block') return buyUpgrade(s, 'block');
   if (!canAffordTarget(s, t)) return false;
   s.money -= targetCost(s, t);
-  const total = targetDuration(s, t);
-  s.builds.push({ key: targetKey(t), remaining: total, total });
+  if (t.t === 'cell') s.cells[t.i][t.item] += 1;
+  else s.baths[t.b][t.item][t.slot] += 1;
   return true;
 }
 
-/** Ein Bau ist fertig: Stufe hoch */
+/** Ein Bau ist fertig: neue Zelle, neuer Block (oder, aus alten Spielständen, eine Objektstufe) */
 function finishBuild(s: GameState, b: Build): void {
+  if (b.key === 'zellen') {
+    s.levels.zellen += 1;
+    syncStructure(s);
+    return;
+  }
   const t = parseTarget(b.key);
   if (!t) return;
   if (t.t === 'block') {

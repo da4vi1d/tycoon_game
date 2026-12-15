@@ -153,7 +153,7 @@ Auslöser: Davids Wunsch nach einer lebendigeren Welt. In einem großen Update u
 ### Phase 5 – Mehr Tiefe
 - Weitere Bedürfnisse: Freizeit (Hof), Gesundheit (Krankenstation)
 - Weitere Personaltypen: Hausmeister, Ärzte
-- ✅ Bauzeit für neue Räume (Blöcke 120 s, Objekte je Stufe 30–90 s, 3 Bauslots gleichzeitig, `balance.ts`)
+- ✅ Bauzeit für neue Zellen (20 s) und Blöcke (120 s), 3 Bauslots gleichzeitig; Möbel und Objekte stehen sofort (`balance.ts`)
 - ✅ Zufällige Ereignisse: Inspektion, Schmuggel, Grippewelle (`ereignisse` in `balance.ts`, Banner unten im Spiel)
 - **Wohlfühl-Räume** (Pausenraum für Wachen usw.): kosten laufend Geld und bringen nur über die Bewertung etwas – deshalb zusammen mit ihr bauen (Davids Idee).
 - ✅ **Gefängnis-Bewertung** (Sterne 1–5 aus Zufriedenheit, Sauberkeit, Essen, Sicherheit, Ausstattung; Pauschale ±4 % je Stern über/unter 3; Anzeige oben in der Statusleiste).

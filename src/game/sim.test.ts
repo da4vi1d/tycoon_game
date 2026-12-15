@@ -319,6 +319,7 @@ describe('Zellenblöcke & Duschen', () => {
     const s = newGame(0);
     s.money = 1e12;
     while (buyUpgrade(s, 'zellen'));
+    while (s.builds.length) advanceBuilds(s, 1000);
     expect(capacity(s)).toBe(BALANCE.bettenProBlock);
     expect(upgradeBlocked(s, 'zellen')).toBe(true);
     expect(canAfford(s, 'zellen')).toBe(false);
@@ -327,6 +328,7 @@ describe('Zellenblöcke & Duschen', () => {
     expect(blocks(s)).toBe(2);
     expect(upgradeBlocked(s, 'zellen')).toBe(false);
     while (buyUpgrade(s, 'zellen'));
+    while (s.builds.length) advanceBuilds(s, 1000);
     expect(capacity(s)).toBe(2 * BALANCE.bettenProBlock);
   });
 
@@ -402,7 +404,7 @@ describe('Schlaf & Zellen-Ausstattung', () => {
     expect(sleepLack(s)).toBeCloseTo(BALANCE.schlafMangelBasis - (2 * BALANCE.zellenObjekte.bett.wirkung) / n);
   });
 
-  it('Fernseher gibt es erst mit Regal, beides nur einmal pro Zelle; Bau kostet Zeit', () => {
+  it('Fernseher gibt es erst mit Regal, beides nur einmal pro Zelle', () => {
     const s = newGame(0);
     s.money = 1e12;
     const regal = { t: 'cell', i: 0, item: 'regal' } as const;
@@ -410,10 +412,8 @@ describe('Schlaf & Zellen-Ausstattung', () => {
     expect(targetBlockedReason(s, tv)).toBe('braucht-regal');
     expect(buyTarget(s, tv)).toBe(false);
     expect(buyTarget(s, regal)).toBe(true);
-    expect(buyTarget(s, regal)).toBe(false); // baut schon
-    expect(cellLevel(s, 0, 'regal')).toBe(0); // noch nicht fertig
-    advanceBuilds(s, BALANCE.zellenObjekte.regal.dauer[0]);
-    expect(cellLevel(s, 0, 'regal')).toBe(1);
+    expect(cellLevel(s, 0, 'regal')).toBe(1); // Möbel stehen sofort
+    expect(s.builds).toHaveLength(0);
     expect(buyTarget(s, regal)).toBe(false); // schon auf Maximum
     expect(buyTarget(s, tv)).toBe(true);
     advanceBuilds(s, 1000);
@@ -431,28 +431,51 @@ describe('Schlaf & Zellen-Ausstattung', () => {
 });
 
 describe('Bauzeit, Bauslots & Aufträge', () => {
-  it('bezahlt wird sofort, die Stufe kommt erst nach der Bauzeit', () => {
+  it('Objekte stehen sofort, bezahlt wird beim Kauf', () => {
     const s = newGame(0);
     s.money = 1e5;
     const t = { t: 'cell', i: 0, item: 'bett' } as const;
     const kosten = targetCost(s, t);
     expect(buyTarget(s, t)).toBe(true);
     expect(s.money).toBe(1e5 - kosten);
-    simulate(s, BALANCE.zellenObjekte.bett.dauer[0] - 1);
-    expect(cellLevel(s, 0, 'bett')).toBe(0);
-    simulate(s, 2);
     expect(cellLevel(s, 0, 'bett')).toBe(1);
     expect(s.builds).toHaveLength(0);
   });
 
+  it('eine neue Zelle braucht Bauzeit: bezahlt sofort, Betten erst nach der Bauzeit', () => {
+    const s = newGame(0);
+    s.money = 1e5;
+    const cap = capacity(s);
+    const kosten = upgradeCost(s, 'zellen');
+    expect(buyUpgrade(s, 'zellen')).toBe(true);
+    expect(s.money).toBe(1e5 - kosten);
+    expect(capacity(s)).toBe(cap);
+    expect(upgradeCost(s, 'zellen')).toBeGreaterThan(kosten); // die bestellte Zelle zählt schon für den Preis
+    simulate(s, BALANCE.zellenBauzeit - 1);
+    expect(capacity(s)).toBe(cap);
+    simulate(s, 2);
+    expect(capacity(s)).toBe(cap + BALANCE.upgrades.zellen.wirkung);
+    expect(s.cells).toHaveLength(Math.ceil(capacity(s) / 2));
+    expect(s.builds).toHaveLength(0);
+  });
+
+  it('bestellte Zellen sprengen den Block nicht (Platz zählt mit)', () => {
+    const s = newGame(0);
+    s.money = 1e12;
+    let n = 0;
+    while (buyUpgrade(s, 'zellen')) n++;
+    expect(capacity(s) + n * BALANCE.upgrades.zellen.wirkung).toBe(BALANCE.bettenProBlock);
+  });
+
   it('es laufen nur bauSlots Aufträge gleichzeitig, der Rest wartet', () => {
-    const s = full(24);
-    for (let i = 0; i < BALANCE.bauSlots + 2; i++) buyTarget(s, { t: 'cell', i, item: 'bett' });
+    const s = newGame(0);
+    s.money = 1e9;
+    for (let i = 0; i < BALANCE.bauSlots + 2; i++) buyUpgrade(s, 'zellen');
     expect(activeBuilds(s)).toHaveLength(BALANCE.bauSlots);
     expect(s.builds).toHaveLength(BALANCE.bauSlots + 2);
-    advanceBuilds(s, BALANCE.zellenObjekte.bett.dauer[0]);
+    advanceBuilds(s, BALANCE.zellenBauzeit);
     expect(s.builds).toHaveLength(2); // die ersten drei sind fertig, die zwei Wartenden rücken nach
-    expect(s.builds[0].remaining).toBe(BALANCE.zellenObjekte.bett.dauer[0]);
+    expect(s.builds[0].remaining).toBe(BALANCE.zellenBauzeit);
   });
 
   it('ein neuer Block braucht Bauzeit und startet mit Duschraum', () => {
@@ -512,7 +535,6 @@ describe('Kosten, Stufen 4/5 und Unterhalt', () => {
     expect(BALANCE.duschraumObjekte.klo.kosten).toHaveLength(5);
     expect(BALANCE.duschraumObjekte.waschbecken.kosten).toHaveLength(3);
     for (const o of [BALANCE.zellenObjekte.bett, BALANCE.duschraumObjekte.dusche, BALANCE.duschraumObjekte.klo]) {
-      expect(o.dauer).toHaveLength(o.kosten.length);
       for (let i = 1; i < o.kosten.length; i++) expect(o.kosten[i]).toBeGreaterThan(o.kosten[i - 1]);
     }
   });
