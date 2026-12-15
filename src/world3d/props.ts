@@ -59,7 +59,7 @@ const DINGE: { name: string; mass: number; y?: number; grau?: boolean }[] = [
   { name: 'commercial-range', mass: 0.8 }, { name: 'extraction-canopy', mass: 0.8, y: 1.35 }, { name: 'stainless-prep-table', mass: 0.85 },
   { name: 'drinks-fridge', mass: 0.8 }, { name: 'wire-shelving-rack', mass: 0.85 }, { name: 'waste-sorting-station', mass: 0.8 },
   { name: 'bus-tub-trolley', mass: 0.75 }, { name: 'stainless-prep-table', mass: 0.72 },
-  // 14–18: Hof (14 Mülleimer, 15 Flutlichtmast, 16 frei/Mülleimer, 17 Blocking-Sled, 18 Ballwagen; grau verwittert)
+  // 14–18: Hof (14 Mülleimer, 15 Flutlichtmast, 16 Mülleimer; 17/18 (Sled, Ballwagen) sind nicht mehr im Gym – dort nur Hanteln, Hantelbank, Klimmzug)
   { name: 'ground-litter-bin', mass: 1.0, grau: true }, { name: 'floodlight-mast', mass: 0.48, grau: true }, { name: 'ground-litter-bin', mass: 1.0, grau: true },
   { name: 'blocking-sled', mass: 0.85, grau: true }, { name: 'ball-cart', mass: 0.85, grau: true },
 ];
@@ -399,14 +399,36 @@ function zeichneHofProp(s: Sammler, p: Prop): boolean {
       s.geo(ring, '#d9a02a');
       return true;
     }
-    case 'hantelbank':
-      // Stahlbank auf Betonplatte, dunkle Polster, Hantel mit Scheiben
-      s.box(cx, 0.03, cz, w * 0.85, 0.06, d * 0.9, beton, 0, 0.01);
-      s.box(cx, 0.32, cz, 0.35, 0.08, d * 0.9, stahl);
-      s.box(cx, 0.4, cz, 0.3, 0.1, d * 0.5, '#2c3034');
-      for (const sz of [-1, 1]) { s.box(cx, 0.55, cz + sz * 0.3, 0.05, 0.5, 0.05, hell); s.cyl(cx, 0.88, cz + sz * 0.3, 0.1, 0.1, 0.06, '#1c1f24', 10); }
-      s.box(cx, 0.88, cz, 0.04, 0.04, d * 0.85, blank);
+    case 'hantelbank': {
+      // Flachbank (Längsachse z) auf Betonplatte, zwei Ständer am Kopfende mit Langhantel quer (x) und Scheiben an den Enden
+      s.box(cx, 0.03, cz, w * 0.9, 0.06, d * 0.95, beton, 0, 0.01);
+      s.box(cx, 0.36, cz + 0.05, 0.3, 0.07, d * 0.62, '#2c3034'); // Polster
+      s.box(cx, 0.2, cz + 0.05, 0.08, 0.34, d * 0.5, stahl); // Fuß der Bank
+      for (const sx of [-1, 1]) {
+        s.box(cx + sx * 0.32, 0.45, cz - d * 0.28, 0.06, 0.9, 0.06, hell); // Ständer
+        s.box(cx + sx * 0.32, 0.03, cz - d * 0.28, 0.06, 0.06, 0.5, stahl);
+        s.box(cx + sx * (w * 0.46), 0.95, cz - d * 0.28, 0.07, 0.5, 0.5, '#1c1f24', 0, 0.01); // Scheibe außen
+        s.box(cx + sx * (w * 0.46 - 0.09), 0.95, cz - d * 0.28, 0.07, 0.4, 0.4, '#2c3034', 0, 0.01); // Scheibe innen
+      }
+      s.box(cx, 0.95, cz - d * 0.28, w * 0.95, 0.04, 0.04, blank); // Stange
       return true;
+    }
+    case 'hantelstaender': {
+      // Hantelständer: zwei Ablagen mit je drei Kurzhanteln (Stahlgriff, schwarze Gewichte)
+      s.box(cx, 0.03, cz, w, 0.06, d, beton, 0, 0.01);
+      for (const sx of [-1, 1]) s.box(cx + sx * (w / 2 - 0.08), 0.3, cz, 0.06, 0.6, d * 0.7, stahl);
+      for (const [y, dz] of [[0.3, -0.12], [0.5, 0.12]] as [number, number][]) {
+        s.box(cx, y - 0.04, cz + dz, w - 0.1, 0.04, 0.14, hell);
+        const n = 3;
+        for (let i = 0; i < n; i++) {
+          const x = cx - w / 2 + (w * (i + 0.5)) / n;
+          s.box(x, y + 0.04, cz + dz, 0.2, 0.025, 0.025, blank); // Griff
+          for (const sx of [-1, 1]) s.box(x + sx * 0.09, y + 0.05, cz + dz, 0.07, 0.1 + i * 0.015, 0.1 + i * 0.015, '#1c1f24', 0, 0.01);
+        }
+      }
+      s.box(cx, 0.52, cz - d * 0.34, w - 0.1, 0.04, 0.03, COL.hofAkzent); // Gelbe Markierungsleiste
+      return true;
+    }
     case 'klimmzug':
       // Zwei Stahlpfosten in Betonfüßen, Stange mit gelber Markierung
       for (const sx of [-1, 1]) {

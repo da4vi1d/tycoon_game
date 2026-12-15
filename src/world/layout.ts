@@ -237,7 +237,7 @@ export type PropKind =
   | 'hantelbank' | 'klimmzug' | 'korb' | 'bank' | 'buecherregal' | 'schutt' | 'wachturm' | 'baum' | 'bus' | 'polizeiauto'
   // Verwaltungs- und Versorgungsflügel (Etappe 3)
   | 'krankenbett' | 'medschrank' | 'lagerregal' | 'palette' | 'waschmaschine' | 'trockner' | 'schaltschrank' | 'umkleidebank'
-  | 'spind' | 'wachspind' | 'schluesselbrett' | 'waeschewagen' | 'rueckgabetresen' | 'aktenschrank' | 'stuhl' | 'tafel' | 'kasten' | 'ding';
+  | 'spind' | 'wachspind' | 'hantelstaender' | 'schluesselbrett' | 'waeschewagen' | 'rueckgabetresen' | 'aktenschrank' | 'stuhl' | 'tafel' | 'kasten' | 'ding';
 
 /** Wer gehört zu welcher Tür (steuert, wann sie offen ist) */
 export type DoorKind = 'zelle' | 'kantine' | 'duschen' | 'hof' | 'bibliothek' | 'tor' | 'schleuse' | 'feuertuer' | 'eingang';
@@ -868,8 +868,8 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
       props.push({ kind: 'hantelbank', rect: { x0: 29.0, y0: -15.6, x1: 31.0, y1: -14.4 }, room: 'hof' });
       props.push({ kind: 'klimmzug', rect: { x0: 32.0, y0: -15.6, x1: 34.2, y1: -14.6 }, room: 'hof' });
       props.push({ kind: 'klimmzug', rect: { x0: 32.0, y0: -11.8, x1: 34.2, y1: -10.8 }, room: 'hof' });
-      props.push({ kind: 'ding', variant: 17, rect: { x0: 22.5, y0: -12.2, x1: 24.5, y1: -11.0 }, room: 'hof', rot: 1 });
-      props.push({ kind: 'ding', variant: 18, rect: { x0: 27.2, y0: -11.6, x1: 28.2, y1: -10.8 }, room: 'hof' });
+      props.push({ kind: 'hantelstaender', rect: { x0: 22.5, y0: -12.0, x1: 24.5, y1: -11.2 }, room: 'hof' });
+      props.push({ kind: 'hantelstaender', rect: { x0: 26.5, y0: -12.0, x1: 28.5, y1: -11.2 }, room: 'hof' });
       for (const [x, y] of [[23.0, -13.6], [26.5, -13.6], [30.0, -13.6], [33.1, -13.8], [23.5, -10.3], [33.1, -10.2]]) spots.gym.push({ x, y });
     }
   }
