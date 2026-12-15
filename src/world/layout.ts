@@ -237,7 +237,7 @@ export type PropKind =
   | 'hantelbank' | 'klimmzug' | 'korb' | 'bank' | 'buecherregal' | 'schutt' | 'wachturm' | 'baum' | 'bus' | 'polizeiauto'
   // Verwaltungs- und Versorgungsflügel (Etappe 3)
   | 'krankenbett' | 'medschrank' | 'lagerregal' | 'palette' | 'waschmaschine' | 'trockner' | 'schaltschrank' | 'umkleidebank'
-  | 'spind' | 'waeschewagen' | 'rueckgabetresen' | 'aktenschrank' | 'stuhl' | 'tafel' | 'kasten' | 'ding';
+  | 'spind' | 'wachspind' | 'schluesselbrett' | 'waeschewagen' | 'rueckgabetresen' | 'aktenschrank' | 'stuhl' | 'tafel' | 'kasten' | 'ding';
 
 /** Wer gehört zu welcher Tür (steuert, wann sie offen ist) */
 export type DoorKind = 'zelle' | 'kantine' | 'duschen' | 'hof' | 'bibliothek' | 'tor' | 'schleuse' | 'feuertuer' | 'eingang';
@@ -570,7 +570,10 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   props.push({ kind: 'aktenschrank', rect: { x0: -23.8, y0: -24, x1: -23.2, y1: -21.2 }, room: 'verwaltung', rot: 1 });
   props.push({ kind: 'tafel', rect: { x0: -19.9, y0: -25.9375, x1: -18.3, y1: -25.8125 }, room: 'verwaltung' });
   // Wärterbüro: großzügig mit Spindreihe, Pult, Stuhl, Umkleidebank (keine Flughafensessel), Tafel
-  props.push({ kind: 'spind', rect: { x0: -15.8, y0: -25.9, x1: -10.2, y1: -25.2 }, room: 'wachraum' });
+  // Wärter-Spinde: größer als die der Häftlinge, darin hängt die ganze Uniform
+  props.push({ kind: 'wachspind', rect: { x0: -15.8, y0: -25.9, x1: -10.4, y1: -25.0 }, room: 'wachraum' });
+  props.push({ kind: 'schluesselbrett', rect: { x0: -7.4, y0: -25.95, x1: -5.8, y1: -25.9 }, room: 'wachraum' });
+  props.push({ kind: 'aktenschrank', rect: { x0: -15.8, y0: -24.6, x1: -15.2, y1: -22.4 }, room: 'wachraum', rot: 1 });
   props.push({ kind: 'tafel', rect: { x0: -9.6, y0: -25.9375, x1: -8.0, y1: -25.8125 }, room: 'wachraum' });
   props.push({ kind: 'tisch', rect: { x0: -7.6, y0: -24.4, x1: -5.2, y1: -23.2 }, room: 'wachraum' });
   props.push({ kind: 'stuhl', rect: { x0: -6.7, y0: -23.0, x1: -6.2, y1: -22.5 }, room: 'wachraum', rot: 2 });

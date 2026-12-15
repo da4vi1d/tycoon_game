@@ -41,6 +41,22 @@ export const COL = {
   rost: '#7a3f22',
   schmutz: '#2f2e2b',
   blut: '#4a1c1b',
+  // Hof: dunkler Stahl, Betonfundamente, Holzbohlen, Gelb als einziger Akzent (passend zu Zäunen/Gittern)
+  hofStahl: '#3d4349',
+  hofStahlHell: '#586068',
+  hofStahlBlank: '#7a838b',
+  hofBeton: '#6f6d68',
+  hofHolz: '#8c663b',
+  hofAkzent: '#c9a02c',
+  // Büro/Wärterbüro: sachliche Grau- und Blautöne, dunkle Geräte
+  bueroSchrank: '#7d858c',
+  bueroSchrankDunkel: '#6a727a',
+  bueroSpind: '#627280',
+  bueroSpindDunkel: '#3b4650',
+  bueroPlatte: '#8c8a82',
+  bueroGeraet: '#2a2d30',
+  bueroBildschirm: '#4d7f93',
+  bueroPapier: '#b9b6a8',
   haut: ['#e0b48c', '#c68b5d', '#92603c', '#5e3b24'],
   haar: ['#17110e', '#3f2a1b', '#8a6a35', '#6e7176'],
 } as const;
