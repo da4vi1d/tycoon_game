@@ -235,10 +235,13 @@ body.riot #world::after {
   box-shadow: inset 0 calc(var(--px) * -1) 0 var(--b0);
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: 0 var(--gap);
 }
-#top-bar .stats { display: flex; align-items: center; gap: calc(var(--px) * 10); flex-wrap: nowrap; }
+#top-bar::-webkit-scrollbar { display: none; }
+#top-bar .stats { display: flex; align-items: center; gap: calc(var(--px) * 8); flex-wrap: nowrap; }
 #top-bar .stat-money .value { font-size: calc(var(--px) * 28); line-height: calc(var(--px) * 16); }
 
 #bar {

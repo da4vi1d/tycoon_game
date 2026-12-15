@@ -5,6 +5,7 @@ import { gridToWorld, worldToGrid } from './iso';
 import {
   BEDS_PER_CELL,
   BUNK_LIFT,
+  CELL_X0,
   GATE_X,
   ALL_FURNISH,
   MAX_SHOWERS,
@@ -171,10 +172,15 @@ describe('Layout', () => {
     expect(wall(1)).toBe(false);
     expect(wall(-1)).toBe(true);
     expect(wall(2)).toBe(true);
+    expect(wall(3)).toBe(true);
     expect(wall(4)).toBe(true);
-    expect(wall(5)).toBe(false); // eigener Ausgang der Rückgabe für Entlassene (zwei Kacheln)
-    expect(wall(6)).toBe(false);
-    expect(wall(7)).toBe(false); // dahinter beginnt nichts mehr
+    expect(wall(5)).toBe(true);
+    expect(wall(6)).toBe(true);
+    expect(wall(7)).toBe(true);
+    expect(wall(8)).toBe(true);
+    expect(wall(9)).toBe(false); // eigener Ausgang der Rückgabe für Entlassene (zwei Kacheln)
+    expect(wall(10)).toBe(false);
+    expect(wall(11)).toBe(false); // dahinter beginnt nichts mehr
   });
 
   it('Komplexe sind durch freien Außenraum getrennt; Aufnahme und Rückgabe haben Eingangstüren', () => {
@@ -184,12 +190,26 @@ describe('Layout', () => {
     expect(L.roomAt(-5, -13)?.type).toBe('bibliothek');
     expect(L.roomAt(6, -10)?.type).toBe('kantine');
     expect(L.roomAt(6, -6)).toBeUndefined();
-    expect(L.roomAt(2, -2)?.type).toBe('zelle');
-    expect(L.roomAt(2, 4)?.type).toBe('zelle');
-    expect(L.roomAt(2, 8)).toBeUndefined();
-    expect(L.roomAt(2, 12)?.type).toBe('zelle');
+    expect(L.roomAt(2, -2)).toBeUndefined();
+    expect(L.roomAt(3, 0)?.type).toBe('flur');
+    expect(L.roomAt(6, 0)?.type).toBe('schleuse');
+    expect(L.roomAt(CELL_X0 + 2, -2)?.type).toBe('zelle');
+    expect(L.roomAt(CELL_X0 + 2, 4)?.type).toBe('zelle');
+    expect(L.roomAt(CELL_X0 + 2, 8)).toBeUndefined();
+    expect(L.roomAt(CELL_X0 + 2, 12)?.type).toBe('zelle');
+    expect(L.roomAt(-5, 1)?.type).toBe('aufnahme');
+    expect(L.roomAt(-5, 5)?.type).toBe('umkleide');
+    expect(L.roomAt(-5, 9)?.type).toBe('rueckgabe');
     const eingaenge = L.doors.filter((d) => d.kind === 'eingang' && d.gx === GATE_X).map((d) => d.gy).sort((a, b) => a - b);
-    expect(eingaenge).toEqual([0, 1, 5, 6]);
+    expect(eingaenge).toEqual([0, 1, 9, 10]);
+    const Lh = buildLayout(6, 2, { hof: { sitz: true, basket: true, gym: true } });
+    expect(Lh.roomAt(28, -13)?.type).toBe('hof');
+    for (const p of Lh.props.filter((p) => p.kind === 'hantelbank')) {
+      expect(p.rect.x0).toBeGreaterThanOrEqual(20);
+      expect(p.rect.y0).toBeGreaterThanOrEqual(-18);
+    }
+    expect(Lh.props.filter((p) => p.kind === 'ding' && p.variant === 15)).toHaveLength(2);
+    expect(Lh.props.some((p) => p.kind === 'ding' && p.variant === 16)).toBe(false);
   });
 
   it('Räume überlappen nicht, jede Zelle hat ein Upgrade (Zellen bauen)', () => {
@@ -326,12 +346,12 @@ describe('Crowd (Gewusel)', () => {
 
   it('Prüfhelfer: erkennt Wanddurchgang, lässt die Tür durch', () => {
     const L = buildLayout(2);
-    // Nordzelle 0 (3 breit): Tür in der mittleren Spalte (Kachel x 1), Wand in Spalte 0 und 2
-    expect(crosses(L, 0.5, -0.5, 0.5, 0.5)).toBe(true);
-    expect(crosses(L, 2.5, -0.5, 2.5, 0.5)).toBe(true);
-    expect(crosses(L, 1.5, -0.5, 1.5, 0.5)).toBe(false);
+    // Nordzelle 0: Tür in der mittleren Spalte (Kachel CELL_X0 + 1), Wand in Spalte 0 und 2
+    expect(crosses(L, CELL_X0 + 0.5, -0.5, CELL_X0 + 0.5, 0.5)).toBe(true);
+    expect(crosses(L, CELL_X0 + 2.5, -0.5, CELL_X0 + 2.5, 0.5)).toBe(true);
+    expect(crosses(L, CELL_X0 + 1.5, -0.5, CELL_X0 + 1.5, 0.5)).toBe(false);
     // Zellenwand zwischen Zelle und Draußen
-    expect(crosses(L, 0.5, -1.5, -0.5, -1.5)).toBe(true);
+    expect(crosses(L, CELL_X0 + 0.5, -1.5, CELL_X0 - 0.5, -1.5)).toBe(true);
   });
 
   it('zeigt beim Laden alle Häftlinge schon an ihrem Bett, niemand läuft ein', () => {

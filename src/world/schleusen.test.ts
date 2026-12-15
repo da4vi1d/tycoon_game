@@ -21,6 +21,10 @@ describe('Schleusen (funktional)', () => {
       expect(a.partner).toBe(b.id);
       expect(b.partner).toBe(a.id);
     }
+    const bw = L.gates.find((g) => g.id === 'block-0-w')!;
+    const bo = L.gates.find((g) => g.id === 'block-0')!;
+    expect(bw.partner).toBe(bo.id);
+    expect(bo.partner).toBe(bw.id);
   });
 
   it('wer vor einem geschlossenen Tor steht, wartet – bis es nach dem Summer aufgeht', () => {
@@ -109,14 +113,14 @@ describe('Schleusen (funktional)', () => {
     const p = c.persons[0];
     p.delay = 0;
     // Steht direkt vor einer Zellen-Tür (axis 'y'), bewegt sich aber nicht
-    p.x = 5.5; p.y = -0.3; p.dir = 'NE'; p.moving = false;
-    expect(c.anyoneCrossingDoor(5.5, 0, 'y')).toBe(false);
+    p.x = 9.5; p.y = -0.3; p.dir = 'NE'; p.moving = false;
+    expect(c.anyoneCrossingDoor(9.5, 0, 'y')).toBe(false);
     // Läuft parallel den Zellengang entlang (SE/NW) an der Tür vorbei
-    p.x = 5.5; p.y = 0.5; p.dir = 'SE'; p.moving = true;
-    expect(c.anyoneCrossingDoor(5.5, 0, 'y')).toBe(false);
+    p.x = 9.5; p.y = 0.5; p.dir = 'SE'; p.moving = true;
+    expect(c.anyoneCrossingDoor(9.5, 0, 'y')).toBe(false);
     // Biegt quer durch die Tür ab (SW/NE)
-    p.x = 5.5; p.y = -0.4; p.dir = 'SW'; p.moving = true;
-    expect(c.anyoneCrossingDoor(5.5, 0, 'y')).toBe(true);
+    p.x = 9.5; p.y = -0.4; p.dir = 'SW'; p.moving = true;
+    expect(c.anyoneCrossingDoor(9.5, 0, 'y')).toBe(true);
 
     // Registrierte Wache an einer X-Wand-Tür: nur quer (SE/NW) löst aus, parallel (SW/NE) nicht
     const pt = new Patrol(L);

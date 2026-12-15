@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLayout, edgeKey, FAHRZEUGHOF, GATE_X, MAUER_X0, SCHLEUSE_Y, SPAWN, STRASSE, TOR_W, TOR_Y, WING_LEN } from './layout';
+import { buildLayout, CELL_X0, edgeKey, FAHRZEUGHOF, GATE_X, MAUER_X0, SCHLEUSE_Y, SPAWN, STRASSE, TOR_W, TOR_Y, WING_LEN } from './layout';
 
 describe('Außenwelt: Mauer, Tor, Türen', () => {
   const L = buildLayout(30, 6, { blocks: 3 });
@@ -46,8 +46,8 @@ describe('Außenwelt: Mauer, Tor, Türen', () => {
     const kinds = (k: string) => L.doors.filter((d) => d.kind === k).length;
     expect(kinds('zelle')).toBe(L.cells.length);
     expect(kinds('duschen')).toBe(2 * L.wings);
-    // Schleusentore: Hof (2 Tore), Kantine (2), Bibliothek (2), Verwaltungsflügel (2), Versorgungsflügel (2), Aufnahme (1) und je Block eins – je zwei Kacheln breit
-    expect(L.gates.map((g) => g.id).sort()).toEqual(['aufnahme', 'bib-o', 'bib-w', 'block-0', 'block-1', 'block-2', 'hof-o', 'hof-w', 'kant-o', 'kant-w', 'nord-o', 'nord-w', 'sued-o', 'sued-w']);
+    // Schleusentore: Hof (2 Tore), Kantine (2), Bibliothek (2), Verwaltungsflügel (2), Versorgungsflügel (2), Aufnahme (1) und je Block 2 (Brücke + Blockeingang)
+    expect(L.gates.map((g) => g.id).sort()).toEqual(['aufnahme', 'bib-o', 'bib-w', 'block-0', 'block-0-w', 'block-1', 'block-1-w', 'block-2', 'block-2-w', 'hof-o', 'hof-w', 'kant-o', 'kant-w', 'nord-o', 'nord-w', 'sued-o', 'sued-w']);
     expect(kinds('schleuse')).toBe(2 * L.gates.length);
     for (const g of L.gates) {
       expect(g.partner === null || L.gates.some((o) => o.id === g.partner && o.partner === g.id), g.id).toBe(true);
@@ -71,7 +71,7 @@ describe('Außenwelt: Mauer, Tor, Türen', () => {
   });
 
   it('Duschtür sitzt am Gangende', () => {
-    expect(L.doors.some((d) => d.kind === 'duschen' && d.gx === WING_LEN)).toBe(true);
+    expect(L.doors.some((d) => d.kind === 'duschen' && d.gx === CELL_X0 + WING_LEN)).toBe(true);
   });
 
   it('Ruinen bekommen Schutt, renovierte Räume Einrichtung', () => {
