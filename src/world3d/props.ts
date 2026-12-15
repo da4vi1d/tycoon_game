@@ -221,6 +221,18 @@ export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
       }
       break;
     }
+    case 'fels': {
+      // Findling: ein, zwei oder drei grobe Brocken in Grautönen, je nach Variante größer
+      const v = p.variant ?? 0;
+      for (let i = 0; i <= v; i++) {
+        const k = new THREE.IcosahedronGeometry(0.22 + (v - i) * 0.1 + ((cx * 5 + cz * 3 + i) % 3) * 0.04, 0);
+        k.scale(1.3, 0.7, 1);
+        k.rotateY(cx * 3 + i * 1.7);
+        k.translate(cx + i * 0.42 - v * 0.2, 0.12, cz + (i % 2) * 0.3);
+        s.geo(k, ['#7d7a72', '#6a675f', '#8a867b'][(i + v) % 3]);
+      }
+      break;
+    }
     case 'schutt':
       for (let i = 0; i < 5; i++) s.box(cx - w * 0.3 + (i % 3) * w * 0.3, 0.08 + (i % 2) * 0.05, cz - d * 0.2 + (i % 2) * d * 0.4, 0.3 + (i % 3) * 0.1, 0.16 + (i % 2) * 0.1, 0.25, ['#6e6a62', '#5a5750', '#7d7466'][i % 3], i * 0.7, 0.01);
       break;

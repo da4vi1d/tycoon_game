@@ -13,6 +13,7 @@ import type { WorldHooks, WorldState } from './../world/state';
 import { arztKleidung, FigurAgent, kleidungFuer, ladeAgent, zivilFuer, type Kleidung, type Vorlagen } from './agent';
 import { Sammler } from './model';
 import { setzeTageszeit, type Lichter } from './tageszeit';
+import { baueRasenflecken } from './gelaende';
 import { baueTorFluegel, baueTuer, baueZellenblock, bauSlotsFuer, istRohbauZelle, tuerHoehe } from './zellenblock';
 
 /** Mehr Häftlinge zeichnet die 3D-Welt nicht (jede Figur kostet viele Draw Calls) */
@@ -80,6 +81,7 @@ export class World3D {
   private sonne = new THREE.DirectionalLight('#d6e2f0', 2.4);
   private hemi = new THREE.HemisphereLight('#8fa4ba', '#3a3633', 1);
   private grasMat = new THREE.MeshStandardMaterial({ color: GRAS_GRUND, roughness: 1 });
+  private fleckMat = new THREE.MeshStandardMaterial({ color: GRAS_GRUND, roughness: 1, vertexColors: true });
   private rasen!: THREE.Mesh;
   private ziel = new THREE.Vector3();
   private stunde = -1;
@@ -154,6 +156,7 @@ export class World3D {
     this.rasen.position.y = -0.09;
     this.rasen.receiveShadow = true;
     this.scene.add(this.rasen);
+    this.scene.add(baueRasenflecken(this.layout, this.fleckMat));
 
     this.patrol.attachCrowd(this.crowd);
     this.baueSzene();
@@ -310,7 +313,7 @@ export class World3D {
     if (min === this.letzteMinute) return;
     this.letzteMinute = min;
     setzeTageszeit(
-      { scene: this.scene, sonne: this.sonne, hemi: this.hemi, gras: this.grasMat, renderer: this.renderer, lampen: this.lampen, vignette: document.getElementById('vignette'), ziel: this.ziel },
+      { scene: this.scene, sonne: this.sonne, hemi: this.hemi, gras: this.grasMat, fleck: this.fleckMat, renderer: this.renderer, lampen: this.lampen, vignette: document.getElementById('vignette'), ziel: this.ziel },
       h,
     );
     this.stromAnwenden();

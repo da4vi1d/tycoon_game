@@ -33,6 +33,8 @@ export interface Lichter {
   sonne: THREE.DirectionalLight;
   hemi: THREE.HemisphereLight;
   gras: THREE.MeshStandardMaterial;
+  /** Rasenflecken außerhalb der Mauer (optional): teilen sich die Rasenfarbe */
+  fleck?: THREE.MeshStandardMaterial;
   renderer: THREE.WebGLRenderer;
   lampen: { licht: THREE.PointLight; basis: number }[];
   vignette?: HTMLElement | null;
@@ -52,6 +54,7 @@ export function setzeTageszeit(L: Lichter, stunde: number) {
   L.hemi.intensity = zahl(a.hemiI, b.hemiI, t);
   (L.scene.background as THREE.Color).copy(farbe(a.hintergrund, b.hintergrund, t));
   L.gras.color.copy(farbe(a.gras, b.gras, t));
+  L.fleck?.color.copy(L.gras.color);
   const lamp = zahl(a.lampen, b.lampen, t);
   for (const l of L.lampen) { l.licht.intensity = l.basis * lamp; l.licht.visible = lamp > 0.01; }
   if (L.vignette) L.vignette.style.opacity = String(zahl(a.vignette, b.vignette, t) / 0.55);

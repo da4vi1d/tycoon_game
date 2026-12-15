@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -10,53 +10,53 @@
     <div id="app">
       <header id="top-bar" aria-label="Status">
         <div class="stats">
-          <div class="stat stat-money" title="Kontostand">
-            <span class="label">Kasse</span>
+          <div class="stat stat-money" title="Account balance">
+            <span class="label">Cash</span>
             <span class="value" id="money"></span>
           </div>
-          <div class="stat" title="Spieltag und Uhrzeit (ein Tag dauert 12 Minuten)">
+          <div class="stat" title="Game day and time (one day lasts 12 minutes)">
             <span class="label" id="day"></span>
             <span class="value" id="clock"></span>
           </div>
-          <div class="stat" title="Einnahmen minus Gehälter, pro Minute">
-            <span class="label" id="income-label">Einnahmen</span>
+          <div class="stat" title="Income minus wages, per minute">
+            <span class="label" id="income-label">Income</span>
             <span class="value" id="income"></span>
           </div>
-          <div class="stat" title="Belegte Betten / Betten gesamt">
-            <span class="label">Häftlinge</span>
+          <div class="stat" title="Occupied beds / total beds">
+            <span class="label">Prisoners</span>
             <span class="value" id="prisoners"></span>
           </div>
-          <div class="stat" title="Neuzugänge pro Minute">
-            <span class="label">Aufnahme</span>
+          <div class="stat" title="New arrivals per minute">
+            <span class="label">Intake</span>
             <span class="value" id="intake"></span>
           </div>
-          <div class="stat" title="Stress der Häftlinge (aus Hunger, Dreck, Schlafmangel und fehlenden Wachen, minus Zufriedenheit). Hoher Stress: der Staat kürzt die Pauschale">
+          <div class="stat" title="Prisoner stress (from hunger, dirt, lack of sleep and missing guards, minus contentment). High stress: the state cuts the payment">
             <span class="label">Stress</span>
             <span class="value" id="stress"></span>
           </div>
-          <div class="stat" title="Unruhe: füllt sich, wenn der Stress über 50 % liegt (Wachen bremsen). Bei 100 % gibt es einen Riot">
-            <span class="label">Unruhe</span>
+          <div class="stat" title="Unrest: fills up while stress is above 50 % (guards slow it down). At 100 % a riot breaks out">
+            <span class="label">Unrest</span>
             <span class="value" id="unrest"></span>
           </div>
-          <div class="stat" title="Stromverbrauch gegen Erzeugung">
-            <span class="label">Strom</span>
+          <div class="stat" title="Power demand vs. generation">
+            <span class="label">Power</span>
             <span class="value" id="top-power"></span>
           </div>
-          <div class="stat" title="Wasserverbrauch gegen Förderung">
-            <span class="label">Wasser</span>
+          <div class="stat" title="Water demand vs. pumping">
+            <span class="label">Water</span>
             <span class="value" id="top-water"></span>
           </div>
         </div>
       </header>
 
-      <main id="world" aria-label="Gefängnis">
+      <main id="world" aria-label="Prison">
         <div id="vignette" class="vignette"></div>
         <div id="world-overlays" class="world-overlays" aria-hidden="true"></div>
-        <div id="world-hud" class="world-hud" aria-label="Kamera">
-          <button id="zoom-out" title="Rauszoomen (−)" aria-label="Rauszoomen">−</button>
+        <div id="world-hud" class="world-hud" aria-label="Camera">
+          <button id="zoom-out" title="Zoom out (−)" aria-label="Zoom out">−</button>
           <span id="zoom-level" title="Zoom">2×</span>
-          <button id="zoom-in" title="Reinzoomen (+)" aria-label="Reinzoomen">+</button>
-          <button id="zoom-home" title="Zum Gebäude (Pos1)" aria-label="Zum Gebäude"><svg viewBox="0 0 9 8" style="--w:9" aria-hidden="true"><path d="M4 0h1v1h-1zM3 1h3v1h-3zM2 2h5v1h-5zM1 3h7v1h-7zM0 4h9v1h-9zM1 5h2v1h-2zM6 5h2v1h-2zM1 6h2v1h-2zM6 6h2v1h-2zM1 7h2v1h-2zM6 7h2v1h-2z"/></svg></button>
+          <button id="zoom-in" title="Zoom in (+)" aria-label="Zoom in">+</button>
+          <button id="zoom-home" title="Back to the prison (Home)" aria-label="Back to the prison"><svg viewBox="0 0 9 8" style="--w:9" aria-hidden="true"><path d="M4 0h1v1h-1zM3 1h3v1h-3zM2 2h5v1h-5zM1 3h7v1h-7zM0 4h9v1h-9zM1 5h2v1h-2zM6 5h2v1h-2zM1 6h2v1h-2zM6 6h2v1h-2zM1 7h2v1h-2zM6 7h2v1h-2z"/></svg></button>
         </div>
         <div id="world-tip" class="world-tip" hidden></div>
         <p id="world-error" class="world-error" hidden></p>
@@ -64,25 +64,25 @@
         <p id="supply-banner" class="riot-banner supply-banner" hidden></p>
       </main>
 
-      <section id="room-panel" class="popover popover-left" hidden aria-label="Raum">
+      <section id="room-panel" class="popover popover-left" hidden aria-label="Room">
         <div class="panel-head">
           <h2 id="room-title"></h2>
-          <button id="room-close" class="icon panel-close" title="Schließen (Esc)" aria-label="Schließen">×</button>
+          <button id="room-close" class="icon panel-close" title="Close (Esc)" aria-label="Close">×</button>
         </div>
         <p id="room-info" class="room-info"></p>
         <div id="room-upgrade" class="upgrades"></div>
       </section>
 
-      <!-- Gruppen-Panels (Zellen, Sicherheit, Verwaltung) baut main.ts aus GROUPS -->
-      <section id="supply-panel" class="popover popover-wide" hidden aria-label="Versorgung">
-        <h2>Haus &amp; Versorgung</h2>
+      <!-- Gruppen-Panels (Cells, Security, Admin) baut main.ts aus GROUPS -->
+      <section id="supply-panel" class="popover popover-wide" hidden aria-label="Supply">
+        <h2>House &amp; Supply</h2>
         <div class="meter" id="meter-power">
-          <div class="meter-head"><span>Strom</span><span class="meter-val"></span></div>
+          <div class="meter-head"><span>Power</span><span class="meter-val"></span></div>
           <div class="meter-bar"><i></i></div>
           <p class="meter-note"></p>
         </div>
         <div class="meter" id="meter-water">
-          <div class="meter-head"><span>Wasser</span><span class="meter-val"></span></div>
+          <div class="meter-head"><span>Water</span><span class="meter-val"></span></div>
           <div class="meter-bar"><i></i></div>
           <p class="meter-note"></p>
         </div>
@@ -90,38 +90,38 @@
         <div id="supply-cards" class="upgrades"></div>
       </section>
 
-      <section id="staff-panel" class="popover popover-wide" hidden aria-label="Personal">
-        <h2>Personal</h2>
+      <section id="staff-panel" class="popover popover-wide" hidden aria-label="Staff">
+        <h2>Staff</h2>
         <p id="staff-info" class="room-info"></p>
         <div id="staff-cards" class="upgrades"></div>
       </section>
 
-      <nav id="menu" class="popover popover-right" hidden aria-label="Menü">
-        <button data-action="alarm">Riot-Alarm: aus</button>
-        <button data-action="export">Spielstand exportieren</button>
-        <button data-action="import">Spielstand importieren</button>
-        <button data-action="reset" class="danger">Neues Spiel</button>
-        <p id="credits3d" class="menu-stat">3D-Modelle: Polyfork, <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>. Farben und Teile angepasst.</p>
-        <div class="menu-stat">Insgesamt verdient: <span id="stat-total"></span></div>
+      <nav id="menu" class="popover popover-right" hidden aria-label="Menu">
+        <button data-action="alarm">Riot alarm: off</button>
+        <button data-action="export">Export save</button>
+        <button data-action="import">Import save</button>
+        <button data-action="reset" class="danger">New game</button>
+        <p id="credits3d" class="menu-stat">3D models: Polyfork, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Colors and parts adapted.</p>
+        <div class="menu-stat">Total earned: <span id="stat-total"></span></div>
       </nav>
 
       <footer id="bar">
         <div class="actions">
           <!-- Gruppen-Knöpfe (Icon + Name + Badge) fügt main.ts vor „Personal“ ein -->
-          <button id="btn-staff" class="group"><span class="ico-slot" data-icon="personal"></span>Personal <span id="staff-badge" class="badge badge-alert" hidden>!</span></button>
-          <button id="btn-menu" class="icon" aria-label="Menü"><svg viewBox="0 0 10 8" aria-hidden="true"><path d="M0 0h10v2h-10zM0 3h10v2h-10zM0 6h10v2h-10z"/></svg></button>
+          <button id="btn-staff" class="group"><span class="ico-slot" data-icon="personal"></span>Staff <span id="staff-badge" class="badge badge-alert" hidden>!</span></button>
+          <button id="btn-menu" class="icon" aria-label="Menu"><svg viewBox="0 0 10 8" aria-hidden="true"><path d="M0 0h10v2h-10zM0 3h10v2h-10zM0 6h10v2h-10z"/></svg></button>
         </div>
       </footer>
 
       <dialog id="welcome">
-        <h2>Willkommen zurück, Direktor</h2>
-        <p>Du warst <strong id="away-time"></strong> weg.</p>
+        <h2>Welcome back, Warden</h2>
+        <p>You were away for <strong id="away-time"></strong>.</p>
         <ul>
-          <li>Pauschalen kassiert: <strong id="away-money"></strong></li>
-          <li>Neuzugänge: <strong id="away-prisoners"></strong></li>
+          <li>Payments collected: <strong id="away-money"></strong></li>
+          <li>New arrivals: <strong id="away-prisoners"></strong></li>
           <li id="away-riot" class="error" hidden></li>
         </ul>
-        <form method="dialog"><button class="primary">Weiter</button></form>
+        <form method="dialog"><button class="primary">Continue</button></form>
       </dialog>
 
       <dialog id="io">
@@ -130,7 +130,7 @@
         <textarea id="io-text" rows="6" spellcheck="false"></textarea>
         <p id="io-error" class="error" hidden></p>
         <div class="dialog-actions">
-          <button id="io-cancel">Abbrechen</button>
+          <button id="io-cancel">Cancel</button>
           <button id="io-confirm" class="primary"></button>
         </div>
       </dialog>

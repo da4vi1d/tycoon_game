@@ -234,7 +234,7 @@ export interface CellGeom {
 export type PropKind =
   | 'hochbett' | 'klo' | 'tisch' | 'schrank' | 'tresen' | 'ausgabe' | 'dusche' | 'regal' | 'fernseher' | 'generator' | 'tank'
   // Hof, Bibliothek, Außenwelt, Ruinen, Fahrzeuge (Grafik: blocks.ts)
-  | 'hantelbank' | 'klimmzug' | 'korb' | 'bank' | 'buecherregal' | 'schutt' | 'wachturm' | 'baum' | 'bus' | 'polizeiauto'
+  | 'hantelbank' | 'klimmzug' | 'korb' | 'bank' | 'buecherregal' | 'schutt' | 'wachturm' | 'baum' | 'fels' | 'bus' | 'polizeiauto'
   // Verwaltungs- und Versorgungsflügel (Etappe 3)
   | 'krankenbett' | 'medschrank' | 'lagerregal' | 'palette' | 'waschmaschine' | 'trockner' | 'schaltschrank' | 'umkleidebank'
   | 'spind' | 'waeschewagen' | 'rueckgabetresen' | 'aktenschrank' | 'stuhl' | 'tafel' | 'kasten' | 'ding';
@@ -426,13 +426,13 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   flurRects.push({ x0: -2, y0: -23, x1: 0, y1: 0 });
   // Querflure der beiden Flügel (hinter je einer Schleuse)
   flurRects.push({ ...NORD_FLUR }, { ...SUED_FLUR });
-  rooms.push({ id: 'flur', type: 'flur', name: 'Flur', rects: flurRects, group: 'flur' });
+  rooms.push({ id: 'flur', type: 'flur', name: 'Hallway', rects: flurRects, group: 'flur' });
 
   // --- Aufnahme, Umkleide, Rückgabe und die beiden Flügel ---
   const aufnahme: Room = {
     id: 'aufnahme',
     type: 'aufnahme',
-    name: 'Aufnahme',
+    name: 'Intake',
     upgrade: 'aufnahme',
     rects: [{ x0: -10, y0: -1, x1: -2, y1: 3 }],
     group: 'aufnahme',
@@ -441,42 +441,42 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   const schalterbuero: Room = {
     id: 'schalterbuero',
     type: 'schalterbuero',
-    name: 'Schalterbüro',
+    name: 'Intake Office',
     upgrade: 'aufnahme',
     rects: [{ x0: -8, y0: -4, x1: -2, y1: -1 }],
     group: 'schalterbuero',
   };
-  const umkleide: Room = { id: 'umkleide', type: 'umkleide', name: 'Umkleide', rects: [UMKLEIDE], group: 'umkleide' };
-  const rueckgabe: Room = { id: 'rueckgabe', type: 'rueckgabe', name: 'Rückgabe', rects: [RUECKGABE], group: 'rueckgabe' };
+  const umkleide: Room = { id: 'umkleide', type: 'umkleide', name: 'Changing Room', rects: [UMKLEIDE], group: 'umkleide' };
+  const rueckgabe: Room = { id: 'rueckgabe', type: 'rueckgabe', name: 'Returns', rects: [RUECKGABE], group: 'rueckgabe' };
   const kantine: Room = {
     id: 'kantine',
     type: 'kantine',
-    name: 'Kantine',
+    name: 'Canteen',
     upgrade: 'kantine',
     staff: 'koch',
     rects: KANTINE_RECTS,
     group: 'kantine',
   };
   // Küche: eigener Raum nördlich der Kantine (Köche, Herde, Kühlung); gehört zum Kantine-Ausbau
-  const kueche: Room = { id: 'kueche', type: 'kueche', name: 'Küche', upgrade: 'kantine', staff: 'koch', rects: [KUECHE], group: 'kueche' };
-  const kantineSchleuse: Room = { id: 'schleuse-kantine', type: 'schleuse', name: 'Schleuse', rects: [KANTINE_SCHLEUSE], group: 'schleuse-kantine' };
-  const bibSchleuse: Room = { id: 'schleuse-bib', type: 'schleuse', name: 'Schleuse', rects: [BIB_SCHLEUSE], group: 'schleuse-bib' };
+  const kueche: Room = { id: 'kueche', type: 'kueche', name: 'Kitchen', upgrade: 'kantine', staff: 'koch', rects: [KUECHE], group: 'kueche' };
+  const kantineSchleuse: Room = { id: 'schleuse-kantine', type: 'schleuse', name: 'Gate', rects: [KANTINE_SCHLEUSE], group: 'schleuse-kantine' };
+  const bibSchleuse: Room = { id: 'schleuse-bib', type: 'schleuse', name: 'Gate', rects: [BIB_SCHLEUSE], group: 'schleuse-bib' };
   // Verwaltungsflügel: Büro (Staatsvertrag), großes Wärterbüro (Wachen), Krankenstation
-  const verwaltung: Room = { id: 'verwaltung', type: 'verwaltung', name: 'Verwaltung', upgrade: 'vertrag', rects: [BUERO], group: 'verwaltung' };
-  const wachraum: Room = { id: 'wachraum', type: 'wachraum', name: 'Wärterbüro', staff: 'wache', rects: [WACHRAUM], group: 'wachraum' };
-  const krankenstation: Room = { id: 'krankenstation', type: 'krankenstation', name: 'Krankenstation', rects: [KRANKENSTATION], group: 'krankenstation' };
-  const nordSchleuse: Room = { id: 'schleuse-nord', type: 'schleuse', name: 'Schleuse', rects: [NORD_SCHLEUSE], group: 'schleuse-nord' };
+  const verwaltung: Room = { id: 'verwaltung', type: 'verwaltung', name: 'Administration', upgrade: 'vertrag', rects: [BUERO], group: 'verwaltung' };
+  const wachraum: Room = { id: 'wachraum', type: 'wachraum', name: 'Guard Room', staff: 'wache', rects: [WACHRAUM], group: 'wachraum' };
+  const krankenstation: Room = { id: 'krankenstation', type: 'krankenstation', name: 'Infirmary', rects: [KRANKENSTATION], group: 'krankenstation' };
+  const nordSchleuse: Room = { id: 'schleuse-nord', type: 'schleuse', name: 'Gate', rects: [NORD_SCHLEUSE], group: 'schleuse-nord' };
   // Versorgungsflügel: Wäscherei, Lager, Wasserwerk, Stromraum
-  const waescherei: Room = { id: 'waescherei', type: 'waescherei', name: 'Wäscherei', rects: [WAESCHEREI], group: 'waescherei' };
-  const lager: Room = { id: 'lager', type: 'lager', name: 'Lager', rects: [LAGER], group: 'lager' };
-  const stromraum: Room = { id: 'stromraum', type: 'strom', name: 'Stromraum', upgrade: 'generator', rects: [STROMRAUM], group: 'stromraum' };
-  const wasserwerk: Room = { id: 'wasserwerk', type: 'wasser', name: 'Wasserwerk', upgrade: 'pumpe', rects: [WASSERWERK], group: 'wasserwerk' };
-  const suedSchleuse: Room = { id: 'schleuse-sued', type: 'schleuse', name: 'Schleuse', rects: [SUED_SCHLEUSE], group: 'schleuse-sued' };
+  const waescherei: Room = { id: 'waescherei', type: 'waescherei', name: 'Laundry', rects: [WAESCHEREI], group: 'waescherei' };
+  const lager: Room = { id: 'lager', type: 'lager', name: 'Storage', rects: [LAGER], group: 'lager' };
+  const stromraum: Room = { id: 'stromraum', type: 'strom', name: 'Power Room', upgrade: 'generator', rects: [STROMRAUM], group: 'stromraum' };
+  const wasserwerk: Room = { id: 'wasserwerk', type: 'wasser', name: 'Waterworks', upgrade: 'pumpe', rects: [WASSERWERK], group: 'wasserwerk' };
+  const suedSchleuse: Room = { id: 'schleuse-sued', type: 'schleuse', name: 'Gate', rects: [SUED_SCHLEUSE], group: 'schleuse-sued' };
   const hofOpt = opts.hof ?? { sitz: false, basket: false, gym: false };
   const bibLevel = Math.max(0, Math.min(2, Math.floor(opts.bibliothek ?? 0)));
-  const hof: Room = { id: 'hof', type: 'hof', name: 'Hof', upgrade: 'hof', rects: HOF_RECTS, group: 'hof' };
-  const bibliothek: Room = { id: 'bibliothek', type: 'bibliothek', name: 'Bibliothek', upgrade: 'bibliothek', rects: BIB_RECTS, group: 'bibliothek' };
-  const schleuse: Room = { id: 'schleuse', type: 'schleuse', name: 'Schleuse', rects: [SCHLEUSE], group: 'schleuse' };
+  const hof: Room = { id: 'hof', type: 'hof', name: 'Yard', upgrade: 'hof', rects: HOF_RECTS, group: 'hof' };
+  const bibliothek: Room = { id: 'bibliothek', type: 'bibliothek', name: 'Library', upgrade: 'bibliothek', rects: BIB_RECTS, group: 'bibliothek' };
+  const schleuse: Room = { id: 'schleuse', type: 'schleuse', name: 'Gate', rects: [SCHLEUSE], group: 'schleuse' };
   rooms.push(
     aufnahme, schalterbuero, rueckgabe, kantine, verwaltung, wachraum, umkleide, krankenstation, nordSchleuse,
     waescherei, lager, stromraum, wasserwerk, suedSchleuse, hof, bibliothek, schleuse, kueche, kantineSchleuse, bibSchleuse,
@@ -917,12 +917,41 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   for (const [cx, cy] of [[mauer.x0, mauer.y0], [mauer.x1, mauer.y0], [mauer.x0, mauer.y1], [mauer.x1, mauer.y1]]) {
     props.push({ kind: 'wachturm', rect: { x0: cx - 1, y0: cy - 1, x1: cx + 1, y1: cy + 1 }, room: 'aussen' });
   }
-  // Bäume draußen vor der Mauer (fest verteilt, wandern nie; die Straße bleibt frei)
-  const tree = (x: number, y: number) => props.push({ kind: 'baum', rect: { x0: x, y0: y, x1: x + 1, y1: y + 1 }, room: 'aussen', variant: ((x * 7 + y * 3) & 3) % 2 });
-  for (let x = mauer.x0 - 1; x <= mauer.x1 + 6; x += 4) tree(x, mauer.y0 - 3 - (x & 1));
-  for (let x = mauer.x0 + 2; x <= mauer.x1 + 6; x += 4) tree(x, mauer.y1 + 3 + (x & 1));
-  for (let y = mauer.y0; y <= mauer.y1 + 2; y += 4) tree(mauer.x1 + 3 + (y & 1), y);
-  for (let y = mauer.y0 + 2; y <= mauer.y1; y += 4) if (y < -6 || y > 7) tree(mauer.x0 - 3, y);
+  // Bäume und Büsche draußen vor der Mauer: fest verteilt (Zufall aus der Position, wandert nie), mit versetzten
+  // Abständen, kleinen Gruppen und ein paar Felsen – die Straße und der Fahrzeughof bleiben frei.
+  const zufall = (x: number, y: number, n: number) => {
+    const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const frei = (x: number, y: number) => x > STRASSE.x1 + 1 && !(x < mauer.x0 && y > -6 && y < 7) && !(x >= mauer.x0 - 1 && x <= mauer.x1 + 1 && y >= mauer.y0 - 1 && y <= mauer.y1 + 1);
+  const pflanze = (x: number, y: number) => {
+    if (!frei(x, y)) return;
+    const r = zufall(x, y, 1);
+    props.push({ kind: 'baum', rect: { x0: x, y0: y, x1: x + 1, y1: y + 1 }, room: 'aussen', variant: r < 0.55 ? 0 : 1 });
+  };
+  const fels = (x: number, y: number) => {
+    if (!frei(x, y)) return;
+    props.push({ kind: 'fels', rect: { x0: x, y0: y, x1: x + 1, y1: y + 1 }, room: 'aussen', variant: Math.floor(zufall(x, y, 2) * 3) });
+  };
+  // Streifen rund um die Mauer: mal Einzelbaum, mal Dreiergruppe, mal Lücke
+  const streifen = (von: number, bis: number, punkt: (t: number, d: number) => [number, number]) => {
+    for (let t = von; t <= bis; t += 2) {
+      const r = zufall(t, von, 3);
+      if (r < 0.25) continue;
+      const tiefe = 3 + Math.floor(zufall(t, von, 4) * 5);
+      const [x, y] = punkt(t + (zufall(t, von, 5) - 0.5) * 1.6, tiefe);
+      pflanze(x, y);
+      if (r > 0.8) {
+        pflanze(x + 1.4, y + 0.8);
+        pflanze(x - 0.9, y + 1.5);
+      }
+      if (r > 0.45 && r < 0.55) fels(x + 1, y - 1);
+    }
+  };
+  streifen(mauer.x0 - 1, mauer.x1 + 8, (t, d) => [t, mauer.y0 - d]);
+  streifen(mauer.x0 + 2, mauer.x1 + 8, (t, d) => [t, mauer.y1 + d]);
+  streifen(mauer.y0, mauer.y1 + 4, (t, d) => [mauer.x1 + d, t]);
+  streifen(mauer.y0 + 2, mauer.y1, (t, d) => [mauer.x0 - d, t]);
 
   // --- Ausdehnung ---
   const bounds: Rect = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };

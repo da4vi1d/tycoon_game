@@ -73,16 +73,16 @@ export const BALANCE = {
    */
   personal: {
     koch: {
-      name: 'Koch',
-      mehrzahl: 'Köche',
-      beschreibung: 'Kocht in der Kantine. Ohne Köche gibt es nichts zu essen.',
+      name: 'Cook',
+      mehrzahl: 'Cooks',
+      beschreibung: 'Cooks in the canteen. Without cooks, there is nothing to eat.',
       gehaltProMinute: 60,
       einstellKosten: 100,
     },
     wache: {
-      name: 'Wache',
-      mehrzahl: 'Wachen',
-      beschreibung: 'Patrouilliert, bremst die Unruhe und beendet Riots schneller.',
+      name: 'Guard',
+      mehrzahl: 'Guards',
+      beschreibung: 'Patrols, calms unrest and ends riots faster.',
       gehaltProMinute: 90,
       einstellKosten: 200,
     },
@@ -290,24 +290,24 @@ export const BALANCE = {
 
   upgrades: {
     zellen: {
-      name: 'Zelle',
-      beschreibung: 'Mehr Betten – mehr Häftlinge – mehr Pauschale.',
+      name: 'Cell',
+      beschreibung: 'More beds, more prisoners, more state payments.',
       basisKosten: 20,
       kostenFaktor: 1.15,
       /** Betten pro Level */
       wirkung: 2,
     },
     aufnahme: {
-      name: 'Schalter',
-      beschreibung: 'Ein weiterer Schalter in der Aufnahme: Verwaltungsangestellte arbeiten gleichzeitig.',
+      name: 'Counter',
+      beschreibung: 'Another counter in intake: clerks work in parallel.',
       basisKosten: 400,
       kostenFaktor: 3,
       /** Stufe 1 = 2 Schalter, 2 = 3, 3 = 4 (mehr passen nicht in die Halle) */
       maxStufe: 3,
     },
     computer: {
-      name: 'Computer',
-      beschreibung: 'Computer an den Schaltern: jeder Schalter fertigt schneller ab.',
+      name: 'Computers',
+      beschreibung: 'Computers at the counters: every counter processes faster.',
       basisKosten: 250,
       kostenFaktor: 1.9,
       /** +X × Grundtempo pro Level (0.25 = +25 % schneller) */
@@ -316,39 +316,39 @@ export const BALANCE = {
     },
     block: {
       name: 'Block',
-      beschreibung: 'Ein weiterer Block mit Platz für 12 Zellen und eigenen Duschen.',
+      beschreibung: 'Another block with room for 12 cells and its own showers.',
       basisKosten: 2500,
       kostenFaktor: 4,
       /** Blöcke pro Level */
       wirkung: 1,
     },
     duschen: {
-      name: 'Duschen',
-      beschreibung: 'Ein Duschplatz mehr – in jedem Block.',
+      name: 'Showers',
+      beschreibung: 'One more shower stall in every block.',
       basisKosten: 80,
       kostenFaktor: 1.35,
       /** + Duschplätze pro Block und Level */
       wirkung: 1,
     },
     generator: {
-      name: 'Strom',
-      beschreibung: 'Ein weiterer Generator im Stromraum: mehr Strom für Licht, Pumpen und neue Blöcke.',
+      name: 'Power',
+      beschreibung: 'Another generator in the power room: more electricity for lights, pumps and new blocks.',
       basisKosten: 200,
       kostenFaktor: 1.4,
       /** + kW pro Level */
       wirkung: 6,
     },
     pumpe: {
-      name: 'Wasser',
-      beschreibung: 'Eine weitere Pumpe samt Tank im Wasserwerk. Pumpen brauchen selbst Strom.',
+      name: 'Water',
+      beschreibung: 'Another pump and tank at the waterworks. Pumps need power themselves.',
       basisKosten: 150,
       kostenFaktor: 1.35,
       /** + Wasser-Einheiten/Min. pro Level */
       wirkung: 8,
     },
     komfort: {
-      name: 'Betten',
-      beschreibung: 'Erst dickere Matratzen, dann Wolldecken – in allen Zellen. Gut geschlafen = weniger Stress.',
+      name: 'Beds',
+      beschreibung: 'Thicker mattresses first, then wool blankets, in all cells. Good sleep means less stress.',
       basisKosten: 400,
       kostenFaktor: 3,
       /** − Punkte Schlafmangel pro Level */
@@ -357,8 +357,8 @@ export const BALANCE = {
       maxStufe: 2,
     },
     regal: {
-      name: 'Regal',
-      beschreibung: 'Ein Regal mit Büchern in jeder Zelle. Macht zufriedener.',
+      name: 'Shelf',
+      beschreibung: 'A shelf with books in every cell. Makes prisoners happier.',
       basisKosten: 1500,
       kostenFaktor: 1,
       /** + Punkte Zufriedenheit */
@@ -367,7 +367,7 @@ export const BALANCE = {
     },
     fernseher: {
       name: 'TV',
-      beschreibung: 'Ein kleiner Fernseher aufs Regal, in jeder Zelle. Macht deutlich zufriedener.',
+      beschreibung: 'A small TV on the shelf in every cell. Makes prisoners much happier.',
       basisKosten: 6000,
       kostenFaktor: 1,
       /** + Punkte Zufriedenheit */
@@ -377,24 +377,24 @@ export const BALANCE = {
       braucht: 'regal',
     },
     ausruestung: {
-      name: 'Schutz',
-      beschreibung: 'Weste, Helm, Schild: Die Wachen beenden Riots schneller, die Reparatur wird billiger.',
+      name: 'Gear',
+      beschreibung: 'Vest, helmet, shield: guards end riots faster and repairs get cheaper.',
       basisKosten: 800,
       kostenFaktor: 3,
       wirkung: 1,
       maxStufe: 3,
     },
     kantine: {
-      name: 'Küche',
-      beschreibung: 'Mehr Tische, mehr Ausgabe: mehr Portionen pro Minute (Köche braucht es trotzdem).',
+      name: 'Kitchen',
+      beschreibung: 'More tables, more serving: more meals per minute (you still need cooks).',
       basisKosten: 120,
       kostenFaktor: 1.3,
       /** + Portionen pro Minute pro Level */
       wirkung: 2,
     },
     hof: {
-      name: 'Hof',
-      beschreibung: 'Den Hof renovieren: Sitzbereich im Freien. Häftlinge sind draußen ruhiger. Braucht mehr Wachen.',
+      name: 'Yard',
+      beschreibung: 'Renovate the yard: outdoor seating. Prisoners are calmer outside. Needs more guards.',
       basisKosten: 3000,
       kostenFaktor: 1,
       wirkung: 1,
@@ -402,7 +402,7 @@ export const BALANCE = {
     },
     basketball: {
       name: 'Basketball',
-      beschreibung: 'Basketballplatz im Hof: weniger Stress, zufriedenere Häftlinge.',
+      beschreibung: 'Basketball court in the yard: less stress, happier prisoners.',
       basisKosten: 6000,
       kostenFaktor: 1,
       wirkung: 1,
@@ -411,7 +411,7 @@ export const BALANCE = {
     },
     gym: {
       name: 'Gym',
-      beschreibung: 'Hanteln und Klimmzugstange: baut den meisten Stress ab – aber stärkere Häftlinge machen Riots länger.',
+      beschreibung: 'Weights and a pull-up bar: removes the most stress, but stronger prisoners make riots last longer.',
       basisKosten: 10000,
       kostenFaktor: 1,
       wirkung: 1,
@@ -419,16 +419,16 @@ export const BALANCE = {
       braucht: 'hof',
     },
     bibliothek: {
-      name: 'Bibliothek',
-      beschreibung: 'Bibliothek renovieren (Stufe 2: mehr Bücher). Macht zufrieden, auch abends nutzbar.',
+      name: 'Library',
+      beschreibung: 'Renovate the library (level 2: more books). Keeps prisoners content and works in the evening too.',
       basisKosten: 4000,
       kostenFaktor: 3,
       wirkung: 1,
       maxStufe: 2,
     },
     vertrag: {
-      name: 'Vertrag',
-      beschreibung: 'Bessere Konditionen: höhere Pauschale pro Häftling.',
+      name: 'Contract',
+      beschreibung: 'Better terms: a higher payment per prisoner.',
       basisKosten: 150,
       kostenFaktor: 1.35,
       /** +X × Grundpauschale pro Level (0.25 = +25 %) */

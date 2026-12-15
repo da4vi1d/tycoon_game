@@ -51,13 +51,13 @@ export function bauSlotsFuer(layout: Layout): BauSlot[] {
       }
     }
   }
-  if (zelleRect) slots.push({ id: 'slot-zelle', kind: 'zelle', label: 'ZELLE', rect: zelleRect });
-  slots.push({ id: 'slot-block', kind: 'block', label: 'NEUER BLOCK', rect: nextBlockRect(layout.wings) });
+  if (zelleRect) slots.push({ id: 'slot-zelle', kind: 'zelle', label: 'CELL', rect: zelleRect });
+  slots.push({ id: 'slot-block', kind: 'block', label: 'NEW BLOCK', rect: nextBlockRect(layout.wings) });
   if (!layout.props.some((p) => p.room === 'hof' && p.kind === 'bank')) {
-    slots.push({ id: 'slot-hof', kind: 'hof', label: 'HOF', rect: { ...PLATZ } });
+    slots.push({ id: 'slot-hof', kind: 'hof', label: 'YARD', rect: { ...PLATZ } });
   }
   if (!layout.props.some((p) => p.kind === 'buecherregal')) {
-    slots.push({ id: 'slot-bibliothek', kind: 'bibliothek', label: 'BIBLIOTHEK', rect: { ...BIBLIOTHEK } });
+    slots.push({ id: 'slot-bibliothek', kind: 'bibliothek', label: 'LIBRARY', rect: { ...BIBLIOTHEK } });
   }
   return slots;
 }
