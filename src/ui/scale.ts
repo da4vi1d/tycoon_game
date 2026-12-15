@@ -7,7 +7,7 @@
 /** Wie viele Bildschirmpixel ein UI-Pixel hat: Full HD → 1, 4K → 2 (gleiche Regel wie der Weltzoom) */
 export function deviceUiPixels(fensterBreite: number, dpr: number): number {
   const echtePixel = fensterBreite * dpr;
-  return Math.min(4, Math.max(1, Math.floor(echtePixel / 1700)));
+  return Math.min(4, Math.max(1, Math.floor((echtePixel + 400) / 1450)));
 }
 
 /** Größe eines UI-Pixels in CSS-Pixeln (kann bei 125 % krumm aussehen, ist aber genau ganze Bildschirmpixel) */

@@ -302,9 +302,16 @@ function syncWorld() {
     hour: clock(state).hour + clock(state).minute / 60,
     hof: { sitz: state.levels.hof > 0, basket: state.levels.basketball > 0, gym: state.levels.gym > 0 },
     bibliothek: state.levels.bibliothek,
-    condition: Object.fromEntries(
-      ['zelle', 'flur', 'kantine', 'duschen', 'strom', 'wasser', 'aufnahme', 'verwaltung', 'wachraum', 'hof', 'bibliothek'].map((t) => [t, roomCondition(state, t)]),
-    ),
+    computers: state.levels.computer,
+    power: powerOk(state),
+    strike: state.strike,
+    condition: {
+      ...Object.fromEntries(
+        ['zelle', 'flur', 'kantine', 'duschen', 'strom', 'wasser', 'aufnahme', 'verwaltung', 'wachraum', 'hof', 'bibliothek'].map((t) => [t, roomCondition(state, t)]),
+      ),
+      // Die Küche ist so sauber wie die Kantine, zu der sie gehört
+      kueche: roomCondition(state, 'kantine'),
+    },
   });
 }
 
@@ -542,10 +549,12 @@ let roomCards: { el: HTMLElement; update: () => void }[] = [];
 function onRoomClick(room: Room | null) {
   closePanels();
   tip.hidden = true;
+  if (room?.type === 'kueche') room = { ...room, type: 'kantine', name: 'Kantine & Küche', upgrade: 'kantine', staff: 'koch' };
   if (!room?.upgrade && !room?.staff) return;
   openRoom = room;
   roomCards = room.upgrade ? [makeCard(room.upgrade)] : [];
   if (room.staff) roomCards.push(makeStaffCard(room.staff));
+  if (room.type === 'aufnahme' || room.type === 'schalterbuero') roomCards.push(makeCard('computer'));
   if (room.type === 'wachraum') roomCards.push(makeCard('ausruestung'));
   if (room.type === 'hof') roomCards.push(makeCard('basketball'), makeCard('gym'));
   $('room-title').textContent = room.type === 'zelle' ? 'Zellenblock' : room.name;
@@ -556,17 +565,33 @@ function onRoomClick(room: Room | null) {
   updateRoomPanel();
 }
 
+const RAUM_HINWEIS: Partial<Record<Room['type'], string>> = {
+  krankenstation: 'Eingangscheck und Versorgung',
+  umkleide: 'Abgabe von Zivilkleidung (Einlass)',
+  rueckgabe: 'Ausgabe bei Entlassung',
+  waescherei: 'Häftlingskleidung waschen',
+  lager: 'Vorräte und Lieferungen',
+};
 const tip = $('world-tip');
 function onHover(room: Room | null, x: number, y: number) {
   if (!room) {
     tip.hidden = true;
     return;
   }
+  const klickbar = !!(room.upgrade || room.staff || room.type === 'kueche');
   const ruin = (room.type === 'hof' && state.levels.hof === 0) || (room.type === 'bibliothek' && state.levels.bibliothek === 0);
-  tip.innerHTML = `<strong>${room.name}${ruin ? ' (Ruine)' : ''}</strong> <span>klicken zum ${ruin ? 'Renovieren' : room.type === 'zelle' ? 'Ausbauen' : 'Verbessern'}</span>`;
-  tip.style.left = `${x + 16}px`;
-  tip.style.top = `${y + 16}px`;
+  if (klickbar) {
+    tip.innerHTML = `<strong>${room.name}${ruin ? ' (Ruine)' : ''}</strong> <span>klicken zum ${ruin ? 'Renovieren' : room.type === 'zelle' ? 'Ausbauen' : 'Verbessern'}</span>`;
+  } else {
+    const hinweis = RAUM_HINWEIS[room.type] ?? 'Funktionsraum';
+    tip.innerHTML = `<strong>${room.name}</strong> <span>${hinweis}</span>`;
+  }
   tip.hidden = false;
+  const host = $('world');
+  const maxX = Math.max(8, host.clientWidth - tip.offsetWidth - 8);
+  const maxY = Math.max(8, host.clientHeight - tip.offsetHeight - 8);
+  tip.style.left = `${Math.max(8, Math.min(x + 16, maxX))}px`;
+  tip.style.top = `${Math.max(8, Math.min(y + 16, maxY))}px`;
 }
 
 function roomInfoText(room: Room): string {
@@ -597,6 +622,7 @@ function roomInfoText(room: Room): string {
       return `Bewacht: ${cover}\u00a0% (eine Wache für ${BALANCE.haeftlingeProWache} Häftlinge). ` +
         `Unruhe ${Math.round(state.unrest)}\u00a0%, ein Riot würde jetzt ca. ${fmt.duration(riotDuration(state))} dauern.`;
     }
+    case 'kueche':
     case 'kantine': {
       const need = mealsNeeded(state);
       const cap = canteenCapacity(state);
@@ -605,6 +631,14 @@ function roomInfoText(room: Room): string {
       return `Bedarf ${fmt.decimal(need)} Portionen/Min. · Köche schaffen ${fmt.decimal(cooks)} · Platz für ${fmt.decimal(cap)}. ` +
         `Hunger ${Math.round(state.hunger)}\u00a0%. ${limit}`;
     }
+    case 'hof': {
+      if (state.levels.hof === 0) return 'Noch eine Ruine: Nach dem Renovieren nutzen Häftlinge den Hof in der Freizeit (senkt Stress und Unruhe).';
+      const extras = [state.levels.basketball > 0 ? 'Basketballfeld' : '', state.levels.gym > 0 ? 'Sportplatz' : ''].filter(Boolean);
+      return `Hof renoviert${extras.length ? ` (${extras.join(', ')})` : ''}. Häftlinge verbringen hier ihre Freizeit im Freien.`;
+    }
+    case 'bibliothek':
+      if (state.levels.bibliothek === 0) return 'Noch eine Ruine: Nach dem Renovieren lesen Häftlinge hier in der Freizeit (Zufriedenheit und Ruhe).';
+      return `Bibliothek Stufe ${state.levels.bibliothek} – ${state.levels.bibliothek >= 2 ? 'voll ausgebaut mit vier Lesetischen' : 'Ausbau auf Stufe 2 verdoppelt die Leseplätze'}.`;
     default:
       return '';
   }
@@ -619,7 +653,9 @@ function updateRoomPanel() {
 // ---------- Welt: Kamera-Knöpfe ----------
 
 function updateZoomLabel() {
-  if (world) $('zoom-level').textContent = `${world.zoom}×`;
+  if (!world) return;
+  const z = world.zoom;
+  $('zoom-level').textContent = `${Number.isInteger(z) ? z : fmt.decimal(z)}×`;
 }
 $('zoom-in').addEventListener('click', () => { world?.zoomBy(1); updateZoomLabel(); });
 $('zoom-out').addEventListener('click', () => { world?.zoomBy(-1); updateZoomLabel(); });
@@ -716,6 +752,6 @@ World3D.create($('world'), { onRoomClick, onHover })
   .catch((err) => {
     console.error(err);
     const e = $('world-error');
-    e.textContent = 'Die Pixelwelt konnte nicht gestartet werden (WebGL nicht verfügbar?). Das Spiel läuft trotzdem weiter.';
+    e.textContent = 'Die 3D-Welt konnte nicht gestartet werden (WebGL nicht verfügbar?). Das Spiel läuft trotzdem weiter.';
     e.hidden = false;
   });

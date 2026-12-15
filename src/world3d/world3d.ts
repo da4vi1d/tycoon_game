@@ -13,15 +13,14 @@ import type { WorldHooks, WorldState } from './../world/state';
 import { arztKleidung, FigurAgent, kleidungFuer, ladeAgent, zivilFuer, type Kleidung, type Vorlagen } from './agent';
 import { Sammler } from './model';
 import { setzeTageszeit, type Lichter } from './tageszeit';
-import { baueTorFluegel, baueTuer, baueZellenblock, tuerHoehe } from './zellenblock';
+import { baueTorFluegel, baueTuer, baueZellenblock, istRohbauZelle, tuerHoehe } from './zellenblock';
 
 /** Mehr Häftlinge zeichnet die 3D-Welt nicht (jede Figur kostet viele Draw Calls) */
 export const MAX_FIGUREN_3D = 40;
 const MAX_WACHEN_3D = 6;
 const MAX_KOECHE_3D = 5;
 const MAX_FPS = 30;
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 6;
+const ZOOM_STUFEN = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6] as const;
 /** Bildschirmpixel pro Kachel-Einheit bei Zoom 1 (entspricht dem Maßstab der Pixelwelt) */
 const PX_PRO_EINHEIT = 45;
 const ELEV = THREE.MathUtils.degToRad(35.264); // echte Isometrie
@@ -98,7 +97,7 @@ export class World3D {
   private fahrzeugTypen = new Map<string, THREE.Mesh | null>();
 
   // Kamera
-  private zoomStufe = 1;
+  private zoomIdx = 1;
   private pan = new THREE.Vector3();
   private dpr = 1;
   private cssW = 1;
@@ -122,7 +121,7 @@ export class World3D {
   private async init(host: HTMLElement): Promise<void> {
     this.host = host;
     this.vorlage = await ladeAgent();
-    const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: import.meta.env.DEV });
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -149,7 +148,18 @@ export class World3D {
     this.baueSzene();
     this.personalStellen();
     this.resize();
-    this.zoomStufe = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.floor((this.cssW * this.dpr) / 1700) || 1));
+    // Größte Zoomstufe wählen, bei der die gesamte Anlage (~85 % des Viewports) ins Bild passt
+    const m = this.layout.mauer;
+    const W = m.x1 - m.x0, D = m.y1 - m.y0;
+    const isoW = (W + D) * Math.SQRT1_2;
+    const isoH = isoW * Math.sin(ELEV);
+    const ziel = Math.min(
+      (this.cssW * this.dpr * 0.85) / (PX_PRO_EINHEIT * isoW),
+      (this.cssH * this.dpr * 0.85) / (PX_PRO_EINHEIT * isoH),
+    );
+    let fitIdx = 0;
+    for (let i = 0; i < ZOOM_STUFEN.length; i++) if (ZOOM_STUFEN[i] <= ziel) fitIdx = i;
+    this.zoomIdx = fitIdx;
     this.recenter();
     this.stundeSetzen(8);
 
@@ -157,6 +167,7 @@ export class World3D {
     this.eingabe(r.domElement);
     const schleife = () => {
       requestAnimationFrame(schleife);
+      if (document.hidden) { this.zuletzt = performance.now(); return; }
       const jetzt = performance.now();
       const dt = (jetzt - this.zuletzt) / 1000;
       this.zuletzt = jetzt;
@@ -188,7 +199,14 @@ export class World3D {
     this.lampen = [];
 
     const g = L.ground;
-    const { mesh, lampen } = baueZellenblock({ x0: g.x0, y0: g.y0, x1: g.x1, y1: g.y1 }, true, this.vorlage, L, false);
+    const { mesh, lampen } = baueZellenblock(
+      { x0: g.x0, y0: g.y0, x1: g.x1, y1: g.y1 },
+      true,
+      this.vorlage,
+      L,
+      false,
+      { condition: this.lastState?.condition, power: this.lastState?.power !== false },
+    );
     this.statisch = mesh;
     this.scene.add(mesh);
     for (const d of this.tueren) this.scene.remove(d.pivot);
@@ -210,8 +228,8 @@ export class World3D {
       this.tueren.push({ door: d, pivot, p: 0, ziel: 0, basis, dir: doppelZweite ? -1 : 1 });
     }
 
-    // warme Lampen in den Zellen (höchstens 8), kaltes Licht in den Gängen
-    for (const l of lampen.slice(0, 8)) {
+    // warme Lampen in Nordzellen (höchstens 4), Flutlichter und max. 5 kalte Innenlichter → Summe <= 13 PointLights
+    for (const l of lampen.slice(0, 4)) {
       const p = new THREE.PointLight('#ffb75e', 4.5, 4.2, 1.6);
       p.position.set(l.x, l.y, l.z);
       this.scene.add(p);
@@ -236,35 +254,26 @@ export class World3D {
       this.lampen.push({ licht: p, basis: 14 });
       this.flutLichter.push(p);
     }
-    const flur = L.rooms.find((r) => r.id === 'flur');
-    const fr = flur?.rects[0];
-    if (fr) {
-      for (const f of [0.2, 0.5, 0.8]) {
-        const p = new THREE.PointLight('#a9d6ff', 5, 7, 1.6);
-        p.position.set(fr.x0 + (fr.x1 - fr.x0) * f, 1.5, (fr.y0 + fr.y1) / 2);
-        this.scene.add(p);
-        this.lichtListe.push(p);
-        this.lampen.push({ licht: p, basis: 5 });
-      }
-    }
 
-    // Flutlichttürme im Hof (Baustellen-Lichtmasten): leuchten nur nachts
-    for (const pr of L.props) {
-      if (pr.kind !== 'ding' || pr.variant !== 15) continue;
+    // Flutlichttürme im Hof (Baustellen-Lichtmasten): höchstens 2 Lichter auf Mastkopfhöhe y = 3,5
+    for (const pr of L.props.filter((x) => x.kind === 'ding' && x.variant === 15).slice(0, 2)) {
       const p = new THREE.PointLight('#fff0c8', 12, 15, 1.4);
-      p.position.set((pr.rect.x0 + pr.rect.x1) / 2, 2.6, (pr.rect.y0 + pr.rect.y1) / 2);
+      p.position.set((pr.rect.x0 + pr.rect.x1) / 2, 3.5, (pr.rect.y0 + pr.rect.y1) / 2);
       this.scene.add(p);
       this.lichtListe.push(p);
       this.lampen.push({ licht: p, basis: 12 });
       this.flutLichter.push(p);
     }
-    // kaltes Licht in den Querfluren und Räumen der Flügel (dazu Bibliothek, Küche und Kantine)
-    for (const [x, z] of [[-14, -14], [-8, -18], [-19, -10], [-12, 23], [-9, -9.5], [6, -12.5], [8, -7]]) {
-      const p = new THREE.PointLight('#a9d6ff', 4, 7, 1.6);
+    // kaltes Innenlicht: bis zu 2 Zellengänge + Nordwest-Trakt + Küche/Kantine + Wäscherei/Lager
+    const innen: [number, number][] = [];
+    for (let w = 0; w < Math.min(2, L.wings); w++) innen.push([9, w * WING_PITCH + 1]);
+    innen.push([-14, -13], [7, -10], [-14, 20]);
+    for (const [x, z] of innen) {
+      const p = new THREE.PointLight('#a9d6ff', 4.5, 11, 1.5);
       p.position.set(x, 1.5, z);
       this.scene.add(p);
       this.lichtListe.push(p);
-      this.lampen.push({ licht: p, basis: 4 });
+      this.lampen.push({ licht: p, basis: 4.5 });
     }
 
     // Sonne/Schatten über das ganze Gelände
@@ -278,6 +287,7 @@ export class World3D {
     this.rasen.position.z = this.ziel.z;
     this.letzteMinute = -1;
     if (this.stunde >= 0) this.stundeSetzen(this.stunde);
+    else this.stromAnwenden();
   }
 
   private stundeSetzen(h: number): void {
@@ -289,6 +299,15 @@ export class World3D {
       { scene: this.scene, sonne: this.sonne, hemi: this.hemi, gras: this.grasMat, renderer: this.renderer, lampen: this.lampen, vignette: document.getElementById('vignette'), ziel: this.ziel },
       h,
     );
+    this.stromAnwenden();
+  }
+
+  private stromAnwenden(): void {
+    if (this.lastState?.power === false) {
+      for (const l of this.lampen) { l.licht.intensity = 0; l.licht.visible = false; }
+      this.flutGlanz.color.set('#2c3034');
+      return;
+    }
     // Leuchtflächen der Flutlichter: nachts hell, tags dunkel
     const an = this.flutLichter.some((l) => l.visible && l.intensity > 7);
     this.flutGlanz.color.set(an ? '#fff2b8' : '#2c3034');
@@ -304,10 +323,17 @@ export class World3D {
     const f = s.furnish;
     const gens = Math.min(MAX_GENERATORS, s.generators);
     const tanks = Math.min(MAX_TANKS, s.tanks);
-    const key = `${cells}|${Math.min(tables, MAX_TABLES)}|${s.blocks}|${showers}|${f.bed}|${f.shelf}|${f.tv}|${gens}|${tanks}|${s.hof.sitz}${s.hof.basket}${s.hof.gym}|${s.bibliothek}`;
+    const comp = s.computers ?? 0;
+    const counters = s.counters ?? 1;
+    const powerKey = s.power !== false ? 1 : 0;
+    const condKey = Object.keys(s.condition).sort().map((k) => {
+      const v = s.condition[k];
+      return `${k}:${v <= 0 ? 0 : v >= 2 ? 2 : 1}`;
+    }).join(',');
+    const key = `${cells}|${Math.min(tables, MAX_TABLES)}|${s.blocks}|${showers}|${f.bed}|${f.shelf}|${f.tv}|${gens}|${tanks}|${s.hof.sitz}${s.hof.basket}${s.hof.gym}|${s.bibliothek}|${comp}|${counters}|${powerKey}|${condKey}`;
     if (key !== this.layoutKey) {
       this.layoutKey = key;
-      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers, furnish: f, generators: gens, tanks, hof: s.hof, bibliothek: s.bibliothek });
+      this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers, furnish: f, generators: gens, tanks, hof: s.hof, bibliothek: s.bibliothek, computers: comp, counters });
       this.crowd.setLayout(this.layout);
       this.patrol.setLayout(this.layout);
       this.baueSzene();
@@ -318,8 +344,9 @@ export class World3D {
     this.crowd.sync(Math.min(s.prisoners, MAX_FIGUREN_3D), this.firstState);
     this.firstState = false;
     if (s.hour !== undefined) this.stundeSetzen(s.hour);
-    this.crowd.setIntake(s.counters ?? 1, s.serviceSeconds ?? 60);
-    this.beamteAbgleichen(s.counters ?? 1);
+    this.stromAnwenden();
+    this.crowd.setIntake(counters, s.serviceSeconds ?? 60);
+    this.beamteAbgleichen(counters);
     this.koecheAbgleichen(Math.min(s.cooks, MAX_KOECHE_3D));
   }
 
@@ -382,14 +409,18 @@ export class World3D {
   // ---------- Frame ----------
 
   tick(dt: number): void {
+    const streik = !!this.lastState?.strike;
     this.zaehler += dt;
     this.tastenPan(dt);
     this.crowd.update(dt);
-    this.patrol.update(dt);
+    if (!streik) this.patrol.update(dt);
     this.fahrzeugeAktualisieren(dt);
     this.tuerenAktualisieren(dt);
     this.figurenAktualisieren(dt);
-    for (const k of this.koeche) k.fig.animiere(dt, false);
+    if (!streik) {
+      for (const k of this.koeche) k.fig.animiere(dt, false);
+      for (const b of this.beamte) b.fig.animiere(dt, false);
+    }
     for (const a of this.personal) a.fig.animiere(dt, false);
     this.kameraSetzen();
     this.renderer.render(this.scene, this.kamera);
@@ -514,6 +545,7 @@ export class World3D {
     }
     const guards = this.patrol.guards;
     const gear = this.lastState?.guardGear ?? 0;
+    const streik = !!this.lastState?.strike;
     while (this.wachen.length > guards.length) this.entferne(this.wachen.pop()!);
     for (let i = 0; i < guards.length; i++) {
       if (!this.wachen[i]) this.wachen[i] = this.neueFigur(kleidungFuer('wache', 20 + i, i % 3));
@@ -522,7 +554,7 @@ export class World3D {
       a.fig.setzeAusruestung(gear);
       a.fig.setze(g.x, g.y, 0);
       this.drehen(a, DREHUNG[g.dir], dt);
-      a.fig.animiere(dt, g.moving);
+      a.fig.animiere(dt, g.moving && !streik);
     }
   }
 
@@ -561,7 +593,7 @@ export class World3D {
   // ---------- Kamera ----------
 
   private ppu(): number {
-    return (PX_PRO_EINHEIT * this.zoomStufe) / this.dpr; // CSS-Pixel pro Kachel-Einheit
+    return (PX_PRO_EINHEIT * this.zoom) / this.dpr; // CSS-Pixel pro Kachel-Einheit
   }
 
   private kameraSetzen(): void {
@@ -596,16 +628,16 @@ export class World3D {
   }
 
   recenter(): void {
-    const b = this.layout.bounds;
+    const b = this.layout.mauer;
     this.pan.set((b.x0 + b.x1) / 2, 0, (b.y0 + b.y1) / 2);
   }
 
   zoomBy(step: number): void {
-    this.zoomStufe = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, this.zoomStufe + step));
+    this.zoomIdx = Math.max(0, Math.min(ZOOM_STUFEN.length - 1, this.zoomIdx + step));
   }
 
   get zoom(): number {
-    return this.zoomStufe;
+    return ZOOM_STUFEN[this.zoomIdx];
   }
 
   // ---------- Eingabe ----------
@@ -689,27 +721,30 @@ export class World3D {
   }
 
   private ray = new THREE.Raycaster();
-  /** Welcher Raum liegt unter dem Zeiger? (Pick-Ebene auf halber Wandhöhe, ohne Flure) */
+  /** Welcher Raum liegt unter dem Zeiger? (Bodenebene y = 0, inkl. Rohbau-Zellen und Funktionsräume, ohne Flure/Schleusen) */
   private raumBei(sx: number, sy: number): Room | null {
     const ndc = new THREE.Vector2((sx / this.cssW) * 2 - 1, -(sy / this.cssH) * 2 + 1);
     this.ray.setFromCamera(ndc, this.kamera);
-    const ebene = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.5);
+    const ebene = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const hit = new THREE.Vector3();
     if (!this.ray.ray.intersectPlane(ebene, hit)) return null;
-    const room = this.layout.roomAt(Math.floor(hit.x), Math.floor(hit.z));
-    return room && (room.upgrade || room.staff) ? room : null;
+    const gx = Math.floor(hit.x), gy = Math.floor(hit.z);
+    const room = this.layout.roomAt(gx, gy);
+    if (!room) return istRohbauZelle(this.layout, gx, gy) ? (this.layout.rooms.find((r) => r.type === 'zelle') ?? null) : null;
+    return room.type === 'flur' || room.type === 'schleuse' ? null : room;
   }
 
   private setHover(room: Room | null, x: number, y: number): void {
+    const klickbar = !!(room && (room.upgrade || room.staff || room.type === 'kueche'));
     if (room?.id !== this.hover?.id) {
       this.hover = room;
-      this.renderer.domElement.style.cursor = room ? 'pointer' : 'grab';
+      this.renderer.domElement.style.cursor = klickbar ? 'pointer' : 'grab';
     }
     this.hooks.onHover?.(room, x, y);
   }
 
   /** Nur für Entwicklung/Screenshots */
   debug() {
-    return { layout: this.layout, crowd: this.crowd, state: this.lastState, renderer: this.renderer, zoom: this.zoomStufe };
+    return { layout: this.layout, crowd: this.crowd, state: this.lastState, renderer: this.renderer, zoom: this.zoom };
   }
 }

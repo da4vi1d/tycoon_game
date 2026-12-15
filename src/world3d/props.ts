@@ -331,8 +331,8 @@ export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
         s.box(cx, 1.15, cz, w * 0.92, 0.02, d * 0.9, '#3a3f45', 0, 0.005);
         break;
       }
-      const d = DINGE[p.variant ?? 0];
-      if (d && v?.[d.name]) s.modell(v[d.name].scene.clone(), cx, cz, viertel, d.mass, d.grau ? verblassen : undefined, d.y ?? 0);
+      const ding = DINGE[p.variant ?? 0];
+      if (ding && v?.[ding.name]) s.modell(v[ding.name].scene.clone(), cx, cz, viertel, ding.mass, ding.grau ? verblassen : undefined, ding.y ?? 0);
       break;
     }
     case 'tafel':

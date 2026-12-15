@@ -42,7 +42,7 @@ sonne.shadow.normalBias = 0.03;
 sonne.shadow.radius = 2;
 scene.add(sonne, sonne.target);
 
-const vorlage = await ladeAgent();
+const vorlage = await ladeAgent(true);
 const { mesh, dreiecke, layout, lampen } = baueZellenblock(AUS, WELT, vorlage);
 scene.add(mesh);
 // warme Lampen in den Zellen, kaltes Neon im Gang und in den Duschen
