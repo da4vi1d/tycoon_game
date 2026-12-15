@@ -208,7 +208,8 @@ describe('Layout', () => {
       expect(p.rect.x0).toBeGreaterThanOrEqual(20);
       expect(p.rect.y0).toBeGreaterThanOrEqual(-18);
     }
-    expect(Lh.props.filter((p) => p.kind === 'ding' && p.variant === 15)).toHaveLength(2);
+    expect(Lh.props.filter((p) => p.kind === 'lampenmast').length).toBeGreaterThanOrEqual(8); // Masten rund ums Gelände
+    expect(Lh.props.filter((p) => p.kind === 'lampenmast' && p.variant === 1)).toHaveLength(2); // Punktlicht-Budget
     expect(Lh.props.some((p) => p.kind === 'ding' && p.variant === 16)).toBe(false);
   });
 

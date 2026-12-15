@@ -15,6 +15,16 @@ const MODELL: Partial<Record<Prop['kind'], string>> = {
   stuhl: 'task-chair',
 };
 
+/** Einheitliche Platzierung der GLBs: Maßstab (Kacheln pro Meter), Grunddrehung und Höhe über dem Boden. Eine Stelle statt Ternary-Kette. */
+const PLATZIERUNG: Partial<Record<Prop['kind'], { mass: number; dreh?: number; y?: number }>> = {
+  korb: { mass: 0.62, dreh: Math.PI / 2 },
+  ausgabe: { mass: 0.7 },
+  schrank: { mass: 0.7 },
+  stuhl: { mass: 0.55 },
+  dusche: { mass: 0.62 },
+};
+const STANDARD_PLATZ = { mass: 0.62, dreh: 0, y: 0 };
+
 /** Modell mehrfach nebeneinander (Spinde, Regale): so viele Stück, wie in die lange Seite des Rechtecks passen */
 function reihe(s: Sammler, v: Vorlagen | undefined, name: string, r: Rect, breite: number, mass: number, dreh: number): boolean {
   const g = v?.[name];
@@ -30,21 +40,26 @@ function reihe(s: Sammler, v: Vorlagen | undefined, name: string, r: Rect, breit
   return true;
 }
 
-/** Farbe entsättigen und abdunkeln: Teile aus bunten Kits (Sportplatz, Baustelle) werden grau und gebraucht */
-const verblassen = (c: THREE.Color): THREE.Color => {
+/**
+ * Hof-Teile aus bunten Kits (Sportplatz, Baustelle) auf die Hof-Palette bringen: Helligkeit (Schattierung) bleibt,
+ * Farbe wird dunkler Stahl; gelbe Teile behalten den Hof-Akzent, damit der Look einheitlich zu Zäunen und Gittern passt.
+ */
+const zuStahl = (c: THREE.Color): THREE.Color => {
   const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
-  return new THREE.Color(l * 0.8 + c.r * 0.2, l * 0.8 + c.g * 0.2, l * 0.8 + c.b * 0.2).multiplyScalar(0.8);
+  if (c.r > 0.5 && c.g > 0.32 && c.b < 0.2) return new THREE.Color(COL.hofAkzent).multiplyScalar(0.6 + l * 0.6);
+  return new THREE.Color(COL.hofStahlHell).multiplyScalar(0.45 + Math.min(l, 1) * 1.1);
 };
 
 /** Kleinteile (Prop 'ding', variant = Index): Modell, Maßstab, Höhe über dem Boden, ggf. Umfärbung */
 const DINGE: { name: string; mass: number; y?: number; grau?: boolean }[] = [
+  // Index = `variant` in layout.ts (nicht umsortieren!). 0–5: Versorgung/Verwaltung
   { name: 'manual-pallet-jack', mass: 0.5 }, { name: 'forklift-battery-charger', mass: 0.62 }, { name: 'pedestal-drawer-unit', mass: 0.62 },
   { name: 'site-tool-vault', mass: 0.5 }, { name: 'tool-case', mass: 0.62 }, { name: 'wet-floor-sign', mass: 0.62 },
   // 6–13: Küche (Restaurant-Kit, Einzelteile)
   { name: 'commercial-range', mass: 0.8 }, { name: 'extraction-canopy', mass: 0.8, y: 1.35 }, { name: 'stainless-prep-table', mass: 0.85 },
   { name: 'drinks-fridge', mass: 0.8 }, { name: 'wire-shelving-rack', mass: 0.85 }, { name: 'waste-sorting-station', mass: 0.8 },
   { name: 'bus-tub-trolley', mass: 0.75 }, { name: 'stainless-prep-table', mass: 0.72 },
-  // 14–18: Hof (Stadion-/Skatepark-Kit, grau verwittert)
+  // 14–18: Hof (14 Mülleimer, 15 (frei, früher Flutlichtmast – jetzt `lampenmast`), 16 Mülleimer; 17/18 (Sled, Ballwagen) sind nicht mehr im Gym – dort nur Hanteln, Hantelbank, Klimmzug)
   { name: 'ground-litter-bin', mass: 1.0, grau: true }, { name: 'floodlight-mast', mass: 0.48, grau: true }, { name: 'ground-litter-bin', mass: 1.0, grau: true },
   { name: 'blocking-sled', mass: 0.85, grau: true }, { name: 'ball-cart', mass: 0.85, grau: true },
 ];
@@ -52,14 +67,16 @@ const DINGE: { name: string; mass: number; y?: number; grau?: boolean }[] = [
 export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
   const r = p.rect;
   const { cx, cz, w, d } = mitte(r);
+  // Hof und Wärterbüro/Verwaltung haben eigene Bausätze (einheitliche Farben, GLB-Ersatz inklusive)
+  if (zeichneHofProp(s, p)) return;
+  if (zeichneBueroProp(s, p, v)) return;
   // Fertiges Modell vorhanden? Dann das nehmen, sonst die Code-Form unten.
   const name = MODELL[p.kind];
   const viertel = (p.rot ?? 0) * (Math.PI / 2);
   if (p.kind === 'spind' && reihe(s, v, 'locker-bank', r, 0.62, 0.62, viertel)) return;
   if (v && name && v[name]) {
-    const dreh = p.kind === 'ausgabe' ? 0 : p.kind === 'bank' ? 0 : p.kind === 'korb' ? Math.PI / 2 : 0;
-    const k = p.kind === 'bank' ? 0.75 : p.kind === 'ausgabe' ? 0.7 : p.kind === 'schrank' ? 0.7 : p.kind === 'stuhl' ? 0.55 : 0.62;
-    s.modell(v[name].scene.clone(), cx, cz, dreh + viertel, k);
+    const pl = { ...STANDARD_PLATZ, ...PLATZIERUNG[p.kind] };
+    s.modell(v[name].scene.clone(), cx, cz, pl.dreh + viertel, pl.mass, undefined, pl.y);
     return;
   }
   if (v && p.kind === 'baum') {
@@ -121,54 +138,6 @@ export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
       s.cyl(cx, 0.65, cz, Math.min(w, d) * 0.46, Math.min(w, d) * 0.46, 1.3, '#6f8794', 12);
       s.cyl(cx, 1.32, cz, Math.min(w, d) * 0.36, Math.min(w, d) * 0.36, 0.06, '#4a5b66', 12);
       s.cyl(cx, 0.1, cz, Math.min(w, d) * 0.5, Math.min(w, d) * 0.5, 0.12, '#3a4348', 12);
-      break;
-    case 'bank': {
-      // Dreireihige Gefängnis-Tribüne (verzinkter Stahlrahmen, Holzbohlen, Schutzgeländer hinten/seitlich)
-      const stahl = '#586068';
-      const stahlDunkel = '#383d42';
-      const holz = '#8c663b';
-      const nStuetzen = Math.max(2, Math.round(w / 1.5) + 1);
-      const stufen = [
-        { z: cz + d * 0.30, y: 0.28, tz: cz + d * 0.44, ty: 0.08 },
-        { z: cz, y: 0.56, tz: cz + d * 0.15, ty: 0.30 },
-        { z: cz - d * 0.30, y: 0.84, tz: cz - d * 0.15, ty: 0.58 },
-      ];
-      for (const st of stufen) {
-        s.box(cx, st.y, st.z, w - 0.06, 0.06, 0.34, holz, 0, 0.01);
-        s.box(cx, st.ty, st.tz, w - 0.08, 0.04, 0.24, '#737b83', 0, 0.008);
-      }
-      for (let i = 0; i < nStuetzen; i++) {
-        const fx = cx - (w / 2 - 0.14) + ((w - 0.28) * i) / (nStuetzen - 1);
-        s.box(fx, 0.03, cz, 0.06, 0.06, d * 0.92, stahlDunkel, 0, 0.006);
-        for (const st of stufen) s.box(fx, st.y / 2, st.z, 0.06, st.y, 0.06, stahlDunkel, 0, 0.006);
-        s.box(fx, 0.72, cz - d * 0.46, 0.055, 1.44, 0.055, stahl, 0, 0.008);
-      }
-      for (const ry of [1.14, 1.42]) {
-        s.box(cx, ry, cz - d * 0.46, w - 0.04, 0.045, 0.045, '#7a838b', 0, 0.008);
-        for (const sx of [-1, 1]) s.box(cx + sx * (w / 2 - 0.06), ry, cz - d * 0.22, 0.045, 0.045, d * 0.48, '#7a838b', 0, 0.008);
-      }
-      break;
-    }
-    case 'korb': {
-      // Pfosten, Brett, Ring mit Netz
-      s.cyl(cx, 1.0, cz, 0.05, 0.06, 2.0, '#3a3f44', 8);
-      s.box(cx + 0.12, 1.9, cz, 0.04, 0.5, 0.7, '#e6e1d4');
-      s.box(cx + 0.12, 1.86, cz, 0.02, 0.28, 0.4, '#c9503a');
-      const ring = new THREE.TorusGeometry(0.17, 0.02, 6, 12);
-      ring.rotateX(Math.PI / 2);
-      ring.translate(cx + 0.32, 1.72, cz);
-      s.geo(ring, '#e0762a');
-      break;
-    }
-    case 'hantelbank':
-      s.box(cx, 0.32, cz, 0.35, 0.08, d * 0.9, '#2c3034');
-      s.box(cx, 0.4, cz, 0.3, 0.1, d * 0.5, '#8a3b2e');
-      for (const sz of [-1, 1]) { s.box(cx, 0.55, cz + sz * 0.3, 0.05, 0.5, 0.05, '#4d5660'); s.cyl(cx, 0.88, cz + sz * 0.3, 0.1, 0.1, 0.06, '#1c1f24', 10); }
-      s.box(cx, 0.88, cz, 0.04, 0.04, d * 0.85, COL.chrom);
-      break;
-    case 'klimmzug':
-      for (const sx of [-1, 1]) s.cyl(cx + sx * (w / 2 - 0.1), 0.9, cz, 0.05, 0.05, 1.8, '#4d5660', 8);
-      s.box(cx, 1.78, cz, w - 0.1, 0.05, 0.05, COL.chrom);
       break;
     case 'buecherregal': {
       // offenes Regal (1,10 m hoch passend zur Innenwand): Rückwand, Seitenwände, 3 Böden und Bücher
@@ -355,13 +324,7 @@ export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
       }
       const ding = DINGE[p.variant ?? 0];
       if (ding && v?.[ding.name]) {
-        s.modell(v[ding.name].scene.clone(), cx, cz, viertel, ding.mass, ding.grau ? verblassen : undefined, ding.y ?? 0);
-      } else if (p.variant === 15) {
-        // Flutlichtmast (Ersatz falls GLB nicht geladen)
-        s.box(cx, 0.14, cz, 0.42, 0.28, 0.42, '#6d7175', 0, 0.01);
-        s.cyl(cx, 1.8, cz, 0.08, 0.11, 3.6, '#7a8086', 8);
-        s.box(cx, 3.58, cz, 0.72, 0.12, 0.24, '#3a3f45', viertel, 0.01);
-        for (const dx of [-0.22, 0.22]) s.box(cx + dx, 3.55, cz, 0.18, 0.14, 0.16, '#fff4cf', 0, 0.005);
+        s.modell(v[ding.name].scene.clone(), cx, cz, viertel, ding.mass, ding.grau ? zuStahl : undefined, ding.y ?? 0);
       }
       break;
     }
@@ -385,6 +348,207 @@ export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
     }
     case 'bus': bus(s, cx, cz, w, d); break;
     default: break;
+  }
+}
+
+/** Zeichnet Hof-Geräte (Tribüne, Korb, Hantelbank, Klimmzugstange). Gibt true zurück, wenn das Prop ein Hof-Gerät war. */
+function zeichneHofProp(s: Sammler, p: Prop): boolean {
+  const { cx, cz, w, d } = mitte(p.rect);
+  const stahl = COL.hofStahl, hell = COL.hofStahlHell, blank = COL.hofStahlBlank, beton = COL.hofBeton;
+  switch (p.kind) {
+    case 'bank': {
+      // Dreireihige Tribüne: Betonfüße, dunkler Stahlrahmen, Holzbohlen, Schutzgeländer hinten/seitlich
+      const nStuetzen = Math.max(2, Math.round(w / 1.5) + 1);
+      const stufen = [
+        { z: cz + d * 0.30, y: 0.28, tz: cz + d * 0.44, ty: 0.08 },
+        { z: cz, y: 0.56, tz: cz + d * 0.15, ty: 0.30 },
+        { z: cz - d * 0.30, y: 0.84, tz: cz - d * 0.15, ty: 0.58 },
+      ];
+      for (const st of stufen) {
+        s.box(cx, st.y, st.z, w - 0.06, 0.06, 0.34, COL.hofHolz, 0, 0.01);
+        s.box(cx, st.ty, st.tz, w - 0.08, 0.04, 0.24, hell, 0, 0.008);
+      }
+      for (let i = 0; i < nStuetzen; i++) {
+        const fx = cx - (w / 2 - 0.14) + ((w - 0.28) * i) / (nStuetzen - 1);
+        s.box(fx, 0.03, cz, 0.06, 0.06, d * 0.92, stahl, 0, 0.006);
+        for (const st of stufen) s.box(fx, st.y / 2, st.z, 0.06, st.y, 0.06, stahl, 0, 0.006);
+        s.box(fx, 0.72, cz - d * 0.46, 0.055, 1.44, 0.055, hell, 0, 0.008);
+        s.box(fx, 0.03, cz - d * 0.46, 0.18, 0.06, 0.18, beton, 0, 0.01); // Betonfuß des Geländerpfostens
+      }
+      for (const ry of [1.14, 1.42]) {
+        s.box(cx, ry, cz - d * 0.46, w - 0.04, 0.045, 0.045, blank, 0, 0.008);
+        for (const sx of [-1, 1]) s.box(cx + sx * (w / 2 - 0.06), ry, cz - d * 0.22, 0.045, 0.045, d * 0.48, blank, 0, 0.008);
+      }
+      return true;
+    }
+    case 'korb': {
+      // Stahlpfosten auf Betonsockel, weißes Brett mit gelbem Rahmen, Ring mit Netz
+      s.box(cx, 0.06, cz, 0.3, 0.12, 0.3, beton, 0, 0.01);
+      s.cyl(cx, 1.0, cz, 0.05, 0.06, 2.0, stahl, 8);
+      s.box(cx + 0.12, 1.9, cz, 0.04, 0.5, 0.7, '#e6e1d4');
+      s.box(cx + 0.12, 1.86, cz, 0.02, 0.28, 0.4, COL.hofAkzent);
+      const ring = new THREE.TorusGeometry(0.17, 0.02, 6, 12);
+      ring.rotateX(Math.PI / 2);
+      ring.translate(cx + 0.32, 1.72, cz);
+      s.geo(ring, '#d9a02a');
+      return true;
+    }
+    case 'hantelbank': {
+      // Flachbank (Längsachse z) auf Betonplatte, zwei Ständer am Kopfende mit Langhantel quer (x) und Scheiben an den Enden
+      s.box(cx, 0.03, cz, w * 0.9, 0.06, d * 0.95, beton, 0, 0.01);
+      s.box(cx, 0.36, cz + 0.05, 0.3, 0.07, d * 0.62, '#2c3034'); // Polster
+      s.box(cx, 0.2, cz + 0.05, 0.08, 0.34, d * 0.5, stahl); // Fuß der Bank
+      for (const sx of [-1, 1]) {
+        s.box(cx + sx * 0.32, 0.45, cz - d * 0.28, 0.06, 0.9, 0.06, hell); // Ständer
+        s.box(cx + sx * 0.32, 0.03, cz - d * 0.28, 0.06, 0.06, 0.5, stahl);
+        s.box(cx + sx * (w * 0.46), 0.95, cz - d * 0.28, 0.07, 0.5, 0.5, '#1c1f24', 0, 0.01); // Scheibe außen
+        s.box(cx + sx * (w * 0.46 - 0.09), 0.95, cz - d * 0.28, 0.07, 0.4, 0.4, '#2c3034', 0, 0.01); // Scheibe innen
+      }
+      s.box(cx, 0.95, cz - d * 0.28, w * 0.95, 0.04, 0.04, blank); // Stange
+      return true;
+    }
+    case 'lampenmast': {
+      // Glatter, konischer Stahlmast ohne Sprossen/Gitter (nicht kletterbar) auf Betonfundament, gebogener Ausleger, Leuchtkopf nach unten.
+      // Der Leuchtkörper selbst (nachts hell) kommt in world3d.ts, hier nur das Gehäuse.
+      const dir = ((p.rot ?? 0) % 4 + 4) % 4;
+      const dx = dir === 1 ? 1 : dir === 3 ? -1 : 0, dz = dir === 0 ? 1 : dir === 2 ? -1 : 0;
+      s.cyl(cx, 0.12, cz, 0.2, 0.24, 0.24, beton, 8); // Fundament
+      s.cyl(cx, 1.95, cz, 0.045, 0.085, 3.4, stahl, 8); // glatter Mast, oben dünner
+      s.cyl(cx, 3.68, cz, 0.06, 0.06, 0.1, hell, 8); // Mastkappe
+      // Strahlerkopf: Bügel auf der Mastkappe, breites Scheinwerfergehäuse (45° geneigt nach unten, zeigt aufs Gelände), Blende oben
+      const wink = Math.atan2(dx, dz);
+      const kopf = (bw: number, bh: number, bt: number, y: number, vor: number, color: string, neigung = 0.5) => {
+        const g = new THREE.BoxGeometry(bw, bh, bt);
+        g.rotateX(neigung);
+        g.rotateY(wink);
+        g.translate(cx + dx * vor, y, cz + dz * vor);
+        s.geo(g, color);
+      };
+      s.box(cx, 3.74, cz, 0.1, 0.1, 0.1, hell, 0, 0.01); // Bügelfuß
+      s.box(cx + dx * 0.1, 3.8, cz + dz * 0.1, dz ? 0.86 : 0.06, 0.05, dx ? 0.86 : 0.06, hell, 0, 0.008); // Querträger
+      kopf(0.84, 0.42, 0.18, 3.78, 0.22, stahl); // Gehäuse
+      kopf(0.9, 0.03, 0.26, 3.99, 0.21, blank, 0.5); // Blende/Dach
+      return true;
+    }
+    case 'hantelstaender': {
+      // Hantelständer: zwei Ablagen mit je drei Kurzhanteln (Stahlgriff, schwarze Gewichte)
+      s.box(cx, 0.03, cz, w, 0.06, d, beton, 0, 0.01);
+      for (const sx of [-1, 1]) s.box(cx + sx * (w / 2 - 0.08), 0.3, cz, 0.06, 0.6, d * 0.7, stahl);
+      for (const [y, dz] of [[0.3, -0.12], [0.5, 0.12]] as [number, number][]) {
+        s.box(cx, y - 0.04, cz + dz, w - 0.1, 0.04, 0.14, hell);
+        const n = 3;
+        for (let i = 0; i < n; i++) {
+          const x = cx - w / 2 + (w * (i + 0.5)) / n;
+          s.box(x, y + 0.04, cz + dz, 0.2, 0.025, 0.025, blank); // Griff
+          for (const sx of [-1, 1]) s.box(x + sx * 0.09, y + 0.05, cz + dz, 0.07, 0.1 + i * 0.015, 0.1 + i * 0.015, '#1c1f24', 0, 0.01);
+        }
+      }
+      s.box(cx, 0.52, cz - d * 0.34, w - 0.1, 0.04, 0.03, COL.hofAkzent); // Gelbe Markierungsleiste
+      return true;
+    }
+    case 'klimmzug':
+      // Zwei Stahlpfosten in Betonfüßen, Stange mit gelber Markierung
+      for (const sx of [-1, 1]) {
+        s.box(cx + sx * (w / 2 - 0.1), 0.05, cz, 0.2, 0.1, 0.2, beton, 0, 0.01);
+        s.cyl(cx + sx * (w / 2 - 0.1), 0.9, cz, 0.05, 0.05, 1.8, hell, 8);
+      }
+      s.box(cx, 1.78, cz, w - 0.1, 0.05, 0.05, blank);
+      s.box(cx, 1.78, cz, 0.12, 0.06, 0.06, COL.hofAkzent, 0, 0.004);
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** Wärterbüro und Verwaltung: Schreibtisch mit Monitor/Tastatur/Akten, Aktenschränke, Wärter-Spinde, Schlüsselbrett. */
+function zeichneBueroProp(s: Sammler, p: Prop, v?: Vorlagen): boolean {
+  const { cx, cz, w, d } = mitte(p.rect);
+  const buero = p.room === 'verwaltung' || p.room === 'wachraum';
+  const viertel = (p.rot ?? 0) * (Math.PI / 2);
+  switch (p.kind) {
+    case 'tisch': {
+      if (!buero) return false;
+      // Schreibtisch (Platte hell, Beine dunkel); Bildschirm zeigt nach Süden zum Stuhl, Akten am Rand
+      s.box(cx, 0.46, cz, w, 0.06, d, COL.bueroPlatte);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) s.box(cx + sx * (w / 2 - 0.06), 0.22, cz + sz * (d / 2 - 0.06), 0.06, 0.44, 0.06, COL.bettRahmen);
+      s.box(cx, 0.49, cz + d * 0.2, Math.min(0.36, w * 0.4), 0.02, 0.1, COL.bueroGeraet); // Tastatur
+      s.box(cx, 0.52, cz - d * 0.2, 0.1, 0.05, 0.08, COL.bueroGeraet); // Standfuß
+      s.box(cx, 0.68, cz - d * 0.2, 0.34, 0.26, 0.04, COL.bueroGeraet); // Bildschirm
+      s.box(cx, 0.68, cz - d * 0.2 + 0.022, 0.3, 0.21, 0.01, COL.bueroBildschirm, 0, 0.002);
+      s.box(cx - w * 0.36, 0.5, cz - d * 0.1, 0.24, 0.03, 0.3, COL.bueroPapier, 0.1); // Akten
+      s.box(cx - w * 0.36, 0.53, cz - d * 0.1, 0.22, 0.03, 0.28, '#8a8f93', -0.05);
+      s.box(cx + w * 0.38, 0.5, cz + d * 0.1, 0.1, 0.1, 0.1, '#3a3f43', 0, 0.01); // Stiftebecher
+      return true;
+    }
+    case 'aktenschrank': {
+      if (!buero) return false;
+      const quer = d > w;
+      s.box(cx, 0.55, cz, w, 1.1, d, COL.bueroSchrank);
+      for (let k = 0; k < 3; k++) {
+        const fx = quer ? cx + w / 2 + 0.006 : cx;
+        const fz = quer ? cz : cz + d / 2 + 0.006;
+        s.box(fx, 0.2 + k * 0.34, fz, quer ? 0.012 : w * 0.9, 0.28, quer ? d * 0.9 : 0.012, COL.bueroSchrankDunkel, 0, 0.002);
+        s.box(fx + (quer ? 0.01 : 0), 0.28 + k * 0.34, fz + (quer ? 0 : 0.01), quer ? 0.02 : 0.16, 0.03, quer ? 0.16 : 0.02, '#1e2124', 0, 0.002);
+      }
+      return true;
+    }
+    case 'spind':
+      // Normale Spinde im Büro-Look; Wärter haben 'wachspind'
+      return false;
+    case 'wachspind': {
+      // Großer Wärter-Spind (die ganze Uniform hängt drin): 2,0 hoch, Doppeltür, Lüftungsschlitze, Namensschild, Mützenfach oben.
+      // Reihe nebeneinander, so viele Stück wie in die lange Seite passen.
+      const BREITE = 0.8, HOEHE = 1.9;
+      const laengs = w >= d;
+      const n = Math.max(1, Math.round((laengs ? w : d) / BREITE));
+      const schritt = (laengs ? w : d) / n;
+      const tiefe = Math.min(w, d);
+      for (let i = 0; i < n; i++) {
+        const o = -((laengs ? w : d) / 2) + schritt * (i + 0.5);
+        const x = laengs ? cx + o : cx, z = laengs ? cz : cz + o;
+        const bw = schritt - 0.04;
+        // Korpus + Dach
+        s.box(x, HOEHE / 2, z, laengs ? bw : tiefe, HOEHE, laengs ? tiefe : bw, COL.bueroSpind, 0, 0.006);
+        s.box(x, HOEHE + 0.02, z, (laengs ? bw : tiefe) + 0.03, 0.04, (laengs ? tiefe : bw) + 0.03, COL.bueroSpindDunkel, 0, 0.006);
+        // Vorderseite zeigt nach Süden (+z) wie bei den Zellen-Möbeln, bei quer-Reihen nach Osten
+        const fz = laengs ? z + tiefe / 2 + 0.006 : z;
+        const fx = laengs ? x : x + tiefe / 2 + 0.006;
+        const put = (o2: number, y: number, bb: number, h: number) =>
+          s.box(laengs ? fx + o2 : fx, y, laengs ? fz : fz + o2, laengs ? bb : 0.012, h, laengs ? 0.012 : bb, COL.bueroSpindDunkel, 0, 0.002);
+        put(0, 0.95, bw * 0.92, 1.7); // Türblatt (dunkler Rahmen)
+        put(0, 1.72, bw * 0.7, 0.06); // Lüftungsschlitze oben
+        put(0, 1.62, bw * 0.7, 0.04);
+        put(0, 0.18, bw * 0.7, 0.04); // Schlitz unten
+        s.box(fx + (laengs ? bw * 0.3 : 0.012), 1.0, fz + (laengs ? 0.012 : bw * 0.3), 0.04, 0.12, 0.03, COL.chrom, 0, 0.002); // Griff
+        s.box(fx + (laengs ? -bw * 0.1 : 0.012), 1.46, fz + (laengs ? 0.012 : -bw * 0.1), 0.22, 0.09, 0.012, COL.bueroPapier, 0, 0.002); // Namensschild
+      }
+      return true;
+    }
+    case 'schluesselbrett': {
+      // Wandbrett (Nordwand) mit Haken und Schlüsselbunden, Gelb für die Schlüssel der Schleusen
+      s.box(cx, 0.72, cz, w, 0.4, 0.05, COL.holz, 0, 0.006);
+      const n = Math.max(3, Math.round(w / 0.22));
+      for (let i = 0; i < n; i++) {
+        const x = cx - w / 2 + (w * (i + 0.5)) / n;
+        if (i % 4 !== 3) s.box(x, 0.66, cz + 0.04, 0.03, 0.12, 0.02, i % 3 === 0 ? COL.gelb : COL.chrom, 0, 0.002);
+        s.box(x, 0.79, cz + 0.03, 0.025, 0.025, 0.02, COL.bueroGeraet, 0, 0.002);
+      }
+      return true;
+    }
+    case 'stuhl':
+      if (!buero) return false;
+      if (v?.['task-chair']) {
+        const pl = { ...STANDARD_PLATZ, ...PLATZIERUNG.stuhl };
+        s.modell(v['task-chair'].scene.clone(), cx, cz, pl.dreh + viertel, pl.mass, undefined, pl.y);
+        return true;
+      }
+      // Fallback: schlichter Drehstuhl aus Quadern
+      s.box(cx, 0.28, cz, 0.34, 0.06, 0.34, COL.bueroGeraet);
+      s.box(cx, 0.5, cz - 0.15, 0.32, 0.36, 0.05, COL.bueroGeraet);
+      s.cyl(cx, 0.14, cz, 0.03, 0.03, 0.28, COL.chrom, 6);
+      return true;
+    default:
+      return false;
   }
 }
 
