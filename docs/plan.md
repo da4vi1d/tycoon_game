@@ -15,7 +15,8 @@ Basis: [konzept.md](konzept.md). Dieses Dokument hält fest, was wir daraus **wi
 | 3 – Bedürfnisse & Konflikt | ✅ umgesetzt (3a–3e online, 3f Personal-Menü + Balancing im letzten PR) – Details unten |
 | 3h – Strom & Wasser | ✅ umgesetzt (vor der Gefängnis-Bewertung) |
 | 3i – Gefängnis & Umgebung | ✅ umgesetzt (4a–4h, ein großes Update) – Details unten |
-| 4 – Grafik & Spielgefühl | **als Nächstes** |
+| 4 – Grafik & Spielgefühl | ✅ auf Low-Poly-3D (Three.js) umgebaut & online (PR #19–#21) |
+| 5 – Mehr Tiefe | **als Nächstes** |
 
 **Reihenfolge geändert:** Pixelwelt vorgezogen (vorher Phase 3), weil ich schnell etwas sehen will. Die Welt visualisiert zuerst den Phase-1-Stand; Bedürfnisse & Riots kommen danach direkt in die sichtbare Welt.
 
@@ -30,7 +31,7 @@ Basis: [konzept.md](konzept.md). Dieses Dokument hält fest, was wir daraus **wi
 | **Zweck** | Persönliches Projekt – ein Spiel, das ich selbst gerne spiele |
 | **Wo gespielt** | Browser auf dem Arbeits-PC, Tab läuft nebenher, kurze Blicke zwischendurch |
 | **Rollen** | Code: Claude (Umsetzung in eigenen Sessions) · Design, Styleguide, Gebäude-Grafik, Balancing: ich (mit Unterstützung) |
-| **Look** | Soll nach Spiel aussehen: Pixelwelt mit kleinen Männchen, die rumwuseln. Eine unauffällige „Büro-Tarnung“ ist ausdrücklich **nicht** gewollt. |
+| **Look** | Soll nach Spiel aussehen: isometrisches Low-Poly-3D-Gefängnis mit kleinen wuselnden Figuren und Pixel-UI. Eine unauffällige „Büro-Tarnung“ ist ausdrücklich **nicht** gewollt. |
 | **Hosting** | GitHub Pages, Repo dafür öffentlich (enthält nichts Geheimes) |
 
 ## Gestrichen (bewusst)
@@ -41,16 +42,16 @@ Basis: [konzept.md](konzept.md). Dieses Dokument hält fest, was wir daraus **wi
 
 ## Leitprinzipien
 
-1. **Simulation ≠ Grafik.** Die Simulation rechnet nur Zahlen (Geld, Bedürfnisse, Stress). Die Pixelmännchen *spielen nach*, was die Zahlen sagen – sie sind nicht die Logik.
+1. **Simulation ≠ Grafik.** Die Simulation rechnet nur Zahlen (Geld, Bedürfnisse, Stress). Die 3D-Welt *spielt nach*, was die Zahlen sagen – Figuren sind nicht die Logik.
 2. **Zeitbasiert statt tickbasiert.** Jede Berechnung fragt „wie viel Zeit ist vergangen?“. Damit funktionieren Hintergrund-Tabs (vom Browser gedrosselt) und Offline-Fortschritt mit demselben Mechanismus.
-3. **Platzhalter zuerst.** Echte Pixel Art erst, wenn die Mechanik Spaß macht.
+3. **Platzhalter zuerst.** Echte Grafikdetails erst, wenn die Mechanik Spaß macht.
 4. **Jede Phase endet spielbar.** Lieber klein und läuft als groß und halb fertig.
 
 ## Tech-Stack
 
 - **Vite + TypeScript** – Build-Tool und Sprache
 - **HTML/CSS** – Menüs, Leisten, Panels
-- **PixiJS** – Pixelwelt (ab Phase 2)
+- **Three.js** – isometrische Low-Poly-3D-Welt (hat ab Phase 4 die frühere PixiJS-Pixelwelt abgelöst)
 - **localStorage** – Spielstand im Browser, plus Export/Import als Text-Backup
 - **Vitest** – Tests für die Simulationslogik (Balancing-Fehler früh finden)
 - **GitHub Pages** – Hosting, Aufruf per URL, nichts installieren
@@ -205,23 +206,35 @@ Auslöser: Davids Wunsch nach einer lebendigeren Welt. In einem großen Update u
 
 ---
 
-## Etappe 3 des 3D-Umbaus: Verwaltungs- und Versorgungsflügel ✅ (lokal, noch nicht gepusht)
+## Etappe 3 des 3D-Umbaus: Verwaltungs- und Versorgungsflügel ✅ (gemergt)
 
-- **Verwaltungsflügel (Nordwesten):** Büro (Staatsvertrag), Wärterbüro (Wachen starten hier), Umkleide mit Abgabe-Tresen und Spinden, Krankenstation mit Arzt. Querflur dahinter, Schleuse zum Hauptflur.
+- **Verwaltungsflügel (Nordwesten):** Büro (Staatsvertrag), Wärterbüro (Wachen starten hier), Krankenstation mit Arzt. Querflur dahinter, Schleuse zum Hauptflur. *(Hinweis: Die Umkleide wurde später in PR #21 direkt an die Aufnahme angebunden.)*
 - **Versorgungsflügel (Südwesten):** Wäscherei, Lager, Wasserwerk, Stromraum (Strom/Wasser sind hierher gezogen), eigene Schleuse.
-- **Rückgabe** südlich der Aufnahme (statt des alten Wachraums): Schalter, Beutelregal, eigener Ausgang für Entlassene.
+- **Rückgabe** südlich der Aufnahme/Umkleide: Schalter, Spinde/Beutelregal, eigener Ausgang für Entlassene.
 - **Funktionale Schleusen:** Figuren warten vor geschlossenen Gittertoren. Pro Schleuse ist immer nur ein Tor offen (nach kurzem Summer). Zu Essen, Duschen, Freizeit, Einschluss und bei Riots stehen die Tore der Zellenblöcke (bzw. des Hofs) offen, solange jemand in der Nähe ist; nachts zu. Wachen haben einen Schlüssel. Logik in `crowd.ts` (`updateGates`), Tore als `layout.gates`.
-- **Ablauf Aufnahme:** Schalter → Schleuse → Hauptflur nach Norden → Schleuse → Abgabe, Umziehen (Zivil → Häftlingskleidung) → Krankencheck → zurück → Zelle. **Entlassung:** Zelle → Umkleide (Zivil an) → Rückgabe-Schalter → Ausgang.
 - Türen: Feuertür (Polyfork `fire-door-set`) für Büros und Technik, Gitter-Schiebetür für Schleusen.
 
 ---
 
-## Etappe 4 des 3D-Umbaus: Kantine, Küche, Hof, Bibliothek ✅ (lokal, noch nicht gepusht)
+## Etappe 4 des 3D-Umbaus: Kantine, Küche, Hof, Bibliothek ✅ (gemergt)
 
-- **Küche + Kantine (Nordosten):** Die Küche (13 × 4) liegt nördlich vom Speisesaal (13 × 7). In der Wand dazwischen ist die Durchreiche (5 Ausgabe-Stücke), die Köche stehen in der Küche dahinter. Küche mit Herden und Abzugshaube, Arbeitstischen, Kühlschrank, Regalen, Geschirrwagen, Mülltrennung; Dienst-Tür zum Hauptflur. Zugang für Häftlinge über eine **Kantinen-Schleuse**, die zur Essenszeit offen steht.
-- **Hof (Nordosten, 28 × 7):** Asphalt, nur **Maschendrahtzaun** (keine Betonwand mehr), Schleuse am Nordende des Hauptflurs (Freigang). Sitzbereich (Bänke, Mülleimer), Basketballfeld mit Linien und zwei Körben, Gym (Hantelbänke, Klimmzugstange, Trainingsschlitten, Ballwagen), zwei Flutlichttürme (nachts an), Einkaufswagen und Mülltonnen als Dreck. Als Ruine liegt Schutt herum.
+- **Küche + Kantine (Nordosten):** Die Küche liegt nördlich vom Speisesaal. In der Wand dazwischen ist die Ausgabe, die Köche stehen in der Küche dahinter. Küche mit Herden und Abzugshaube, Arbeitstischen, Kühlschrank, Regalen, Geschirrwagen, Mülltrennung; Dienst-Tür zum Hauptflur. Zugang für Häftlinge über eine **Kantinen-Schleuse**, die zur Essenszeit offen steht.
+- **Hof (Nordosten & Südosten):** Asphalt, Maschendrahtzaun (keine Betonwand nach draußen), Schleuse am Nordende des Hauptflurs (Freigang). Sitzbereich, Basketballfeld mit Linien und zwei Körben, Gym, zwei Eck-Flutlichtmasten (nachts an). Als Ruine liegt Schutt herum.
 - **Bibliothek (Westseite des Hauptflurs, zwischen Verwaltungsflügel und Aufnahme):** Offene Bücherregale an Nord- (und ab Stufe 2 West-)Wand, Lesetische mit Lampe, Büchern und Stühlen, Schleuse zum Hauptflur (offen in der Freizeit).
 - Neue Raumart `kueche` (gehört zum Kantine-Upgrade, Köche-Panel). Neue Schleusen-Arten in `Gate.mass`: `essen`, `bib`.
 - Teile aus den Polyfork-Kits einzeln herausgelöst (Kits nicht im Repo), Hof-Teile grau verwittert: siehe `assets/models/CREDITS.md`.
-- Offen: Die freie Kiesfläche südlich des Hofs (neben der Kantine) ist ungenutzt – David entscheidet, ob dort etwas hinkommt (Hof erweitern, Besucherbereich, Lager).
+
+---
+
+## 3D-Welt-Umbau, Komplex-Diorama & Feinschliff ✅ (PR #19–#21, online auf main)
+
+- **PR #19 (3D-Welt-Umbau komplett):** PixiJS vollständig durch Three.js (`src/world3d/`) ersetzt. Geriggte Polyfork-GLB-Figuren mit Teil-Einfärbung (`agent.ts`) und Animationen (Laufen, Stehen, Sitzen, Liegen im Stockbett samt Decke, Kochmütze, Wachen-Ausrüstung), Tag-/Nacht-Beleuchtung (`tageszeit.ts`, ≤ 13 `PointLight`s), Stromausfall & Streik sichtbar, Auto-Fit-Kamera, Raumzustände (`0–3`) & Ruinenböden, Vignette, Polyfork-Credits im Menü, `UNGENUTZT`-Filter für ungenutzte GLBs.
+- **PR #20 (Komplex-Diorama & UI):** Abgesetzte Gebäudekomplexe mit Zäunen und gepflasterten Außenwegen, sichtbare Bauslots (`bauSlotsFuer`) und Rohbau-Zellenbuchten (`istRohbauZelle`), schwebende `+$`/`-$`-Popups (`raumBildschirmPos`), `.fig-bar`-Statusbalken über Figuren ab Zoom `1.5×`, kompakte Status-/Aktionsleisten (`#top-bar`, `#bar`), ruhigere Tür- und Schleusen-Trigger (`anyoneCrossingDoor`).
+- **PR #21 (Komplex-Feinschliff):**
+  - **Eingangs-Foyer & Fahrzeugvorfeld:** `GATE_X = -10`, `SPAWN = (-13.5, 1.5)`, `EXIT_SPOT = (-12.5, 9.5)`, freistehender Metalldetektor im Foyer (`-9.0, 1.0`), gepflasterte und eingezäunte Ein-/Ausgangswege im `FAHRZEUGHOF`.
+  - **Logischer Aufnahme-/Umkleide-/Rückgabe-Fluss:** `UMKLEIDE (-10..-2, 3..7)` direkt südlich an `aufnahme`, `RUECKGABE (-10..-2, 7..11)` direkt darunter (`WACHRAUM` im Nordwest-Trakt erweitert auf `-16..-4` mit `umkleidebank`). Neuzugänge: `Foyer → Aufnahme → Umkleide → Hauptflur → Krankenstation → Zelle`; Entlassung: `Zelle → Hauptflur → Umkleide → Rückgabe → Ausgang`.
+  - **Zellentrakt-Sicherheitspuffer:** Zellentrakte ab `CELL_X0 = 8` hinter 6-Kacheln-Sicherheitsbrücken (`x = 0..6`), gekoppelten 2-Tor-Blockschleusen (`block-*-w` bei `x = 6`, `block-*` bei `x = 8`), innerem Sicherheitszaun entlang `x = 4` und Kontrollposten bei `(2.3, 4.3)`.
+  - **Hof, SE-Gym & Kantine:** Hof im Südosten erweitert (`HOF_RECTS` bis `x = 36`), großzügiges SE-Gym (`x = 22..35, y = -16.5..-9.5`) auf Gummimatte, dreireihige Gefängnis-Tribünen (`bank`, 9 Sitzplätze + Stehplatz), genau 2 schlanke Eck-Flutlichtmasten (`floodlight-mast`, `variant: 15`), Einkaufswagen (`variant: 16`) & 3. Lampe entfernt; Kantinen-Ausgabegitter mit 3 Durchreichen direkt über dem Tresen (`z = AUSGABE_Y + 0.04`) + Tablettgeländer (`+0.62`), Tische weiter südlich.
+  - **UI-Polish:** Haltungsgenaue `.fig-bar`-Projektion (stehend/sitzend/liegend) und horizontal scrollbare `#top-bar`.
+- **Nächste sinnvolle Schritte:** Live-Sichtung von PR #21 im Browser, ggf. physisches Bereinigen ungenutzter GLBs aus `assets/models/`, anschließend **Phase 5** (Gefängnis-Bewertung auf Basis `roomCondition()`, aktive Mechaniken für Krankenstation/Wäscherei, Ereignisse, Prestige).
 
