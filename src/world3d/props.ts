@@ -59,7 +59,7 @@ const DINGE: { name: string; mass: number; y?: number; grau?: boolean }[] = [
   { name: 'commercial-range', mass: 0.8 }, { name: 'extraction-canopy', mass: 0.8, y: 1.35 }, { name: 'stainless-prep-table', mass: 0.85 },
   { name: 'drinks-fridge', mass: 0.8 }, { name: 'wire-shelving-rack', mass: 0.85 }, { name: 'waste-sorting-station', mass: 0.8 },
   { name: 'bus-tub-trolley', mass: 0.75 }, { name: 'stainless-prep-table', mass: 0.72 },
-  // 14–18: Hof (14 Mülleimer, 15 Flutlichtmast, 16 Mülleimer; 17/18 (Sled, Ballwagen) sind nicht mehr im Gym – dort nur Hanteln, Hantelbank, Klimmzug)
+  // 14–18: Hof (14 Mülleimer, 15 (frei, früher Flutlichtmast – jetzt `lampenmast`), 16 Mülleimer; 17/18 (Sled, Ballwagen) sind nicht mehr im Gym – dort nur Hanteln, Hantelbank, Klimmzug)
   { name: 'ground-litter-bin', mass: 1.0, grau: true }, { name: 'floodlight-mast', mass: 0.48, grau: true }, { name: 'ground-litter-bin', mass: 1.0, grau: true },
   { name: 'blocking-sled', mass: 0.85, grau: true }, { name: 'ball-cart', mass: 0.85, grau: true },
 ];
@@ -325,12 +325,6 @@ export function zeichneProp(s: Sammler, p: Prop, v?: Vorlagen) {
       const ding = DINGE[p.variant ?? 0];
       if (ding && v?.[ding.name]) {
         s.modell(v[ding.name].scene.clone(), cx, cz, viertel, ding.mass, ding.grau ? zuStahl : undefined, ding.y ?? 0);
-      } else if (p.variant === 15) {
-        // Flutlichtmast (Ersatz falls GLB nicht geladen)
-        s.box(cx, 0.14, cz, 0.42, 0.28, 0.42, '#6d7175', 0, 0.01);
-        s.cyl(cx, 1.8, cz, 0.08, 0.11, 3.6, '#7a8086', 8);
-        s.box(cx, 3.58, cz, 0.72, 0.12, 0.24, '#3a3f45', viertel, 0.01);
-        for (const dx of [-0.22, 0.22]) s.box(cx + dx, 3.55, cz, 0.18, 0.14, 0.16, '#fff4cf', 0, 0.005);
       }
       break;
     }
@@ -411,6 +405,19 @@ function zeichneHofProp(s: Sammler, p: Prop): boolean {
         s.box(cx + sx * (w * 0.46 - 0.09), 0.95, cz - d * 0.28, 0.07, 0.4, 0.4, '#2c3034', 0, 0.01); // Scheibe innen
       }
       s.box(cx, 0.95, cz - d * 0.28, w * 0.95, 0.04, 0.04, blank); // Stange
+      return true;
+    }
+    case 'lampenmast': {
+      // Glatter, konischer Stahlmast ohne Sprossen/Gitter (nicht kletterbar) auf Betonfundament, gebogener Ausleger, Leuchtkopf nach unten.
+      // Der Leuchtkörper selbst (nachts hell) kommt in world3d.ts, hier nur das Gehäuse.
+      const dir = ((p.rot ?? 0) % 4 + 4) % 4;
+      const dx = dir === 1 ? 1 : dir === 3 ? -1 : 0, dz = dir === 0 ? 1 : dir === 2 ? -1 : 0;
+      s.cyl(cx, 0.12, cz, 0.2, 0.24, 0.24, beton, 8); // Fundament
+      s.cyl(cx, 1.95, cz, 0.045, 0.085, 3.4, stahl, 8); // glatter Mast, oben dünner
+      s.cyl(cx, 3.68, cz, 0.06, 0.06, 0.1, hell, 8); // Mastkappe
+      s.box(cx + dx * 0.22, 3.74, cz + dz * 0.22, dx ? 0.5 : 0.07, 0.07, dz ? 0.5 : 0.07, hell, 0, 0.01); // Ausleger
+      s.box(cx + dx * 0.5, 3.66, cz + dz * 0.5, dx ? 0.34 : 0.24, 0.1, dz ? 0.34 : 0.24, stahl, 0, 0.012); // Lampengehäuse
+      s.box(cx + dx * 0.5, 3.73, cz + dz * 0.5, dx ? 0.36 : 0.26, 0.03, dz ? 0.36 : 0.26, blank, 0, 0.005); // Dach
       return true;
     }
     case 'hantelstaender': {

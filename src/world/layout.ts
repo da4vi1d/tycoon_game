@@ -237,7 +237,7 @@ export type PropKind =
   | 'hantelbank' | 'klimmzug' | 'korb' | 'bank' | 'buecherregal' | 'schutt' | 'wachturm' | 'baum' | 'bus' | 'polizeiauto'
   // Verwaltungs- und Versorgungsflügel (Etappe 3)
   | 'krankenbett' | 'medschrank' | 'lagerregal' | 'palette' | 'waschmaschine' | 'trockner' | 'schaltschrank' | 'umkleidebank'
-  | 'spind' | 'wachspind' | 'hantelstaender' | 'schluesselbrett' | 'waeschewagen' | 'rueckgabetresen' | 'aktenschrank' | 'stuhl' | 'tafel' | 'kasten' | 'ding';
+  | 'spind' | 'wachspind' | 'hantelstaender' | 'lampenmast' | 'schluesselbrett' | 'waeschewagen' | 'rueckgabetresen' | 'aktenschrank' | 'stuhl' | 'tafel' | 'kasten' | 'ding';
 
 /** Wer gehört zu welcher Tür (steuert, wann sie offen ist) */
 export type DoorKind = 'zelle' | 'kantine' | 'duschen' | 'hof' | 'bibliothek' | 'tor' | 'schleuse' | 'feuertuer' | 'eingang';
@@ -824,10 +824,6 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   props.push({ kind: 'ding', variant: 14, rect: { x0: 1.2, y0: -27.5, x1: 2.2, y1: -26.5 }, room: 'hof' });
   props.push({ kind: 'ding', variant: 14, rect: { x0: 34.4, y0: -27.5, x1: 35.4, y1: -26.5 }, room: 'hof' });
   props.push({ kind: 'ding', variant: 14, rect: { x0: 34.4, y0: -22.5, x1: 35.4, y1: -21.5 }, room: 'hof' });
-  // Flutlichtmasten stehen HINTER dem Hofzaun (zwischen Hofzaun und Außenmauer), nie davor: Gittermasten am Zaun wären
-  // eine Kletterhilfe. Ihr Licht fällt über den Zaun in den Hof.
-  props.push({ kind: 'ding', variant: 15, rot: 2, rect: { x0: 1.2, y0: -29.3, x1: 1.8, y1: -28.7 }, room: 'hof' }); // rot 2: Lampenkopf zeigt in den Hof
-  props.push({ kind: 'ding', variant: 15, rect: { x0: 36.7, y0: -9.3, x1: 37.3, y1: -8.7 }, room: 'hof' });
   if (!hofOpt.sitz) {
     rubble(
       [
@@ -917,6 +913,18 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   // --- Mauer, Zaun, Wachtürme, Bäume ---
   const southEnd = Math.max(FAHRZEUGHOF.y1, STROMRAUM.y1, wings * WING_PITCH + 2 + CELL_D);
   const mauer: Rect = { x0: MAUER_X0, y0: MAUER_Y0, x1: MAUER_X1, y1: southEnd + 3 };
+  // Lampenmasten: glatter Rundmast (nicht kletterbar) in 0,7 Kacheln Abstand innen am Außenzaun, Ausleger zeigt aufs Gelände.
+  // rot: 0 = Ausleger nach Süden (Nordseite), 1 = Osten (Westseite), 2 = Norden (Südseite), 3 = Westen (Ostseite).
+  // variant 1 = mit echtem Punktlicht (Budget!), variant 0 = nur Leuchtkopf und Lichtkegel am Boden.
+  {
+    const ax0 = mauer.x0 + 0.7, ax1 = mauer.x1 - 0.7, ay0 = mauer.y0 + 0.7, ay1 = mauer.y1 - 0.7;
+    const mast = (x: number, y: number, rot: number, variant: number) =>
+      props.push({ kind: 'lampenmast', rect: { x0: x - 0.3, y0: y - 0.3, x1: x + 0.3, y1: y + 0.3 }, room: 'aussen', rot, variant });
+    mast(ax0, ay0, 0, 0); mast(2, ay0, 0, 1); mast(14, ay0, 0, 0); mast(26, ay0, 0, 0); mast(ax1, ay0, 3, 0);
+    mast(ax1, -9, 3, 1); mast(ax1, 6, 3, 0); mast(ax1, (ay0 + ay1) / 2 + 12, 3, 0); mast(ax1, ay1, 3, 0);
+    mast(24, ay1, 2, 0); mast(8, ay1, 2, 0); mast(-9, ay1, 2, 0); mast(ax0, ay1, 1, 0);
+    mast(ax0, (ay1 + 8) / 2, 1, 0); mast(ax0, -12, 1, 0);
+  }
   const fenceEdges: Layout['fenceEdges'] = [];
   const fencePostSet = new Set<string>();
   for (let gx = mauer.x0; gx < mauer.x1; gx++) {

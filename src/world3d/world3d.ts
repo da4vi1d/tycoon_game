@@ -54,6 +54,20 @@ function fahrzeugMesh(v: Vorlagen, name: string, mass: number, dreh: number, far
   return s.mesh();
 }
 
+/** Weicher, runder Verlauf (Mitte hell, Rand transparent) für den Lichtkegel unter Mastlampen */
+function kegelTextur(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const v = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  v.addColorStop(0, 'rgba(255,255,255,1)');
+  v.addColorStop(0.5, 'rgba(255,255,255,0.45)');
+  v.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = v;
+  g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+
 export class World3D {
   private host!: HTMLElement;
   private renderer!: THREE.WebGLRenderer;
@@ -77,6 +91,9 @@ export class World3D {
   private flutFlaechen: THREE.Mesh[] = [];
   private flutLichter: THREE.PointLight[] = [];
   private flutGlanz = new THREE.MeshBasicMaterial({ color: '#2c3034' });
+  private mastFlaechen: THREE.Mesh[] = [];
+  /** Heller Lichtkegel am Boden unter jeder Mastlampe (nur nachts sichtbar, kein echtes Licht) */
+  private kegelMat = new THREE.MeshBasicMaterial({ color: '#ffe9b0', map: kegelTextur(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
   private sonne = new THREE.DirectionalLight('#d6e2f0', 2.4);
   private hemi = new THREE.HemisphereLight('#8fa4ba', '#3a3633', 1);
   private grasMat = new THREE.MeshStandardMaterial({ color: GRAS_GRUND, roughness: 1 });
@@ -269,14 +286,32 @@ export class World3D {
       this.flutLichter.push(p);
     }
 
-    // Flutlichttürme im Hof (Flutlichtmasten): höchstens 2 Lichter auf Mastkopfhöhe y = 3,5
-    for (const pr of L.props.filter((x) => x.kind === 'ding' && x.variant === 15).slice(0, 2)) {
-      const p = new THREE.PointLight('#fff0c8', 12, 15, 1.4);
-      p.position.set((pr.rect.x0 + pr.rect.x1) / 2, 3.5, (pr.rect.y0 + pr.rect.y1) / 2);
-      this.scene.add(p);
-      this.lichtListe.push(p);
-      this.lampen.push({ licht: p, basis: 12 });
-      this.flutLichter.push(p);
+    // Lampenmasten rund ums Gelände (glatte Masten, nicht kletterbar): Leuchtflächen + Lichtkegel am Boden für alle,
+    // ein echtes Punktlicht nur für die Masten mit variant 1 (Budget: warm 4 + Tor 2 + Masten 2 + innen 5 = 13).
+    for (const m of this.mastFlaechen) { this.scene.remove(m); m.geometry.dispose(); }
+    this.mastFlaechen = [];
+    for (const pr of L.props.filter((x) => x.kind === 'lampenmast')) {
+      const mx = (pr.rect.x0 + pr.rect.x1) / 2, mz = (pr.rect.y0 + pr.rect.y1) / 2;
+      const rot = ((pr.rot ?? 0) % 4 + 4) % 4;
+      const dx = rot === 1 ? 1 : rot === 3 ? -1 : 0, dz = rot === 0 ? 1 : rot === 2 ? -1 : 0;
+      const kopf = new THREE.Mesh(new THREE.BoxGeometry(dx ? 0.3 : 0.2, 0.03, dz ? 0.3 : 0.2), this.flutGlanz);
+      kopf.position.set(mx + dx * 0.5, 3.6, mz + dz * 0.5);
+      this.scene.add(kopf);
+      this.mastFlaechen.push(kopf);
+      const kegel = new THREE.Mesh(new THREE.CircleGeometry(4.2, 28), this.kegelMat);
+      kegel.rotation.x = -Math.PI / 2;
+      kegel.position.set(mx + dx * 2.2, 0.04, mz + dz * 2.2);
+      kegel.renderOrder = 1;
+      this.scene.add(kegel);
+      this.mastFlaechen.push(kegel);
+      if (pr.variant === 1) {
+        const p = new THREE.PointLight('#fff0c8', 12, 15, 1.4);
+        p.position.set(mx + dx * 0.9, 3.4, mz + dz * 0.9);
+        this.scene.add(p);
+        this.lichtListe.push(p);
+        this.lampen.push({ licht: p, basis: 12 });
+        this.flutLichter.push(p);
+      }
     }
     // kaltes Innenlicht: bis zu 2 Zellengänge + Nordwest-Trakt + Küche/Kantine + Wäscherei/Lager
     const innen: [number, number][] = [];
@@ -320,11 +355,13 @@ export class World3D {
     if (this.lastState?.power === false) {
       for (const l of this.lampen) { l.licht.intensity = 0; l.licht.visible = false; }
       this.flutGlanz.color.set('#2c3034');
+      this.kegelMat.opacity = 0;
       return;
     }
     // Leuchtflächen der Flutlichter: nachts hell, tags dunkel
     const an = this.flutLichter.some((l) => l.visible && l.intensity > 7);
     this.flutGlanz.color.set(an ? '#fff2b8' : '#2c3034');
+    this.kegelMat.opacity = an ? 0.3 : 0;
   }
 
   // ---------- Zustand aus der Simulation ----------
