@@ -59,7 +59,6 @@ import {
   parseTarget,
   targetBlockedReason,
   targetCost,
-  targetDuration,
   targetLevel,
   targetMax,
   type BathItem,
@@ -329,7 +328,7 @@ const itemName = (item: string): string =>
   item in BALANCE.zellenObjekte ? BALANCE.zellenObjekte[item as CellItem].name : BALANCE.duschraumObjekte[item as BathItem].name;
 const targetItem = (t: Target): string => (t.t === 'block' ? 'block' : t.item);
 
-/** Ein Knopf je Objekt: Symbol, Name, Stufe und was der nächste Ausbau kostet und dauert */
+/** Ein Knopf je Objekt: Symbol, Name, Stufe und was der nächste Ausbau kostet */
 function makeItemButton(t: Target, label: string): { el: HTMLButtonElement; update: () => void } {
   const el = document.createElement('button');
   el.className = 'item';
@@ -355,7 +354,7 @@ function makeItemButton(t: Target, label: string): { el: HTMLButtonElement; upda
       if (reason === 'fertig') cost.textContent = 'MAX';
       else if (reason === 'baut') cost.textContent = 'wird gebaut';
       else if (reason === 'braucht-regal') cost.textContent = 'braucht Regal';
-      else cost.textContent = `${fmt.money(targetCost(state, t))} · ${fmt.duration(targetDuration(state, t))}`;
+      else cost.textContent = fmt.money(targetCost(state, t));
       el.disabled = !canAffordTarget(state, t);
     },
   };
@@ -454,7 +453,7 @@ function renderBuilds() {
   const running = new Set(activeBuilds(state));
   const rows = state.builds.map((b) => {
     const t = parseTarget(b.key);
-    const text = t ? targetLabel(t) : b.key;
+    const text = b.key === 'zellen' ? 'Neue Zelle' : t ? targetLabel(t) : b.key;
     const rest = running.has(b) ? fmt.duration(Math.ceil(b.remaining)) : 'wartet';
     return `<div class="build-row${running.has(b) ? '' : ' waiting'}"><span>${text}</span><span class="build-time">${rest}</span></div>`;
   });

@@ -316,11 +316,14 @@ export const BALANCE = {
   },
 
   // ---------- Einzel-Upgrades: Zellen und Duschräume, mit Bauzeit ----------
-  // Jede Zelle und jedes Objekt im Duschraum wird einzeln ausgebaut. Kosten und Dauer je Stufe stehen in den Listen
+  // Jede Zelle und jedes Objekt im Duschraum wird einzeln ausgebaut. Kosten je Stufe stehen in den Listen
   // (erster Eintrag = Stufe 1, zweiter = Stufe 2 …). Dauer in Sekunden. Hier balancierst du.
 
   /** So viele Bauaufträge werden gleichzeitig gebaut, der Rest wartet in der Warteschlange (Geld ist dann schon bezahlt) */
   bauSlots: 3,
+
+  /** Bauzeit für eine neue Zelle in Sekunden (Wände hochziehen). Die Möbel und Objekte darin stehen sofort. */
+  zellenBauzeit: 20,
 
   /** Bauzeit für einen neuen Zellenblock in Sekunden (die Kosten stehen unter `upgrades.block`) */
   blockBauzeit: 120,
@@ -339,21 +342,18 @@ export const BALANCE = {
     bett: {
       name: 'Bett',
       kosten: [60, 180, 540, 1800, 6000],
-      dauer: [30, 60, 100, 180, 300],
       /** − Punkte Schlafmangel pro Stufe (Durchschnitt aller Zellen). Mit 2 Stufen ist der Schlafmangel weg, Stufe 3 bis 5 bringen Zufriedenheit (`bettKomfort`) */
       wirkung: 20,
     },
     regal: {
       name: 'Regal',
       kosten: [200],
-      dauer: [45],
       /** + Punkte Zufriedenheit (Durchschnitt aller Zellen) */
       wirkung: 40,
     },
     fernseher: {
       name: 'Fernseher',
       kosten: [800],
-      dauer: [60],
       /** + Punkte Zufriedenheit (Durchschnitt aller Zellen); steht auf dem Regal, braucht es also zuerst */
       wirkung: 60,
     },
@@ -365,19 +365,16 @@ export const BALANCE = {
     dusche: {
       name: 'Dusche',
       kosten: [300, 900, 2700, 8100, 24300],
-      dauer: [40, 60, 90, 150, 240],
     },
     waschbecken: {
       name: 'Waschbecken',
       kosten: [150, 450, 1350],
-      dauer: [30, 45, 70],
       /** Anteil, um den ein Stufenpunkt den Duschbedarf senkt (wer sich die Hände wäscht, ist weniger dreckig). 0.04 × 9 Punkte = −36 % */
       wirkung: 0.04,
     },
     klo: {
       name: 'Klo',
       kosten: [150, 450, 1350, 4000, 12000],
-      dauer: [30, 45, 70, 120, 200],
       /** − Stress-Punkte je Stufenpunkt (Durchschnitt der Blöcke) */
       wirkung: 0.5,
     },
