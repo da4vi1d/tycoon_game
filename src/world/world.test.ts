@@ -210,6 +210,12 @@ describe('Layout', () => {
     }
     expect(Lh.props.filter((p) => p.kind === 'lampenmast').length).toBeGreaterThanOrEqual(8); // Masten rund ums Gelände
     expect(Lh.props.filter((p) => p.kind === 'lampenmast' && p.variant === 1)).toHaveLength(2); // Punktlicht-Budget
+    for (const m of Lh.props.filter((p) => p.kind === 'lampenmast')) {
+      for (const w of Lh.props.filter((p) => p.kind === 'wachturm')) {
+        const hit = m.rect.x0 < w.rect.x1 && m.rect.x1 > w.rect.x0 && m.rect.y0 < w.rect.y1 && m.rect.y1 > w.rect.y0;
+        expect(hit, `Lampenmast (${m.rect.x0},${m.rect.y0}) überlappt Wachturm (${w.rect.x0},${w.rect.y0})`).toBe(false);
+      }
+    }
     expect(Lh.props.some((p) => p.kind === 'ding' && p.variant === 16)).toBe(false);
   });
 

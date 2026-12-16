@@ -13,7 +13,7 @@ import type { WorldHooks, WorldState } from './../world/state';
 import { arztKleidung, FigurAgent, kleidungFuer, ladeAgent, zivilFuer, type Kleidung, type Vorlagen } from './agent';
 import { Sammler } from './model';
 import { setzeTageszeit, type Lichter } from './tageszeit';
-import { baueTorFluegel, baueTuer, baueZellenblock, bauSlotsFuer, istRohbauZelle, tuerHoehe } from './zellenblock';
+import { baueTorFluegel, baueTuer, baueZellenblock, bauSlotsFuer, freieZellenBuchten, istRohbauZelle, tuerHoehe } from './zellenblock';
 
 /** Mehr Häftlinge zeichnet die 3D-Welt nicht (jede Figur kostet viele Draw Calls) */
 export const MAX_FIGUREN_3D = 40;
@@ -235,7 +235,12 @@ export class World3D {
       this.vorlage,
       L,
       false,
-      { condition: this.lastState?.condition, power: this.lastState?.power !== false },
+      {
+        condition: this.lastState?.condition,
+        power: this.lastState?.power !== false,
+        buildingCells: this.lastState?.activeCellBuilds?.length ?? 0,
+        buildingBlock: !!this.lastState?.activeBlockBuild,
+      },
     );
     this.statisch = mesh;
     this.scene.add(mesh);
@@ -296,20 +301,20 @@ export class World3D {
       const dx = rot === 1 ? 1 : rot === 3 ? -1 : 0, dz = rot === 0 ? 1 : rot === 2 ? -1 : 0;
       // Leuchtflächen des Strahlers: zwei Linsen vorn am geneigten Gehäuse (nachts hell)
       const kopf = new THREE.Group();
-      kopf.position.set(mx + dx * 0.22, 3.78, mz + dz * 0.22);
+      kopf.position.set(mx + dx * 0.22, 3.68, mz + dz * 0.22);
       kopf.rotation.order = 'YXZ';
       kopf.rotation.y = Math.atan2(dx, dz);
-      kopf.rotation.x = 0.5;
-      for (const sx of [-1, 0, 1]) {
-        const linse = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.02), this.flutGlanz);
-        linse.position.set(sx * 0.27, 0, 0.095);
+      kopf.rotation.x = 0.48;
+      for (const sx of [-0.26, 0.26]) {
+        const linse = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.02), this.flutGlanz);
+        linse.position.set(sx, 0, 0.075);
         kopf.add(linse);
       }
       this.scene.add(kopf);
       this.mastFlaechen.push(kopf);
-      const kegel = new THREE.Mesh(new THREE.CircleGeometry(4.2, 28), this.kegelMat);
+      const kegel = new THREE.Mesh(new THREE.CircleGeometry(2.8, 24), this.kegelMat);
       kegel.rotation.x = -Math.PI / 2;
-      kegel.position.set(mx + dx * 2.6, 0.04, mz + dz * 2.6);
+      kegel.position.set(mx + dx * 1.9, 0.04, mz + dz * 1.9);
       kegel.renderOrder = 1;
       this.scene.add(kegel);
       this.mastFlaechen.push(kegel);
@@ -370,7 +375,7 @@ export class World3D {
     // Leuchtflächen der Flutlichter: nachts hell, tags dunkel
     const an = this.flutLichter.some((l) => l.visible && l.intensity > 7);
     this.flutGlanz.color.set(an ? '#fff2b8' : '#2c3034');
-    this.kegelMat.opacity = an ? 0.3 : 0;
+    this.kegelMat.opacity = an ? 0.22 : 0;
   }
 
   // ---------- Zustand aus der Simulation ----------
@@ -386,11 +391,13 @@ export class World3D {
     const comp = s.computers ?? 0;
     const counters = s.counters ?? 1;
     const powerKey = s.power !== false ? 1 : 0;
+    const bCells = s.activeCellBuilds?.length ?? 0;
+    const bBlock = s.activeBlockBuild ? 1 : 0;
     const condKey = Object.keys(s.condition).sort().map((k) => {
       const v = s.condition[k];
       return `${k}:${v <= 0 ? 0 : v >= 2 ? 2 : 1}`;
     }).join(',');
-    const key = `${cells}|${Math.min(tables, MAX_TABLES)}|${s.blocks}|${showers}|${f.bed}|${f.shelf}|${f.tv}|${s.cellUp ? s.cellUp.map((c) => `${c.bed}${c.shelf ? 1 : 0}${c.tv ? 1 : 0}`).join('') : ''}|${s.baths ? JSON.stringify(s.baths) : ''}|${gens}|${tanks}|${s.hof.sitz}${s.hof.basket}${s.hof.gym}|${s.bibliothek}|${comp}|${counters}|${powerKey}|${condKey}`;
+    const key = `${cells}|${Math.min(tables, MAX_TABLES)}|${s.blocks}|${showers}|${f.bed}|${f.shelf}|${f.tv}|${s.cellUp ? s.cellUp.map((c) => `${c.bed}${c.shelf ? 1 : 0}${c.tv ? 1 : 0}`).join('') : ''}|${s.baths ? JSON.stringify(s.baths) : ''}|${gens}|${tanks}|${s.hof.sitz}${s.hof.basket}${s.hof.gym}|${s.bibliothek}|${comp}|${counters}|${powerKey}|${bCells}|${bBlock}|${condKey}`;
     if (key !== this.layoutKey) {
       this.layoutKey = key;
       this.layout = buildLayout(cells, tables, { blocks: s.blocks, showers, furnish: f, cellUp: s.cellUp, baths: s.baths, generators: gens, tanks, hof: s.hof, bibliothek: s.bibliothek, computers: comp, counters });
@@ -822,7 +829,7 @@ export class World3D {
     const hit = new THREE.Vector3();
     if (!this.ray.ray.intersectPlane(ebene, hit)) return null;
     const gx = Math.floor(hit.x), gy = Math.floor(hit.z);
-    const slots = bauSlotsFuer(this.layout);
+    const slots = bauSlotsFuer(this.layout, this.lastState?.activeCellBuilds?.length ?? 0);
     const blockSlot = slots.find((s) => s.kind === 'block');
     if (blockSlot) {
       const r = blockSlot.rect;
@@ -833,14 +840,11 @@ export class World3D {
     const room = this.layout.roomAt(gx, gy);
     if (!room) {
       if (istRohbauZelle(this.layout, gx, gy)) {
-        const zSlot = slots.find((s) => s.kind === 'zelle');
-        if (zSlot) {
-          const r = zSlot.rect;
-          if (gx >= r.x0 && gx < r.x1 && gy >= r.y0 && gy < r.y1) {
-            return { id: 'slot-zelle', type: 'zelle', name: 'Freier Bauplatz: Zelle', upgrade: 'zellen', rects: [{ ...r }], group: 'slot-zelle' };
-          }
+        const r = freieZellenBuchten(this.layout, 256).find((b) => gx >= b.x0 && gx < b.x1 && gy >= b.y0 && gy < b.y1);
+        if (r) {
+          return { id: 'slot-zelle', type: 'zelle', name: 'Freier Bauplatz: Zelle', upgrade: 'zellen', rects: [{ ...r }], group: 'slot-zelle' };
         }
-        return this.layout.rooms.find((r) => r.type === 'zelle') ?? null;
+        return null;
       }
       return null;
     }
@@ -875,8 +879,11 @@ export class World3D {
   }
 
   private setHover(room: Room | null, x: number, y: number): void {
-    const klickbar = !!(room && (room.upgrade || room.staff || room.type === 'kueche'));
-    if (room?.id !== this.hover?.id) {
+    const klickbar = !!(room && (room.upgrade || room.staff || room.type === 'kueche' || room.type === 'duschen'));
+    const geaendert = room?.id !== this.hover?.id
+      || room?.rects[0]?.x0 !== this.hover?.rects[0]?.x0
+      || room?.rects[0]?.y0 !== this.hover?.rects[0]?.y0;
+    if (geaendert) {
       this.hover = room;
       this.renderer.domElement.style.cursor = klickbar ? 'pointer' : 'grab';
       this.aktualisiereHoverRahmen(klickbar ? room : null);
@@ -912,7 +919,9 @@ export class World3D {
   private overlaysAktualisieren(): void {
     const host = this.overlayHost;
     if (!host) return;
-    const slots = bauSlotsFuer(this.layout);
+    const cellBuilds = this.lastState?.activeCellBuilds ?? [];
+    const blockBuild = this.lastState?.activeBlockBuild ?? null;
+    const slots = bauSlotsFuer(this.layout, cellBuilds.length);
     const slotIds = new Set(slots.map((s) => s.id));
     for (const [id, el] of this.slotEls) {
       if (!slotIds.has(id)) {
@@ -925,9 +934,32 @@ export class World3D {
       if (!el) {
         el = document.createElement('div');
         el.className = 'slot-label';
-        el.textContent = `+ ${slot.label}`;
         host.append(el);
         this.slotEls.set(slot.id, el);
+      }
+      const build = slot.kind === 'zelle-bau'
+        ? cellBuilds[Number(slot.id.slice('slot-zelle-bau-'.length))] ?? null
+        : slot.kind === 'block'
+          ? blockBuild
+          : null;
+      if (build) {
+        el.className = 'slot-label building';
+        const rem = Math.max(0, Math.ceil(build.remaining));
+        const pct = build.total > 0 ? Math.max(0, Math.min(100, Math.round((1 - build.remaining / build.total) * 100))) : 100;
+        const label = slot.kind === 'zelle-bau' ? 'BAUT ZELLE' : 'BAUT BLOCK';
+        const txt = `${label} · ${rem}s`;
+        const key = `${txt}|${pct}`;
+        if (el.dataset.key !== key) {
+          el.dataset.key = key;
+          el.innerHTML = `${txt}<i style="width:${pct}%"></i>`;
+        }
+      } else {
+        el.className = 'slot-label';
+        const txt = `+ ${slot.label}`;
+        if (el.dataset.key !== txt) {
+          el.dataset.key = txt;
+          el.textContent = txt;
+        }
       }
       const r = slot.rect;
       const pt = this.weltZuBildschirm((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, 0.25);

@@ -12,7 +12,7 @@ export interface Ausschnitt { x0: number; y0: number; x1: number; y1: number }
 
 export interface BauSlot {
   id: string;
-  kind: 'zelle' | 'block' | 'hof' | 'bibliothek';
+  kind: 'zelle' | 'zelle-bau' | 'block' | 'hof' | 'bibliothek';
   label: string;
   rect: Rect;
 }
@@ -36,22 +36,33 @@ export function istRohbauZelle(layout: Layout, gx: number, gy: number): boolean 
   return false;
 }
 
-/** Sichtbare Bauslots auf der Karte (nächste freie Zelle, neuer Zellenblock, Ruinen-Ausbau) */
-export function bauSlotsFuer(layout: Layout): BauSlot[] {
-  const slots: BauSlot[] = [];
-  let zelleRect: Rect | null = null;
-  outer: for (let w = 0; w < layout.wings; w++) {
+/** Unbebaute Zellenbuchten in exakt der Reihenfolge, in der `buildLayout` neue Zellen anlegt */
+export function freieZellenBuchten(layout: Layout, max = 16): Rect[] {
+  const buchten: Rect[] = [];
+  for (let w = 0; w < layout.wings && buchten.length < max; w++) {
     const wy = w * WING_PITCH;
-    for (let gx = CELL_X0; gx + CELL_W <= CELL_X0 + WING_LEN; gx += CELL_W) {
+    for (let gx = CELL_X0; gx + CELL_W <= CELL_X0 + WING_LEN && buchten.length < max; gx += CELL_W) {
       for (const y0 of [wy - CELL_D, wy + 2]) {
         if (istRohbauZelle(layout, gx, y0) && istRohbauZelle(layout, gx + CELL_W - 1, y0)) {
-          zelleRect = { x0: gx, y0, x1: gx + CELL_W, y1: y0 + CELL_D };
-          break outer;
+          buchten.push({ x0: gx, y0, x1: gx + CELL_W, y1: y0 + CELL_D });
+          if (buchten.length >= max) break;
         }
       }
     }
   }
-  if (zelleRect) slots.push({ id: 'slot-zelle', kind: 'zelle', label: 'ZELLE', rect: zelleRect });
+  return buchten;
+}
+
+/** Sichtbare Bauslots auf der Karte (laufende Baustellen, nächste freie Zelle, neuer Zellenblock, Ruinen-Ausbau) */
+export function bauSlotsFuer(layout: Layout, buildingCells = 0): BauSlot[] {
+  const slots: BauSlot[] = [];
+  const buchten = freieZellenBuchten(layout, buildingCells + 1);
+  for (let k = 0; k < buildingCells && k < buchten.length; k++) {
+    slots.push({ id: `slot-zelle-bau-${k}`, kind: 'zelle-bau', label: 'BAUT ZELLE', rect: buchten[k] });
+  }
+  if (buchten[buildingCells]) {
+    slots.push({ id: 'slot-zelle', kind: 'zelle', label: 'ZELLE', rect: buchten[buildingCells] });
+  }
   slots.push({ id: 'slot-block', kind: 'block', label: 'NEUER BLOCK', rect: nextBlockRect(layout.wings) });
   if (!layout.props.some((p) => p.room === 'hof' && p.kind === 'bank')) {
     slots.push({ id: 'slot-hof', kind: 'hof', label: 'HOF', rect: { ...PLATZ } });
@@ -68,6 +79,10 @@ export interface ZellenblockOptionen {
   condition?: Record<string, number>;
   /** false = Stromausfall (Fernseher dunkel) */
   power?: boolean;
+  /** Anzahl aktuell im Bau befindlicher Zellen */
+  buildingCells?: number;
+  /** true, wenn ein neuer Zellenblock gerade gebaut wird */
+  buildingBlock?: boolean;
 }
 
 /** Ganze Welt (alle Räume, Hof, Mauer, Straße) oder nur der Zellenblock */
@@ -78,6 +93,8 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
   const s = new Sammler();
   const A = ausschnitt;
   const stromAn = opts.power !== false;
+  const buildingCells = opts.buildingCells ?? 0;
+  const buildingBlock = opts.buildingBlock === true;
   const zustand = (t: RoomType) => opts.condition?.[t] ?? 1;
 
   // --- Boden: Schachbrett je Raumtyp -------------------------------------------------------
@@ -327,8 +344,8 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
   for (const p of layout.props) {
     const r = p.rect;
     if (!inside(A, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)) continue;
-    if (p.kind === 'hochbett') hochbett(s, p);
-    else if (p.kind === 'klo') klo(s, r, p.variant);
+    if (p.kind === 'hochbett') hochbett(s, p, stromAn);
+    else if (p.kind === 'klo') klo(s, p);
     else if (p.kind === 'waschbecken') waschbecken(s, p);
     else if (p.kind === 'fernseher') fernseher(s, p, stromAn);
     else if (p.kind === 'regal') regal(s, p);
@@ -402,7 +419,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
   // --- Bauslots, Diorama-Rahmen & Sockel ---------------------------------------------------
   const bx0 = A.x0, bx1 = A.x1, by0 = A.y0, by1 = A.y1;
   if (ganz) {
-    baueBauSlots(s, layout);
+    baueBauSlots(s, layout, buildingCells, buildingBlock);
     const fx0 = Math.min(STRASSE.x0, M.x0) - 1.5;
     const fx1 = M.x1 + 2.5;
     const fz0 = M.y0 - 2.0;
@@ -427,7 +444,7 @@ export function baueZellenblock(ausschnitt: Ausschnitt, ganz = false, vorlagen?:
   return { layout, mesh: s.mesh(), dreiecke: s.dreiecke, lampen };
 }
 
-function hochbett(s: Sammler, p: Prop) {
+function hochbett(s: Sammler, p: Prop, stromAn = true) {
   const r = p.rect;
   const cx = (r.x0 + r.x1) / 2;
   const cz = (r.y0 + r.y1) / 2;
@@ -435,36 +452,88 @@ function hochbett(s: Sammler, p: Prop) {
   const B = r.x1 - r.x0 - 0.14;
   const kopfN = !p.flip; // Kopfende nach Norden (kleineres y)
   const kopfZ = kopfN ? -1 : 1;
-  const stufe = p.variant ?? 0;
-  const stahl = '#2f3338';
+  const stufe = Math.max(0, Math.min(5, p.variant ?? 0));
+  const stahl = stufe === 0 ? '#3a3735' : stufe >= 5 ? COL.chrom : stufe >= 4 ? '#3d434a' : '#2f3338';
+  const holz = stufe >= 5 ? '#784f2c' : stufe >= 4 ? '#8f6840' : COL.holz;
   const POSTEN = 1.45;
-  // vier Pfosten (Stahlrohr)
-  for (const px of [-1, 1]) for (const pz of [-1, 1]) s.box(cx + px * (B / 2 + 0.02), POSTEN / 2, cz + pz * (L / 2), 0.07, POSTEN, 0.07, stahl, 0, 0.01);
-  // zwei Liegeflächen: Stahlrahmen + je nach Komfort-Stufe Pritschenmatte, Matratze+Kissen oder mit Tagesdecke
+
+  // vier Pfosten (Stahl- oder Chromrohr)
+  for (const px of [-1, 1]) {
+    for (const pz of [-1, 1]) {
+      s.box(cx + px * (B / 2 + 0.02), POSTEN / 2, cz + pz * (L / 2), 0.07, POSTEN, 0.07, stahl, 0, 0.01);
+    }
+  }
+
+  // Bettdeckenfarbe je Komfortstufe
+  const decke = stufe === 2 ? COL.decke2 : stufe === 3 ? '#2f4e6d' : stufe === 4 ? '#8f4238' : '#2e6b56';
+  // zwei Liegeflächen: Stahlrahmen + je nach Stufe Pritsche bis Luxus-Duvet
   for (const y of [0.3, 0.98]) {
-    s.box(cx, y - 0.08, cz, B + 0.06, 0.05, L + 0.04, stahl, 0, 0.01);
+    s.box(cx, y - 0.08, cz, B + 0.06, 0.05, L + 0.04, stufe >= 4 ? holz : stahl, 0, 0.01);
     if (stufe === 0) {
       s.box(cx, y - 0.055, cz, B, 0.035, L - 0.04, '#55585c', 0, 0.015);
     } else {
-      s.box(cx, y - 0.04, cz, B, 0.08, L - 0.02, COL.matratze, 0, 0.03);
-      s.box(cx, y + 0.03, cz + kopfZ * (L / 2 - 0.16), B * 0.78, 0.07, 0.24, COL.kissen, 0, 0.03);
-      if (stufe >= 2) s.box(cx, y - 0.005, cz - kopfZ * 0.14, B - 0.04, 0.03, L * 0.58, COL.decke2, 0, 0.015);
+      const matD = stufe >= 4 ? 0.1 : 0.08;
+      s.box(cx, y - 0.04, cz, B, matD, L - 0.02, stufe >= 5 ? '#f4f6f7' : COL.matratze, 0, 0.03);
+      s.box(cx, y + 0.035, cz + kopfZ * (L / 2 - 0.16), B * 0.78, 0.07, 0.24, COL.kissen, 0, 0.03);
+      if (stufe >= 5) {
+        s.box(cx, y + 0.08, cz + kopfZ * (L / 2 - 0.17), B * 0.68, 0.055, 0.2, '#e6ecee', 0, 0.025);
+      }
+      if (stufe >= 2) {
+        s.box(cx, y - 0.002, cz - kopfZ * 0.14, B - 0.04, 0.035, L * 0.58, decke, 0, 0.015);
+        s.box(cx, y + 0.018, cz + kopfZ * (L * 0.12), B - 0.05, 0.02, 0.11, '#eef2f4', 0, 0.008); // Laken-Umschlag
+      }
+    }
+    // ab Stufe 3: Holz-Kopfteil & Fußteil-Füllung
+    if (stufe >= 3) {
+      s.box(cx, y + 0.05, cz + kopfZ * (L / 2 - 0.01), B - 0.02, 0.2, 0.04, holz, 0, 0.008);
+      s.box(cx, y + 0.02, cz - kopfZ * (L / 2 - 0.01), B - 0.02, 0.14, 0.035, holz, 0, 0.008);
+    }
+    // ab Stufe 4: stromabhängige Leselampe am Kopfende
+    if (stufe >= 4) {
+      const lX = cx - B / 2 + 0.06;
+      const lZ = cz + kopfZ * (L / 2 - 0.15);
+      s.box(lX, y + 0.26, lZ, 0.04, 0.03, 0.08, '#2b2e33', 0, 0.004);
+      s.box(lX + 0.04, y + 0.27, lZ, 0.08, 0.055, 0.06, '#383d44', 0, 0.008);
+      s.box(lX + 0.06, y + 0.24, lZ, 0.05, 0.02, 0.045, stromAn ? '#ffdf78' : '#25282c', 0, 0.004);
     }
   }
-  // Absturzgitter an der Gangseite (Ost) der oberen Liege: Handlauf und Streben, Lücke fürs Aufsteigen am Fußende
+
+  // ab Stufe 3: Unterbett-Staukiste bzw. ab Stufe 4 doppelte Rollladen-Schubladen
+  if (stufe === 3) {
+    s.box(cx - 0.04, 0.09, cz - kopfZ * 0.22, B * 0.72, 0.16, 0.56, COL.holzHell, 0, 0.012);
+    s.box(cx - 0.04, 0.16, cz - kopfZ * 0.22, B * 0.75, 0.03, 0.58, holz, 0, 0.006);
+  } else if (stufe >= 4) {
+    const griff = stufe >= 5 ? '#d4aa4c' : COL.chrom;
+    for (const sz of [-0.32, 0.32]) {
+      s.box(cx + 0.02, 0.09, cz + sz, B * 0.78, 0.16, 0.52, holz, 0, 0.01);
+      s.box(cx + B * 0.42, 0.1, cz + sz, 0.02, 0.03, 0.14, griff, 0, 0.004);
+    }
+  }
+
+  // ab Stufe 5: Ablagebrett am Kopfpfosten mit gefaltetem Handtuch & Buch
+  if (stufe >= 5) {
+    const sx = r.x1 - 0.16;
+    const sz = cz + kopfZ * (L / 2 - 0.18);
+    s.box(sx, 0.48, sz, 0.2, 0.025, 0.26, holz, 0, 0.005);
+    s.box(sx, 0.515, sz - 0.04, 0.14, 0.04, 0.12, '#2e6b56', 0, 0.008);
+    s.box(sx, 0.51, sz + 0.08, 0.13, 0.03, 0.09, '#b84b39', 0.1, 0.004);
+  }
+
+  // Absturzgitter an der Gangseite (Ost) der oberen Liege
   const rx = r.x1 - 0.02;
-  s.box(rx, 1.25, cz + kopfZ * 0.15, 0.03, 0.03, L * 0.62, stahl, 0, 0.005);
-  s.box(rx, 1.12, cz + kopfZ * 0.15, 0.03, 0.03, L * 0.62, stahl, 0, 0.005);
-  for (const o of [-0.25, 0, 0.25]) s.box(rx, 1.12, cz + kopfZ * (0.15 + o * 1.0) , 0.03, 0.26, 0.03, stahl, 0, 0.005);
-  // Leiter: fest am Gestell, an der Ostseite am Fußende. Zwei Holme von Boden bis über die obere Liege,
-  // Sprossen dazwischen; ein Holm sitzt direkt am Fußpfosten.
+  const gitter = stufe >= 4 ? stahl : '#2f3338';
+  s.box(rx, 1.25, cz + kopfZ * 0.15, 0.03, 0.03, L * 0.62, gitter, 0, 0.005);
+  s.box(rx, 1.12, cz + kopfZ * 0.15, 0.03, 0.03, L * 0.62, gitter, 0, 0.005);
+  for (const o of [-0.25, 0, 0.25]) s.box(rx, 1.12, cz + kopfZ * (0.15 + o * 1.0), 0.03, 0.26, 0.03, gitter, 0, 0.005);
+
+  // Leiter an der Ostseite am Fußende
   const lx = r.x1 + 0.03;
   const fussPfosten = cz - kopfZ * (L / 2);
-  const hol = [fussPfosten + kopfZ * 0.08, fussPfosten + kopfZ * 0.56]; // vom Fußende zum Kopf hin, also am Bett
-  for (const z of hol) s.box(lx, 0.6, z, 0.04, 1.2, 0.04, COL.holzHell, 0, 0.01);
-  for (let i = 0; i < 5; i++) s.box(lx, 0.17 + i * 0.2, (hol[0] + hol[1]) / 2, 0.035, 0.035, Math.abs(hol[0] - hol[1]), COL.holzHell, 0, 0.01);
-  // Haken, die die Leiter am Rahmen der oberen Liege halten
-  for (const z of hol) s.box(r.x1 + 0.01, 1.0, z, 0.06, 0.04, 0.04, stahl, 0, 0.01);
+  const hol = [fussPfosten + kopfZ * 0.08, fussPfosten + kopfZ * 0.56];
+  const leiterHolz = stufe >= 4 ? holz : COL.holzHell;
+  for (const z of hol) s.box(lx, 0.6, z, 0.04, 1.2, 0.04, leiterHolz, 0, 0.01);
+  for (let i = 0; i < 5; i++) s.box(lx, 0.17 + i * 0.2, (hol[0] + hol[1]) / 2, 0.035, 0.035, Math.abs(hol[0] - hol[1]), leiterHolz, 0, 0.01);
+  for (const z of hol) s.box(r.x1 + 0.01, 1.0, z, 0.06, 0.04, 0.04, gitter, 0, 0.01);
 }
 
 /** Fernseher: hängt hoch an der Wand, Bildschirm zeigt in den Raum. Rect ist der Wandstreifen; flip = Wand am größeren y/x */
@@ -489,28 +558,112 @@ function fernseher(s: Sammler, p: Prop, stromAn = true) {
   }
 }
 
-/** Keramikfarbe je Ausbaustufe im Duschraum: 1 = vergilbt, 2 = sauber, 3 = strahlend weiß */
-const KERAMIK = ['#b9b49c', '#b9b49c', COL.porzellan, '#f2f5f5'];
+/** Keramikfarbe je Ausbaustufe (1–5): 1 vergilbt, 2 Standard, 3–5 weiß bis hochglanzweiß */
+const KERAMIK = ['#b9b49c', '#b9b49c', COL.porzellan, '#f2f5f5', '#f7f9fa', '#ffffff'];
 
-function klo(s: Sammler, r: Rect, stufe?: number) {
+function klo(s: Sammler, p: Prop) {
+  const r = p.rect;
   const cz = (r.y0 + r.y1) / 2;
-  const c = stufe ? KERAMIK[Math.min(3, stufe)] : COL.porzellan;
-  s.box(r.x1 - 0.2, 0.17, cz, 0.28, 0.34, 0.34, c, 0, 0.06);
-  s.box(r.x1 - 0.1, 0.5, cz, 0.12, 0.34, 0.34, c, 0, 0.04);
-  s.box(r.x1 - 0.2, 0.355, cz, 0.3, 0.03, 0.36, '#d9dede', 0, 0.01);
-  if (stufe && stufe >= 3) s.box(r.x1 - 0.1, 0.72, cz, 0.06, 0.05, 0.1, COL.chrom, 0, 0.01); // Spülknopf
+  const imBad = p.room.startsWith('duschen');
+  const stufe = Math.max(1, Math.min(5, p.variant ?? 2));
+  const c = KERAMIK[stufe];
+  const wx = r.x1;
+
+  // Abflussanschluss / Wandkonsole
+  s.cyl(wx - 0.06, 0.11, cz, 0.045, 0.045, 0.16, stufe <= 1 ? '#7d7762' : COL.chrom, 10);
+  // Geformter Keramikfuß + Schüssel + Öffnung + Sitzring
+  s.cyl(wx - 0.24, 0.12, cz, 0.12, 0.095, 0.24, c, 12);
+  s.cyl(wx - 0.26, 0.285, cz, 0.165, 0.125, 0.1, c, 12);
+  s.cyl(wx - 0.265, 0.335, cz, 0.105, 0.085, 0.012, '#3a4850', 12);
+  s.cyl(wx - 0.26, 0.346, cz, 0.16, 0.16, 0.024, stufe <= 1 ? '#b2ad96' : '#f2f5f5', 12);
+
+  // Spülkasten an der Rückwand + stufenabhängige Armaturen
+  s.box(wx - 0.09, 0.5, cz, 0.13, 0.32, 0.34, c, 0, 0.03);
+  s.box(wx - 0.09, 0.67, cz, 0.145, 0.028, 0.36, c, 0, 0.012);
+  if (stufe <= 1) {
+    s.cyl(wx - 0.09, 0.42, cz + 0.19, 0.015, 0.015, 0.22, '#7c8286', 8);
+  } else if (stufe === 2) {
+    s.box(wx - 0.09, 0.6, cz + 0.185, 0.03, 0.02, 0.06, COL.chrom, 0, 0.004);
+  } else {
+    s.box(wx - 0.09, 0.695, cz, 0.05, 0.024, 0.095, COL.chrom, 0, 0.008); // Dual-Spülknopf
+    // Toilettenpapierhalter seitlich
+    s.box(wx - 0.14, 0.42, cz + 0.25, 0.025, 0.04, 0.09, COL.chrom, 0, 0.004);
+    s.cyl(wx - 0.14, 0.42, cz + 0.28, 0.045, 0.045, 0.09, '#f2f2ee', 10);
+  }
+  if (stufe >= 4) {
+    s.box(wx - 0.13, 0.22, cz, 0.18, 0.24, 0.28, c, 0, 0.02); // Verkleideter Ablauf
+  }
+  if (stufe >= 5) {
+    s.box(wx - 0.02, 0.44, cz, 0.03, 0.84, 0.46, '#3b4248', 0, 0.008); // Design-Vorwand
+    s.box(wx - 0.16, 0.51, cz, 0.03, 0.28, 0.32, '#f8fafa', 0, 0.015); // Hochgeklappter Deckel
+  }
+
+  // Kabinen-Trennwände ausschließlich im Dusch-/WC-Bereich ab Stufe 3
+  if (imBad && stufe >= 3) {
+    const hw = Math.min(0.46, (r.y1 - r.y0) / 2 - 0.03);
+    const len = stufe === 3 ? 0.66 : 0.76;
+    const h = stufe === 3 ? 1.04 : stufe === 4 ? 1.24 : 1.32; // stets unter H_HOCH (1.45)
+    const wandFarbe = stufe === 3 ? '#cfd5d6' : stufe === 4 ? '#5c6570' : '#3b4248';
+    const px = wx - len / 2 - 0.02;
+    for (const side of [-1, 1]) {
+      const pz = cz + side * hw;
+      s.box(px, h / 2 + 0.08, pz, len, h - 0.08, 0.035, wandFarbe, 0, 0.006);
+      s.box(wx - len - 0.02, (h + 0.08) / 2, pz, 0.04, h + 0.08, 0.045, stufe >= 5 ? '#8a623c' : COL.chrom, 0, 0.006);
+      if (stufe >= 4) {
+        s.box(px, h + 0.02, pz, len, 0.03, 0.045, COL.chrom, 0, 0.004);
+      }
+    }
+    if (stufe >= 5) {
+      // Teilgeöffneter Kabinenflügel lässt das Innere von oben sichtbar
+      s.box(wx - len - 0.03, h / 2 + 0.06, cz + hw - 0.15, 0.03, h - 0.12, 0.26, '#8a623c', 0.35, 0.006);
+      s.box(wx - len - 0.04, 0.72, cz + hw - 0.26, 0.04, 0.05, 0.03, COL.chrom, 0, 0.004);
+    }
+  }
 }
 
-/** Waschbecken an der Südwand (niedrige Cutaway-Wand): Becken, Hahn, ab Stufe 3 Spiegel */
+/** Waschbecken an der Südwand (niedrige Cutaway-Wand): passt komplett unter/an H_NIEDRIG ohne schwebenden Spiegel */
 function waschbecken(s: Sammler, p: Prop) {
   const r = p.rect;
   const cx = (r.x0 + r.x1) / 2;
   const w = r.y1 - 0.2;
-  const c = KERAMIK[Math.min(3, p.variant ?? 1)];
-  s.box(cx, 0.55, w, 0.56, 0.12, 0.38, c, 0, 0.03);
-  s.box(cx, 0.27, w + 0.02, 0.1, 0.54, 0.1, '#9aa0a0', 0, 0.01);
-  s.box(cx, 0.68, w + 0.1, 0.04, 0.12, 0.04, COL.chrom, 0, 0.01);
-  if ((p.variant ?? 1) >= 3) s.box(cx, 1.0, w + 0.17, 0.46, 0.3, 0.02, '#cfe0e4', 0, 0.01);
+  const stufe = Math.max(1, Math.min(5, p.variant ?? 1));
+  const c = KERAMIK[stufe];
+
+  if (stufe <= 1) {
+    s.box(cx, 0.27, w + 0.02, 0.09, 0.54, 0.09, '#7c8286', 0, 0.01);
+    s.box(cx, 0.54, w, 0.52, 0.11, 0.36, c, 0, 0.025);
+    s.box(cx, 0.65, w + 0.09, 0.035, 0.1, 0.04, '#888e92', 0, 0.008);
+  } else if (stufe === 2) {
+    s.cyl(cx, 0.26, w + 0.02, 0.08, 0.06, 0.52, c, 10);
+    s.box(cx, 0.54, w, 0.56, 0.12, 0.38, c, 0, 0.03);
+    s.cyl(cx, 0.585, w - 0.02, 0.13, 0.11, 0.03, '#dce4e6', 12);
+    s.box(cx, 0.66, w + 0.09, 0.04, 0.12, 0.05, COL.chrom, 0, 0.01);
+  } else if (stufe === 3) {
+    s.cyl(cx, 0.26, w + 0.02, 0.085, 0.065, 0.52, c, 10);
+    s.box(cx, 0.54, w, 0.58, 0.12, 0.4, c, 0, 0.03);
+    s.box(cx, 0.58, w + 0.16, 0.56, 0.1, 0.03, '#dfe6e8', 0, 0.006); // bündige Spritzschutzkante auf der Cutaway-Wand
+    s.box(cx, 0.68, w + 0.09, 0.035, 0.14, 0.05, COL.chrom, 0, 0.008);
+    s.cyl(cx + 0.2, 0.635, w + 0.08, 0.028, 0.03, 0.08, '#3a7a88', 10); // Seifenspender
+  } else if (stufe === 4) {
+    // Unterschrank + rechteckiger Aufsatzwaschtisch
+    s.box(cx, 0.25, w + 0.01, 0.64, 0.48, 0.38, '#4a535c', 0, 0.012);
+    s.box(cx, 0.26, w - 0.18, 0.18, 0.025, 0.02, COL.chrom, 0, 0.004);
+    s.box(cx, 0.53, w, 0.66, 0.09, 0.42, c, 0, 0.025);
+    s.box(cx, 0.575, w - 0.02, 0.44, 0.02, 0.26, '#e2e9eb', 0, 0.01);
+    s.box(cx, 0.67, w + 0.09, 0.04, 0.15, 0.06, COL.chrom, 0, 0.008);
+    s.box(cx - 0.22, 0.59, w + 0.05, 0.12, 0.035, 0.16, '#e5ebed', 0, 0.008); // Handtuch
+    s.cyl(cx + 0.22, 0.62, w + 0.08, 0.03, 0.03, 0.09, '#3a7a88', 10);
+  } else {
+    // Luxus-Waschtisch: Walnuss-Unterschrank, Terrazzo-Platte, runde Aufsatzschale & Accessoires
+    s.box(cx, 0.25, w + 0.01, 0.68, 0.48, 0.4, '#785432', 0, 0.015);
+    for (const dx of [-0.15, 0.15]) s.box(cx + dx, 0.3, w - 0.19, 0.025, 0.14, 0.02, '#d4aa4c', 0, 0.004);
+    s.box(cx, 0.51, w, 0.72, 0.045, 0.44, '#e6e2d8', 0, 0.012);
+    s.cyl(cx, 0.585, w - 0.02, 0.17, 0.14, 0.11, c, 14);
+    s.cyl(cx, 0.635, w - 0.02, 0.13, 0.11, 0.02, '#e8eef0', 14);
+    s.box(cx, 0.69, w + 0.11, 0.035, 0.17, 0.06, COL.chrom, 0, 0.008);
+    s.box(cx - 0.24, 0.555, w + 0.04, 0.13, 0.04, 0.18, '#2e6b56', 0, 0.008);
+    s.cyl(cx + 0.24, 0.585, w + 0.08, 0.03, 0.03, 0.1, '#d8b468', 10);
+  }
 }
 
 function regal(s: Sammler, p: Prop) {
@@ -534,26 +687,67 @@ function dusche(s: Sammler, p: Prop) {
   const sued = !!p.flip; // Reihe an der Südwand: Kopf zeigt nach Norden (zur Kamera hin sichtbar)
   const w = sued ? r.y1 - 0.08 : r.y0 + 0.08;
   const rich = sued ? -1 : 1; // Blick/Strahl in den Raum
-  if (sued) {
-    // Vordere Cutaway-Wand: niedrige Fliesenleiste bündig zur Wand + schlankes Chromrohr, Raum bleibt einsehbar
-    s.box(cx, 0.25, w - rich * 0.02, 0.94, 0.5, 0.05, '#c9d4d4', 0, 0.01);
-    s.box(cx, 0.5, w - rich * 0.02, 0.96, 0.04, 0.07, '#8f9a9a', 0, 0.01);
-    s.box(cx, 0.48, w + rich * 0.05, 0.04, 0.96, 0.04, COL.chrom, 0, 0.01);
-    s.box(cx, 0.96, w + rich * 0.12, 0.04, 0.04, 0.2, COL.chrom, 0, 0.01);
-    s.box(cx, 0.92, w + rich * 0.24, 0.18, 0.04, 0.18, COL.chrom, 0, 0.02);
-    s.box(cx, 0.68, w + rich * 0.06, 0.09, 0.09, 0.05, COL.chrom, 0, 0.01);
-  } else {
-    // Nordwand: Fliesenwand unterhalb der Mauerkrone (1,30 m)
-    s.box(cx, 0.65, w - rich * 0.02, 0.94, 1.3, 0.05, '#c9d4d4', 0, 0.01);
-    s.box(cx, 1.3, w - rich * 0.02, 0.96, 0.05, 0.07, '#8f9a9a', 0, 0.01);
-    s.box(cx, 0.6, w + rich * 0.05, 0.04, 1.2, 0.04, COL.chrom, 0, 0.01);
-    s.box(cx, 1.2, w + rich * 0.12, 0.04, 0.04, 0.2, COL.chrom, 0, 0.01);
-    s.box(cx, 1.16, w + rich * 0.24, 0.2, 0.05, 0.2, COL.chrom, 0, 0.02);
-    s.box(cx, 0.92, w + rich * 0.06, 0.1, 0.1, 0.05, COL.chrom, 0, 0.01); // Mischer
+  const stufe = Math.max(1, Math.min(5, p.variant ?? 1));
+
+  const fliese = stufe === 1 ? '#aeb3ab' : stufe <= 2 ? '#c9d4d4' : stufe === 3 ? '#d6e0e0' : stufe === 4 ? '#dfe5e6' : '#ebe6dc';
+  const leiste = stufe === 1 ? '#7c8286' : stufe <= 3 ? '#4f7f8a' : stufe === 4 ? '#3b474f' : '#2a2f34';
+  const rohr = stufe === 1 ? '#7c8286' : COL.chrom;
+  const wandH = sued ? 0.5 : 1.3;
+  const pipeTop = sued ? 0.96 : 1.2;
+
+  // Rückwand-Fliesenfeld (Süd-Cutaway 0,50 m hoch, Nordwand 1,30 m)
+  s.box(cx, wandH / 2, w - rich * 0.02, 0.94, wandH, 0.05, fliese, 0, 0.01);
+  s.box(cx, wandH, w - rich * 0.02, 0.96, 0.045, 0.07, leiste, 0, 0.01);
+  if (stufe >= 4 && !sued) {
+    s.box(cx, 0.68, w + rich * 0.008, 0.24, 1.12, 0.015, leiste, 0, 0.004);
   }
-  // Duschtasse mit Abfluss
-  s.box(cx, 0.015, w + rich * 0.45, 0.86, 0.03, 0.8, '#6c9ba0', 0, 0.005);
-  s.box(cx, 0.035, w + rich * 0.45, 0.14, 0.012, 0.14, '#23282b', 0, 0.002);
+
+  // Steigrohr, Mischer & Duschkopf je Stufe
+  s.box(cx, pipeTop / 2, w + rich * 0.05, 0.04, pipeTop, 0.04, rohr, 0, 0.01);
+  s.box(cx, pipeTop, w + rich * 0.13, 0.04, 0.04, 0.22, rohr, 0, 0.01);
+  const armW = stufe >= 4 ? 0.24 : stufe >= 2 ? 0.16 : 0.1;
+  s.cyl(cx, pipeTop - 0.04, w + rich * 0.25, armW / 2, armW / 2 + 0.02, 0.04, rohr, 12);
+  s.box(cx, sued ? 0.68 : 0.92, w + rich * 0.06, stufe >= 3 ? 0.22 : 0.1, 0.08, 0.05, rohr, 0, 0.01);
+
+  if (stufe >= 3) {
+    // Handbrause + Seifenablage
+    s.box(cx - 0.18, sued ? 0.76 : 0.94, w + rich * 0.07, 0.03, 0.2, 0.035, COL.chrom, 0, 0.008);
+    s.box(cx + 0.24, sued ? 0.44 : 0.78, w + rich * 0.08, 0.18, 0.025, 0.09, stufe >= 5 ? '#2a2f34' : COL.chrom, 0, 0.004);
+    s.cyl(cx + 0.24, (sued ? 0.44 : 0.78) + 0.055, w + rich * 0.08, 0.025, 0.025, 0.08, stufe >= 5 ? '#2e6b56' : '#d6823a', 8);
+  }
+  if (stufe >= 4) {
+    // Zweite Brausedüse / Seitenarm
+    s.box(cx - 0.16, pipeTop - 0.06, w + rich * 0.1, 0.12, 0.03, 0.03, COL.chrom, 0, 0.004);
+  }
+
+  // Seitliche Trennwände ab Stufe 3, Milchglas-Kabine ab Stufe 5 (unter Berücksichtigung des Süd-Cutaways)
+  if (stufe >= 3) {
+    const divH = sued ? 0.54 : 1.22;
+    const divD = stufe >= 4 ? 0.84 : 0.74;
+    const divZ = w + rich * (divD / 2 + 0.02);
+    for (const side of [-1, 1]) {
+      const dx = cx + side * 0.46;
+      if (stufe >= 5) {
+        s.glas(dx, divH / 2 + 0.03, divZ, 0.025, divH, divD, '#d6ecee');
+        s.box(dx, divH / 2 + 0.03, w + rich * (divD + 0.02), 0.035, divH, 0.035, '#2a2f34', 0, 0.004);
+        s.box(dx, divH + 0.03, divZ, 0.035, 0.03, divD, '#2a2f34', 0, 0.004);
+      } else {
+        const panelCol = stufe === 3 ? '#cfd5d6' : '#8b959e';
+        s.box(dx, divH / 2 + 0.03, divZ, 0.03, divH, divD, panelCol, 0, 0.006);
+        s.box(dx, divH + 0.03, divZ, 0.038, 0.03, divD, leiste, 0, 0.004);
+      }
+    }
+  }
+
+  // Duschtasse mit Abfluss (ab Stufe 5 dunkle Wanne mit Teakholz-Lattenrost)
+  const wanneCol = stufe === 1 ? '#5e6466' : stufe <= 3 ? '#6c9ba0' : stufe === 4 ? '#4d6e75' : '#3b4247';
+  s.box(cx, 0.015, w + rich * 0.45, 0.86, 0.03, 0.8, wanneCol, 0, 0.005);
+  s.box(cx, 0.033, w + rich * 0.45, stufe >= 4 ? 0.48 : 0.14, 0.01, 0.14, stufe >= 2 ? '#a4aeb3' : '#23282b', 0, 0.002);
+  if (stufe >= 5) {
+    for (let i = -2; i <= 2; i++) {
+      s.box(cx, 0.042, w + rich * 0.45 + i * 0.11, 0.68, 0.016, 0.065, '#9c6b3b', 0, 0.003);
+    }
+  }
 }
 
 /**
@@ -795,34 +989,152 @@ function hofZaun(s: Sammler, v: Vorlagen | undefined, e: { gx: number; gy: numbe
   s.modell(huelle, mx, my, e.axis === 'x' ? Math.PI / 2 : 0, HOF_ZAUN_MASS, undefined, yOff, 1 / HOF_ZAUN_LAUF);
 }
 
-/** Zeichnet 3D-Markierungen, „+“-Felder und Baustellen-Deko für verfügbare Expansions-Slots */
-function baueBauSlots(s: Sammler, layout: Layout) {
-  for (const slot of bauSlotsFuer(layout)) {
+function baustellenHuetchen(s: Sammler, x: number, z: number) {
+  s.box(x, 0.02, z, 0.22, 0.04, 0.22, '#23262a', 0, 0.008);
+  s.cyl(x, 0.16, z, 0.024, 0.085, 0.25, '#e86820', 10);
+  s.cyl(x, 0.175, z, 0.048, 0.062, 0.055, '#f2f4f5', 10);
+}
+
+function baustellenSchranke(s: Sammler, sx: number, sz: number, len: number, quer: boolean, farbe: string) {
+  s.box(sx, 0.42, sz, quer ? len : 0.08, 0.2, quer ? 0.08 : len, farbe, 0, 0.01);
+  s.box(sx, 0.42, sz, quer ? len * 0.88 : 0.09, 0.055, quer ? 0.09 : len * 0.88, '#eef0f2', 0, 0.004);
+  s.box(sx, 0.16, sz, quer ? len : 0.06, 0.06, quer ? 0.06 : len, '#363a40', 0, 0.01);
+  for (const p of [-len / 2 + 0.12, len / 2 - 0.12]) {
+    s.box(quer ? sx + p : sx, 0.3, quer ? sz : sz + p, 0.08, 0.6, 0.08, '#363a40', 0, 0.01);
+  }
+}
+
+function bauGeruest(s: Sammler, cx: number, cz: number, w: number, d: number, h = 1.2) {
+  const rohr = '#848d96';
+  const hw = w / 2;
+  const hd = d / 2;
+  for (const px of [-hw, hw]) {
+    for (const pz of [-hd, hd]) {
+      s.box(cx + px, h / 2, cz + pz, 0.055, h, 0.055, rohr, 0, 0.008);
+      s.box(cx + px, 0.015, cz + pz, 0.12, 0.03, 0.12, '#3a3f45', 0, 0.004);
+    }
+    s.box(cx + px, h * 0.68, cz, 0.04, 0.04, d, rohr, 0, 0.005);
+    s.box(cx + px, h - 0.04, cz, 0.04, 0.04, d, '#fb8b24', 0, 0.005);
+  }
+  for (const pz of [-hd, hd]) {
+    s.box(cx, h * 0.68, cz + pz, w, 0.04, 0.04, rohr, 0, 0.005);
+    s.box(cx, h - 0.04, cz + pz, w, 0.04, 0.04, '#fb8b24', 0, 0.005);
+  }
+  const deckY = h * 0.7;
+  for (const dx of [-0.18, 0.18]) {
+    s.box(cx + dx * w * 0.6, deckY, cz, w * 0.38, 0.04, d - 0.08, COL.holzHell, 0, 0.008);
+  }
+}
+
+function baueZellenBaustelle(s: Sammler, r: Rect, layout: Layout) {
+  const { x0, y0, x1, y1 } = r;
+  const w = x1 - x0;
+  const d = y1 - y0;
+  const cx = (x0 + x1) / 2;
+  const cz = (y0 + y1) / 2;
+  const flurSued = layout.roomAt(cx, y1 + 0.5)?.type === 'flur';
+  const openZ = flurSued ? y1 : y0;
+  const backZ = flurSued ? y0 : y1;
+  const inZ = flurSued ? -1 : 1; // zeigt vom Gang ins Innere der Bucht
+
+  // Frische Betonplatte + Sicherheitsrand
+  s.kachel(cx, cz, w - 0.06, d - 0.06, '#565a60', 0.008);
+  s.box(cx, 0.02, openZ + inZ * 0.08, w - 0.12, 0.018, 0.07, '#fb8b24', 0, 0.002);
+  s.box(cx, 0.02, backZ - inZ * 0.08, w - 0.12, 0.018, 0.07, '#fb8b24', 0, 0.002);
+
+  // Gestaffelte Ytong-/Betonstein-Halbwände an Rück- und Seitenwänden + Bewehrungsstäbe
+  const steinA = '#7b7f85';
+  const steinB = '#6a6e74';
+  const nSteine = Math.max(4, Math.round((w - 0.4) / 0.56));
+  const step = (w - 0.7) / (nSteine - 1);
+  for (let i = 0; i < nSteine; i++) {
+    const bx = x0 + 0.35 + i * step;
+    s.box(bx, 0.24, backZ - inZ * 0.1, 0.52, 0.48, 0.14, i % 2 ? steinA : steinB, 0, 0.01);
+    if (i < nSteine - 1) {
+      s.box(bx + step / 2, 0.58, backZ - inZ * 0.1, 0.48, 0.22, 0.13, i % 2 ? steinB : steinA, 0, 0.01);
+    }
+    s.cyl(bx, 0.72, backZ - inZ * 0.1, 0.012, 0.012, 0.32, '#2d3136', 6);
+  }
+  for (const sx of [x0 + 0.1, x1 - 0.1]) {
+    s.box(sx, 0.3, backZ - inZ * (d * 0.24), 0.14, 0.6, d * 0.42, steinA, 0, 0.01);
+    s.box(sx, 0.16, cz + inZ * (d * 0.08), 0.14, 0.32, d * 0.32, steinB, 0, 0.01);
+    s.cyl(sx, 0.52, cz + inZ * (d * 0.18), 0.012, 0.012, 0.36, '#2d3136', 6);
+  }
+
+  // Stahl-/Holz-Baugerüst in der Bucht
+  bauGeruest(s, cx + w * 0.19, cz - inZ * (d * 0.08), Math.min(1.45, w * 0.36), Math.min(2.0, d * 0.5), 1.22);
+
+  // Steine- & Bretterstapel auf Palette
+  const px = cx - w * 0.22;
+  const pz = backZ - inZ * (d * 0.28);
+  s.box(px, 0.04, pz, 0.9, 0.06, 0.75, '#7d6242', 0, 0.008);
+  s.box(px - 0.06, 0.19, pz, 0.72, 0.24, 0.58, steinB, 0, 0.012);
+  s.box(px + 0.06, 0.36, pz, 0.62, 0.14, 0.48, '#a44e3b', 0, 0.01);
+  s.box(cx - w * 0.21, 0.12, cz + inZ * (d * 0.16), 1.2, 0.1, 0.38, COL.holzHell, 0.12, 0.008);
+
+  // Gang-Absperrschranke & 2 Pylonen
+  baustellenSchranke(s, cx, openZ + inZ * 0.14, w - 0.38, true, '#fb8b24');
+  baustellenHuetchen(s, x0 + 0.45, openZ + inZ * 0.45);
+  baustellenHuetchen(s, x1 - 0.45, openZ + inZ * 0.45);
+}
+
+function baueBlockBaustelle(s: Sammler, r: Rect) {
+  const { x0, y0, x1, y1 } = r;
+  const w = x1 - x0;
+  const d = y1 - y0;
+  const cx = (x0 + x1) / 2;
+  const cz = (y0 + y1) / 2;
+  s.kachel(cx, cz, w, d, '#4b4e54', 0.006);
+
+  // Absperrschranken & Pylonen
+  for (const bx of [x0 + 2.5, x1 - 2.5]) {
+    baustellenSchranke(s, bx, y0 + 0.25, 2.6, true, '#fb8b24');
+    baustellenSchranke(s, bx, y1 - 0.25, 2.6, true, '#fb8b24');
+  }
+  baustellenSchranke(s, x1 - 0.25, cz, Math.min(4, d - 1.5), false, '#fb8b24');
+  for (const hx of [x0 + 0.55, x1 - 0.55]) {
+    for (const hz of [y0 + 0.55, y1 - 0.55]) baustellenHuetchen(s, hx, hz);
+  }
+
+  // Bewehrungsgitter (Rebar) auf dem Fundament
+  const gw = Math.max(4, w - 5.0);
+  const gd = Math.max(2.6, d - 3.6);
+  for (let i = -2; i <= 2; i++) {
+    s.box(cx, 0.055, cz + i * (gd / 4.4), gw, 0.025, 0.025, '#2b3036', 0, 0.004);
+  }
+  for (let i = -3; i <= 3; i++) {
+    s.box(cx + i * (gw / 6.4), 0.07, cz, 0.025, 0.025, gd, '#2b3036', 0, 0.004);
+  }
+
+  // Zwei vollwertige Baugerüst-Rahmen
+  bauGeruest(s, cx - w * 0.22, cz - 0.4, 2.4, 1.5, 1.55);
+  bauGeruest(s, cx + w * 0.2, cz + 0.35, 2.4, 1.5, 1.55);
+
+  // Paletten mit Betonsteinen, Ziegeln, Bauholz & Plane
+  s.box(x0 + 1.4, 0.18, y1 - 1.3, 1.0, 0.36, 0.7, '#7c7e82', 0, 0.02);
+  s.box(x0 + 1.4, 0.42, y1 - 1.3, 0.85, 0.16, 0.55, '#6a6d72', 0, 0.02);
+  s.box(x0 + 2.8, 0.14, y1 - 1.2, 1.4, 0.24, 0.48, '#7e6545', 0.08, 0.02);
+  s.box(x0 + 1.6, 0.22, y0 + 1.25, 0.95, 0.38, 0.65, '#a44d3a', 0, 0.02);
+  s.box(x0 + 3.0, 0.2, y0 + 1.2, 1.1, 0.34, 0.75, '#325d88', -0.05, 0.03);
+}
+
+/** Zeichnet 3D-Markierungen, „+“-Felder und Baustellen-Optik ausschließlich bei aktivem Neubau */
+function baueBauSlots(s: Sammler, layout: Layout, buildingCells = 0, buildingBlock = false) {
+  for (const slot of bauSlotsFuer(layout, buildingCells)) {
     const { x0, y0, x1, y1 } = slot.rect;
     const w = x1 - x0;
     const d = y1 - y0;
     const cx = (x0 + x1) / 2;
     const cz = (y0 + y1) / 2;
-    const farbe = '#c9a02c';
+    if (slot.kind === 'zelle-bau') {
+      baueZellenBaustelle(s, slot.rect, layout);
+      continue;
+    }
+    const aktiv = slot.kind === 'block' && buildingBlock;
+    const farbe = aktiv ? '#fb8b24' : '#c9a02c';
     if (slot.kind === 'block') {
-      // Verdichtetes Baufeld mit Bauzaun-Böcken und Materialstapel
-      s.kachel(cx, cz, w, d, '#45484d', 0.005);
-      const schranke = (sx: number, sz: number, len: number, quer: boolean) => {
-        s.box(sx, 0.42, sz, quer ? len : 0.08, 0.22, quer ? 0.08 : len, farbe, 0, 0.01);
-        s.box(sx, 0.16, sz, quer ? len : 0.06, 0.06, quer ? 0.06 : len, '#363a40', 0, 0.01);
-        for (const p of [-len / 2 + 0.12, len / 2 - 0.12]) {
-          s.box(quer ? sx + p : sx, 0.3, quer ? sz : sz + p, 0.08, 0.6, 0.08, '#363a40', 0, 0.01);
-        }
-      };
-      for (const bx of [x0 + 2.5, x1 - 2.5]) {
-        schranke(bx, y0 + 0.25, 2.6, true);
-        schranke(bx, y1 - 0.25, 2.6, true);
-      }
-      schranke(x1 - 0.25, cz, Math.min(4, d - 1.5), false);
-      // Stapel Betonsteine & Bauholz in der Ecke
-      s.box(x0 + 1.4, 0.18, y1 - 1.3, 1.0, 0.36, 0.7, '#7c7e82', 0, 0.02);
-      s.box(x0 + 1.4, 0.42, y1 - 1.3, 0.85, 0.16, 0.55, '#6a6d72', 0, 0.02);
-      s.box(x0 + 2.8, 0.12, y1 - 1.2, 1.3, 0.24, 0.45, '#7e6545', 0.08, 0.02);
+      if (buildingBlock) baueBlockBaustelle(s, slot.rect);
+      else s.kachel(cx, cz, w, d, '#45484d', 0.005);
     }
     // Bodenrahmen & zentriertes „+“-Symbol
     const ins = 0.2;
@@ -832,8 +1144,10 @@ function baueBauSlots(s: Sammler, layout: Layout) {
     s.box(cx, 0.018, y1 - ins, rw, 0.016, 0.1, farbe, 0, 0.002);
     s.box(x0 + ins, 0.018, cz, 0.1, 0.016, rd, farbe, 0, 0.002);
     s.box(x1 - ins, 0.018, cz, 0.1, 0.016, rd, farbe, 0, 0.002);
-    s.box(cx, 0.016, cz, 1.7, 0.012, 1.7, '#2a2d32', 0, 0.01);
-    s.box(cx, 0.028, cz, 1.2, 0.016, 0.28, '#d4aa32', 0, 0.005);
-    s.box(cx, 0.028, cz, 0.28, 0.016, 1.2, '#d4aa32', 0, 0.005);
+    if (!aktiv) {
+      s.box(cx, 0.016, cz, 1.7, 0.012, 1.7, '#2a2d32', 0, 0.01);
+      s.box(cx, 0.028, cz, 1.2, 0.016, 0.28, '#d4aa32', 0, 0.005);
+      s.box(cx, 0.028, cz, 0.28, 0.016, 1.2, '#d4aa32', 0, 0.005);
+    }
   }
 }

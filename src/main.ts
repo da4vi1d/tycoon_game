@@ -260,7 +260,10 @@ function makeCard(id: UpgradeId): { el: HTMLElement; update: () => void } {
           : needs
             ? `Braucht erst: ${BALANCE.upgrades[needs].name}.`
             : 'Ganz ausgebaut.';
-      button.textContent = blocked ? (full ? 'Block voll' : needs ? 'Gesperrt' : 'Fertig') : fmt.money(upgradeCost(state, id));
+      const bauText = !blocked && (id === 'zellen' || id === 'block')
+        ? ` · ${fmt.duration(id === 'block' ? BALANCE.blockBauzeit : BALANCE.zellenBauzeit)}`
+        : '';
+      button.textContent = blocked ? (full ? 'Block voll' : needs ? 'Gesperrt' : 'Fertig') : `${fmt.money(upgradeCost(state, id))}${bauText}`;
       button.disabled = !canAfford(state, id);
     },
   };
@@ -493,6 +496,9 @@ questsEl.addEventListener('click', (e) => {
 let world: World3D | null = null;
 
 function syncWorld() {
+  const aktiv = activeBuilds(state);
+  const cellBuilds = aktiv.filter((b) => b.key === 'zellen').map((b) => ({ remaining: b.remaining, total: b.total }));
+  const blockJob = aktiv.find((b) => b.key === 'block') ?? null;
   world?.setState({
     beds: capacity(state),
     prisoners: wholePrisoners(state),
@@ -519,6 +525,8 @@ function syncWorld() {
     power: powerOk(state),
     strike: state.strike,
     stress: stress(state),
+    activeCellBuilds: cellBuilds,
+    activeBlockBuild: blockJob ? { remaining: blockJob.remaining, total: blockJob.total } : null,
     condition: {
       ...Object.fromEntries(
         ['zelle', 'flur', 'kantine', 'duschen', 'strom', 'wasser', 'aufnahme', 'verwaltung', 'wachraum', 'hof', 'bibliothek'].map((t) => [t, roomCondition(state, t)]),
@@ -890,6 +898,11 @@ function onHover(room: Room | null, x: number, y: number) {
   const ruin = (room.type === 'hof' && state.levels.hof === 0) || (room.type === 'bibliothek' && state.levels.bibliothek === 0);
   if (room.id === 'slot-block') {
     tip.innerHTML = `<strong>Neuer Zellenblock</strong> <span>klicken zum Bauen (${fmt.money(upgradeCost(state, 'block'))})</span>`;
+  } else if (room.id === 'slot-zelle') {
+    const voll = upgradeBlocked(state, 'zellen');
+    tip.innerHTML = voll
+      ? `<strong>Freie Zellenbucht</strong> <span>Block voll – erst neuen Zellenblock bauen</span>`
+      : `<strong>Freier Bauplatz: Zelle</strong> <span>klicken zum Bauen (${fmt.money(upgradeCost(state, 'zellen'))})</span>`;
   } else if (klickbar) {
     tip.innerHTML = `<strong>${room.name}${ruin ? ' (Ruine)' : ''}</strong> <span>klicken zum ${ruin ? 'Renovieren' : room.type === 'zelle' ? 'Ausbauen' : 'Verbessern'}</span>`;
   } else {

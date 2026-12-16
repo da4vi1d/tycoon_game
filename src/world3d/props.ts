@@ -11,13 +11,12 @@ const mitte = (r: Rect) => ({ cx: (r.x0 + r.x1) / 2, cz: (r.y0 + r.y1) / 2, w: r
 
 /** Welche fertigen Modelle wofür gebraucht werden (Dateiname ohne .glb) */
 const MODELL: Partial<Record<Prop['kind'], string>> = {
-  korb: 'yard-basketball-post', dusche: 'beach-shower-post', ausgabe: 'servery-counter', schrank: 'locker-bank',
+  dusche: 'beach-shower-post', ausgabe: 'servery-counter', schrank: 'locker-bank',
   stuhl: 'task-chair',
 };
 
 /** Einheitliche Platzierung der GLBs: Maßstab (Kacheln pro Meter), Grunddrehung und Höhe über dem Boden. Eine Stelle statt Ternary-Kette. */
 const PLATZIERUNG: Partial<Record<Prop['kind'], { mass: number; dreh?: number; y?: number }>> = {
-  korb: { mass: 0.62, dreh: Math.PI / 2 },
   ausgabe: { mass: 0.7 },
   schrank: { mass: 0.7 },
   stuhl: { mass: 0.55 },
@@ -382,85 +381,131 @@ function zeichneHofProp(s: Sammler, p: Prop): boolean {
       return true;
     }
     case 'korb': {
-      // Stahlpfosten auf Betonsockel, weißes Brett mit gelbem Rahmen, Ring mit Netz
-      s.box(cx, 0.06, cz, 0.3, 0.12, 0.3, beton, 0, 0.01);
-      s.cyl(cx, 1.0, cz, 0.05, 0.06, 2.0, stahl, 8);
-      s.box(cx + 0.12, 1.9, cz, 0.04, 0.5, 0.7, '#e6e1d4');
-      s.box(cx + 0.12, 1.86, cz, 0.02, 0.28, 0.4, COL.hofAkzent);
-      const ring = new THREE.TorusGeometry(0.17, 0.02, 6, 12);
+      // Gefängnis-Basketballkorb: Betonfundament, Schwanenhals-Mast, gerahmtes Brett, oranger Ring und Kettennetz; dreht mit p.rot
+      const dir = ((p.rot ?? 0) % 4 + 4) % 4 === 2 ? -1 : 1;
+      const px = cx - dir * 0.22;
+      const bx = px + dir * 0.48;
+      const rx = bx + dir * 0.22;
+      s.box(px, 0.07, cz, 0.42, 0.14, 0.42, beton, 0, 0.015);
+      s.cyl(px, 1.08, cz, 0.06, 0.07, 2.15, stahl, 8);
+      s.box((px + bx) / 2, 2.14, cz, Math.abs(bx - px) + 0.06, 0.07, 0.07, stahl, 0, 0.008);
+      const brace = new THREE.BoxGeometry(0.05, 0.48, 0.05);
+      brace.rotateZ(dir * 0.72);
+      brace.translate(px + dir * 0.2, 1.98, cz);
+      s.geo(brace, stahl);
+      // Rückbrett + Wurffeld auf der Spielfeldseite
+      s.box(bx, 1.98, cz, 0.045, 0.62, 0.92, '#2c3034', 0, 0.008);
+      s.box(bx + dir * 0.01, 1.98, cz, 0.03, 0.54, 0.84, '#e6e2d8', 0, 0.004);
+      s.box(bx + dir * 0.028, 1.91, cz, 0.015, 0.24, 0.34, '#d9552a', 0, 0.002);
+      s.box(bx + dir * 0.06, 1.76, cz, 0.1, 0.07, 0.1, '#d9552a', 0, 0.006);
+      const ring = new THREE.TorusGeometry(0.18, 0.022, 6, 14);
       ring.rotateX(Math.PI / 2);
-      ring.translate(cx + 0.32, 1.72, cz);
-      s.geo(ring, '#d9a02a');
+      ring.translate(rx, 1.76, cz);
+      s.geo(ring, '#d9552a');
+      // 8-strängiges Kettennetz + Abschlussring
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        s.cyl(rx + Math.cos(a) * 0.15, 1.66, cz + Math.sin(a) * 0.15, 0.009, 0.008, 0.17, '#b8c0c8', 4);
+        s.cyl(rx + Math.cos(a) * 0.11, 1.51, cz + Math.sin(a) * 0.11, 0.008, 0.007, 0.16, '#b8c0c8', 4);
+      }
+      const netRing = new THREE.TorusGeometry(0.1, 0.01, 5, 10);
+      netRing.rotateX(Math.PI / 2);
+      netRing.translate(rx, 1.44, cz);
+      s.geo(netRing, '#b8c0c8');
       return true;
     }
     case 'hantelbank': {
-      // Flachbank (Längsachse z) auf Betonplatte, zwei Ständer am Kopfende mit Langhantel quer (x) und Scheiben an den Enden
-      s.box(cx, 0.03, cz, w * 0.9, 0.06, d * 0.95, beton, 0, 0.01);
-      s.box(cx, 0.36, cz + 0.05, 0.3, 0.07, d * 0.62, '#2c3034'); // Polster
-      s.box(cx, 0.2, cz + 0.05, 0.08, 0.34, d * 0.5, stahl); // Fuß der Bank
+      // Flachbank mit Stahlrohr-Fuß, Polster, Hantelablage (mit gelben J-Hooks) und runden Hantelscheiben direkt auf der Gummimatte
+      s.box(cx, 0.03, cz + 0.08, 0.52, 0.05, 0.08, stahl, 0, 0.008); // vorderer Standfuß
+      s.box(cx, 0.03, cz - d * 0.3, 0.72, 0.05, 0.08, stahl, 0, 0.008); // hinterer Querträger
+      s.box(cx, 0.03, cz - 0.08, 0.07, 0.05, d * 0.65, stahl, 0, 0.008); // Längsholm
+      s.box(cx, 0.21, cz + 0.22, 0.07, 0.34, 0.07, hell, 0, 0.008);
+      s.box(cx, 0.39, cz + 0.08, 0.32, 0.08, d * 0.68, '#262a2e', 0, 0.016); // Vinyl-Polster
+      s.box(cx, 0.435, cz - 0.12, 0.28, 0.02, 0.22, '#34393e', 0, 0.006); // Kopfteil-Naht
       for (const sx of [-1, 1]) {
-        s.box(cx + sx * 0.32, 0.45, cz - d * 0.28, 0.06, 0.9, 0.06, hell); // Ständer
-        s.box(cx + sx * 0.32, 0.03, cz - d * 0.28, 0.06, 0.06, 0.5, stahl);
-        s.box(cx + sx * (w * 0.46), 0.95, cz - d * 0.28, 0.07, 0.5, 0.5, '#1c1f24', 0, 0.01); // Scheibe außen
-        s.box(cx + sx * (w * 0.46 - 0.09), 0.95, cz - d * 0.28, 0.07, 0.4, 0.4, '#2c3034', 0, 0.01); // Scheibe innen
+        const px = cx + sx * 0.33;
+        s.box(px, 0.5, cz - d * 0.3, 0.06, 0.94, 0.06, hell, 0, 0.008); // Ablageständer
+        s.box(px, 0.94, cz - d * 0.3 + 0.04, 0.06, 0.08, 0.08, COL.hofAkzent, 0, 0.006); // J-Hook
+        s.cylX(cx + sx * (w * 0.37), 0.96, cz - d * 0.3, 0.21, 0.21, 0.045, '#1c1f24', 12); // große Scheibe
+        s.cylX(cx + sx * (w * 0.42), 0.96, cz - d * 0.3, 0.17, 0.17, 0.04, '#2b3036', 12); // mittlere Scheibe
+        s.cylX(cx + sx * (w * 0.46), 0.96, cz - d * 0.3, 0.13, 0.13, 0.035, '#1c1f24', 12); // kleine Scheibe
+        s.cylX(cx + sx * (w * 0.32), 0.96, cz - d * 0.3, 0.034, 0.034, 0.05, blank, 8); // Verschlussring
       }
-      s.box(cx, 0.95, cz - d * 0.28, w * 0.95, 0.04, 0.04, blank); // Stange
+      s.cylX(cx, 0.96, cz - d * 0.3, 0.022, 0.022, w * 0.96, blank, 8); // runde Langhantelstange
       return true;
     }
     case 'lampenmast': {
-      // Glatter, konischer Stahlmast ohne Sprossen/Gitter (nicht kletterbar) auf Betonfundament, gebogener Ausleger, Leuchtkopf nach unten.
-      // Der Leuchtkörper selbst (nachts hell) kommt in world3d.ts, hier nur das Gehäuse.
+      // Glatter, konischer Stahlmast (nicht kletterbar) mit kompaktem Betonsockel, T-Querträger und zwei abgesetzten Strahlerköpfen
       const dir = ((p.rot ?? 0) % 4 + 4) % 4;
       const dx = dir === 1 ? 1 : dir === 3 ? -1 : 0, dz = dir === 0 ? 1 : dir === 2 ? -1 : 0;
-      s.cyl(cx, 0.12, cz, 0.2, 0.24, 0.24, beton, 8); // Fundament
-      s.cyl(cx, 1.95, cz, 0.045, 0.085, 3.4, stahl, 8); // glatter Mast, oben dünner
-      s.cyl(cx, 3.68, cz, 0.06, 0.06, 0.1, hell, 8); // Mastkappe
-      // Strahlerkopf: Bügel auf der Mastkappe, breites Scheinwerfergehäuse (45° geneigt nach unten, zeigt aufs Gelände), Blende oben
       const wink = Math.atan2(dx, dz);
-      const kopf = (bw: number, bh: number, bt: number, y: number, vor: number, color: string, neigung = 0.5) => {
+      s.cyl(cx, 0.13, cz, 0.19, 0.23, 0.26, beton, 8); // Betonsockel
+      s.cyl(cx, 0.28, cz, 0.13, 0.14, 0.05, hell, 8); // Fußflansch
+      s.box(cx - dx * 0.09, 0.9, cz - dz * 0.09, 0.12, 0.22, 0.12, stahl, 0, 0.008); // Anschlusskasten
+      s.cyl(cx, 1.98, cz, 0.045, 0.08, 3.35, stahl, 10); // glatter konischer Rundmast
+      s.cyl(cx, 3.66, cz, 0.06, 0.06, 0.08, hell, 8); // Mastkappe
+      s.box(cx + dx * 0.08, 3.66, cz + dz * 0.08, dz ? 0.72 : 0.06, 0.05, dx ? 0.72 : 0.06, hell, 0, 0.008); // T-Querträger
+      const pod = (latX: number, bw: number, bh: number, bt: number, y: number, vor: number, color: string, neigung = 0.48) => {
         const g = new THREE.BoxGeometry(bw, bh, bt);
         g.rotateX(neigung);
+        g.translate(latX, 0, 0);
         g.rotateY(wink);
         g.translate(cx + dx * vor, y, cz + dz * vor);
         s.geo(g, color);
       };
-      s.box(cx, 3.74, cz, 0.1, 0.1, 0.1, hell, 0, 0.01); // Bügelfuß
-      s.box(cx + dx * 0.1, 3.8, cz + dz * 0.1, dz ? 0.86 : 0.06, 0.05, dx ? 0.86 : 0.06, hell, 0, 0.008); // Querträger
-      kopf(0.84, 0.42, 0.18, 3.78, 0.22, stahl); // Gehäuse
-      kopf(0.9, 0.03, 0.26, 3.99, 0.21, blank, 0.5); // Blende/Dach
+      for (const sx of [-1, 1]) {
+        const lx = sx * 0.26;
+        pod(lx, 0.28, 0.2, 0.14, 3.68, 0.22, stahl); // Projektor-Gehäuse
+        pod(lx, 0.3, 0.03, 0.18, 3.79, 0.21, blank); // Schutzblende oben
+        pod(lx, 0.22, 0.16, 0.04, 3.69, 0.14, '#24282c'); // Kühlrippen hinten
+      }
       return true;
     }
     case 'hantelstaender': {
-      // Hantelständer: zwei Ablagen mit je drei Kurzhanteln (Stahlgriff, schwarze Gewichte)
-      s.box(cx, 0.03, cz, w, 0.06, d, beton, 0, 0.01);
-      for (const sx of [-1, 1]) s.box(cx + sx * (w / 2 - 0.08), 0.3, cz, 0.06, 0.6, d * 0.7, stahl);
-      for (const [y, dz] of [[0.3, -0.12], [0.5, 0.12]] as [number, number][]) {
-        s.box(cx, y - 0.04, cz + dz, w - 0.1, 0.04, 0.14, hell);
-        const n = 3;
-        for (let i = 0; i < n; i++) {
-          const x = cx - w / 2 + (w * (i + 0.5)) / n;
-          s.box(x, y + 0.04, cz + dz, 0.2, 0.025, 0.025, blank); // Griff
-          for (const sx of [-1, 1]) s.box(x + sx * 0.09, y + 0.05, cz + dz, 0.07, 0.1 + i * 0.015, 0.1 + i * 0.015, '#1c1f24', 0, 0.01);
+      // Schräger A-Rahmen-Ständer direkt auf der Gummimatte mit 2×4 Sechskant-Kurzhanteln
+      for (const sx of [-1, 1]) {
+        const fx = cx + sx * (w / 2 - 0.1);
+        s.box(fx, 0.025, cz, 0.1, 0.05, d * 0.85, '#25292d', 0, 0.006); // Gummifüße
+        s.box(fx, 0.33, cz - 0.04, 0.06, 0.62, 0.07, stahl, 0, 0.008); // vorderer Holm
+        s.box(fx, 0.25, cz + 0.14, 0.05, 0.46, 0.06, hell, 0, 0.008); // rückwärtige Stütze
+      }
+      for (const [y, dz, rBase] of [[0.3, 0.12, 0.058], [0.54, -0.1, 0.048]] as [number, number, number][]) {
+        s.box(cx, y - 0.04, cz + dz, w - 0.08, 0.035, 0.14, hell, 0, 0.006);
+        s.box(cx, y - 0.02, cz + dz + 0.07, w - 0.08, 0.025, 0.02, COL.hofAkzent, 0, 0.004); // vordere Kante
+        for (let i = 0; i < 4; i++) {
+          const x = cx - w * 0.36 + (w * 0.72 * i) / 3;
+          const r = rBase + i * 0.005;
+          s.cylX(x, y + 0.03, cz + dz, 0.014, 0.014, 0.22, blank, 6);
+          for (const sx of [-1, 1]) s.cylX(x + sx * 0.09, y + 0.03, cz + dz, r, r, 0.055, '#1c1f24', 6);
         }
       }
-      s.box(cx, 0.52, cz - d * 0.34, w - 0.1, 0.04, 0.03, COL.hofAkzent); // Gelbe Markierungsleiste
       return true;
     }
     case 'klimmzug':
-      // Zwei Stahlpfosten in Betonfüßen, Stange mit gelber Markierung
+      // 4-fach verstrebte Stahlrohr-Klimmzug- & Dipstation direkt auf der Gummimatte
       for (const sx of [-1, 1]) {
-        s.box(cx + sx * (w / 2 - 0.1), 0.05, cz, 0.2, 0.1, 0.2, beton, 0, 0.01);
-        s.cyl(cx + sx * (w / 2 - 0.1), 0.9, cz, 0.05, 0.05, 1.8, hell, 8);
+        const px = cx + sx * (w / 2 - 0.12);
+        s.box(px, 0.02, cz, 0.18, 0.04, 0.22, '#2b2f34', 0, 0.006); // Fußplatte
+        s.cyl(px, 0.96, cz, 0.045, 0.05, 1.92, hell, 8); // Hauptpfosten
+        // schräge Stabilisierungsstreben oben zur Stange
+        const strebe = new THREE.BoxGeometry(0.04, 0.42, 0.04);
+        strebe.rotateZ(-sx * 0.78);
+        strebe.translate(px - sx * 0.15, 1.78, cz);
+        s.geo(strebe, stahl);
+        // seitlicher Dip-Holm
+        s.box(px, 1.08, cz + 0.2, 0.04, 0.04, 0.42, blank, 0, 0.006);
+        s.cyl(px, 0.54, cz + 0.39, 0.035, 0.035, 1.08, stahl, 8);
       }
-      s.box(cx, 1.78, cz, w - 0.1, 0.05, 0.05, blank);
-      s.box(cx, 1.78, cz, 0.12, 0.06, 0.06, COL.hofAkzent, 0, 0.004);
+      s.cylX(cx, 1.92, cz, 0.025, 0.025, w - 0.16, blank, 8); // hohe Stange
+      for (const sx of [-1, 1]) s.cylX(cx + sx * (w * 0.24), 1.92, cz, 0.03, 0.03, 0.32, '#202428', 8); // Griffe
+      s.cylX(cx, 1.92, cz, 0.028, 0.028, 0.12, COL.hofAkzent, 8);
       return true;
     default:
       return false;
   }
 }
 
-/** Wärterbüro und Verwaltung: Schreibtisch mit Monitor/Tastatur/Akten, Aktenschränke, Wärter-Spinde, Schlüsselbrett. */
+/** Wärterbüro und Verwaltung: Schreibtisch mit Rollcontainer/Monitor, Aktenschränke, Wärter-Spinde (unter Wandhöhe), Schlüsselbrett. */
 function zeichneBueroProp(s: Sammler, p: Prop, v?: Vorlagen): boolean {
   const { cx, cz, w, d } = mitte(p.rect);
   const buero = p.room === 'verwaltung' || p.room === 'wachraum';
@@ -468,16 +513,22 @@ function zeichneBueroProp(s: Sammler, p: Prop, v?: Vorlagen): boolean {
   switch (p.kind) {
     case 'tisch': {
       if (!buero) return false;
-      // Schreibtisch (Platte hell, Beine dunkel); Bildschirm zeigt nach Süden zum Stuhl, Akten am Rand
-      s.box(cx, 0.46, cz, w, 0.06, d, COL.bueroPlatte);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) s.box(cx + sx * (w / 2 - 0.06), 0.22, cz + sz * (d / 2 - 0.06), 0.06, 0.44, 0.06, COL.bettRahmen);
-      s.box(cx, 0.49, cz + d * 0.2, Math.min(0.36, w * 0.4), 0.02, 0.1, COL.bueroGeraet); // Tastatur
-      s.box(cx, 0.52, cz - d * 0.2, 0.1, 0.05, 0.08, COL.bueroGeraet); // Standfuß
-      s.box(cx, 0.68, cz - d * 0.2, 0.34, 0.26, 0.04, COL.bueroGeraet); // Bildschirm
-      s.box(cx, 0.68, cz - d * 0.2 + 0.022, 0.3, 0.21, 0.01, COL.bueroBildschirm, 0, 0.002);
-      s.box(cx - w * 0.36, 0.5, cz - d * 0.1, 0.24, 0.03, 0.3, COL.bueroPapier, 0.1); // Akten
-      s.box(cx - w * 0.36, 0.53, cz - d * 0.1, 0.22, 0.03, 0.28, '#8a8f93', -0.05);
-      s.box(cx + w * 0.38, 0.5, cz + d * 0.1, 0.1, 0.1, 0.1, '#3a3f43', 0, 0.01); // Stiftebecher
+      // Schreibtisch mit seitlichem 3-Schubladen-Container, Monitor, Tastatur, Becher & Akten
+      s.box(cx, 0.47, cz, w, 0.055, d, COL.bueroPlatte, 0, 0.01);
+      for (const sz of [-1, 1]) s.box(cx - w / 2 + 0.06, 0.22, cz + sz * (d / 2 - 0.06), 0.055, 0.44, 0.055, COL.bettRahmen);
+      const cxCont = cx + w / 2 - 0.24;
+      s.box(cxCont, 0.22, cz, 0.4, 0.44, d - 0.06, COL.bueroSchrank, 0, 0.008); // Schubladencontainer rechts
+      for (let k = 0; k < 3; k++) {
+        s.box(cxCont, 0.09 + k * 0.135, cz + (d - 0.06) / 2 + 0.005, 0.34, 0.11, 0.012, COL.bueroSchrankDunkel, 0, 0.003);
+        s.box(cxCont, 0.1 + k * 0.135, cz + (d - 0.06) / 2 + 0.015, 0.12, 0.02, 0.015, '#1e2124', 0, 0.002);
+      }
+      s.box(cx - w * 0.05, 0.505, cz + d * 0.18, Math.min(0.36, w * 0.36), 0.02, 0.1, COL.bueroGeraet); // Tastatur
+      s.box(cx - w * 0.05, 0.52, cz - d * 0.2, 0.12, 0.04, 0.09, COL.bueroGeraet); // Standfuß
+      s.box(cx - w * 0.05, 0.68, cz - d * 0.2, 0.36, 0.25, 0.035, COL.bueroGeraet, 0, 0.006); // Bildschirm
+      s.box(cx - w * 0.05, 0.68, cz - d * 0.2 + 0.02, 0.32, 0.2, 0.01, COL.bueroBildschirm, 0, 0.002);
+      s.box(cx - w * 0.36, 0.51, cz - d * 0.1, 0.24, 0.03, 0.3, COL.bueroPapier, 0.1); // Akten
+      s.box(cx - w * 0.36, 0.54, cz - d * 0.1, 0.22, 0.03, 0.28, '#8a8f93', -0.05);
+      s.cyl(cx + w * 0.28, 0.54, cz + d * 0.08, 0.045, 0.042, 0.09, '#c8c4b8', 8); // Kaffeebecher
       return true;
     }
     case 'aktenschrank': {
@@ -496,9 +547,8 @@ function zeichneBueroProp(s: Sammler, p: Prop, v?: Vorlagen): boolean {
       // Normale Spinde im Büro-Look; Wärter haben 'wachspind'
       return false;
     case 'wachspind': {
-      // Großer Wärter-Spind (die ganze Uniform hängt drin): 2,0 hoch, Doppeltür, Lüftungsschlitze, Namensschild, Mützenfach oben.
-      // Reihe nebeneinander, so viele Stück wie in die lange Seite passen.
-      const BREITE = 0.8, HOEHE = 1.9;
+      // Großer Wärter-Spind (unterhalb der Wandhöhe H_HOCH = 1,45 m): Doppeltür, Lüftungsschlitze, Namensschild
+      const BREITE = 0.8, HOEHE = 1.34;
       const laengs = w >= d;
       const n = Math.max(1, Math.round((laengs ? w : d) / BREITE));
       const schritt = (laengs ? w : d) / n;
@@ -510,28 +560,33 @@ function zeichneBueroProp(s: Sammler, p: Prop, v?: Vorlagen): boolean {
         // Korpus + Dach
         s.box(x, HOEHE / 2, z, laengs ? bw : tiefe, HOEHE, laengs ? tiefe : bw, COL.bueroSpind, 0, 0.006);
         s.box(x, HOEHE + 0.02, z, (laengs ? bw : tiefe) + 0.03, 0.04, (laengs ? tiefe : bw) + 0.03, COL.bueroSpindDunkel, 0, 0.006);
-        // Vorderseite zeigt nach Süden (+z) wie bei den Zellen-Möbeln, bei quer-Reihen nach Osten
         const fz = laengs ? z + tiefe / 2 + 0.006 : z;
         const fx = laengs ? x : x + tiefe / 2 + 0.006;
         const put = (o2: number, y: number, bb: number, h: number) =>
           s.box(laengs ? fx + o2 : fx, y, laengs ? fz : fz + o2, laengs ? bb : 0.012, h, laengs ? 0.012 : bb, COL.bueroSpindDunkel, 0, 0.002);
-        put(0, 0.95, bw * 0.92, 1.7); // Türblatt (dunkler Rahmen)
-        put(0, 1.72, bw * 0.7, 0.06); // Lüftungsschlitze oben
-        put(0, 1.62, bw * 0.7, 0.04);
-        put(0, 0.18, bw * 0.7, 0.04); // Schlitz unten
-        s.box(fx + (laengs ? bw * 0.3 : 0.012), 1.0, fz + (laengs ? 0.012 : bw * 0.3), 0.04, 0.12, 0.03, COL.chrom, 0, 0.002); // Griff
-        s.box(fx + (laengs ? -bw * 0.1 : 0.012), 1.46, fz + (laengs ? 0.012 : -bw * 0.1), 0.22, 0.09, 0.012, COL.bueroPapier, 0, 0.002); // Namensschild
+        put(0, 0.67, bw * 0.92, 1.18); // Türblatt
+        put(0, 1.18, bw * 0.7, 0.05); // Lüftungsschlitze oben
+        put(0, 1.11, bw * 0.7, 0.035);
+        put(0, 0.14, bw * 0.7, 0.035); // Schlitz unten
+        s.box(fx + (laengs ? bw * 0.3 : 0.012), 0.68, fz + (laengs ? 0.012 : bw * 0.3), 0.04, 0.1, 0.03, COL.chrom, 0, 0.002); // Griff
+        s.box(fx + (laengs ? -bw * 0.1 : 0.012), 0.98, fz + (laengs ? 0.012 : -bw * 0.1), 0.22, 0.08, 0.012, COL.bueroPapier, 0, 0.002); // Namensschild
       }
       return true;
     }
     case 'schluesselbrett': {
-      // Wandbrett (Nordwand) mit Haken und Schlüsselbunden, Gelb für die Schlüssel der Schleusen
-      s.box(cx, 0.72, cz, w, 0.4, 0.05, COL.holz, 0, 0.006);
-      const n = Math.max(3, Math.round(w / 0.22));
-      for (let i = 0; i < n; i++) {
-        const x = cx - w / 2 + (w * (i + 0.5)) / n;
-        if (i % 4 !== 3) s.box(x, 0.66, cz + 0.04, 0.03, 0.12, 0.02, i % 3 === 0 ? COL.gelb : COL.chrom, 0, 0.002);
-        s.box(x, 0.79, cz + 0.03, 0.025, 0.025, 0.02, COL.bueroGeraet, 0, 0.002);
+      // Gerahmter Schlüsselkasten an der Nordwand mit zwei Reihen Haken und bunten Schlüsselbunden
+      s.box(cx, 1.02, cz, w + 0.04, 0.44, 0.06, '#2b3036', 0, 0.006);
+      s.box(cx, 1.02, cz + 0.015, w - 0.04, 0.36, 0.04, '#d2cec2', 0, 0.004);
+      const n = Math.max(4, Math.round(w / 0.2));
+      for (let row = 0; row < 2; row++) {
+        const yHook = 1.13 - row * 0.16;
+        for (let i = 0; i < n; i++) {
+          const x = cx - w / 2 + (w * (i + 0.5)) / n;
+          s.box(x, yHook, cz + 0.04, 0.02, 0.02, 0.025, COL.bueroGeraet, 0, 0.002);
+          if ((i + row) % 3 !== 2) {
+            s.box(x, yHook - 0.055, cz + 0.045, 0.026, 0.09, 0.016, (i + row) % 2 === 0 ? COL.gelb : COL.chrom, 0, 0.002);
+          }
+        }
       }
       return true;
     }

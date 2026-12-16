@@ -95,6 +95,25 @@ export class Sammler {
     this.geo(g.toNonIndexed(), color);
   }
 
+  /** Horizontal entlang der X-Achse liegender Zylinder (z. B. Hantelstange, Gewichtsscheiben, Klimmzugstange) */
+  cylX(x: number, y: number, z: number, rTop: number, rBot: number, len: number, color: string, seiten = 10) {
+    const g = new THREE.CylinderGeometry(rTop, rBot, len, seiten, 1);
+    g.rotateZ(Math.PI / 2);
+    g.translate(x, y, z);
+    g.deleteAttribute('uv');
+    this.geo(g.toNonIndexed(), color);
+  }
+
+  /** Halbtransparentes Glasbauteil (wird separat ohne Tiefenschreiben gezeichnet) */
+  glas(x: number, y: number, z: number, w: number, h: number, d: number, color: string) {
+    const g = new THREE.BoxGeometry(w, h, d);
+    g.translate(x, y, z);
+    g.deleteAttribute('uv');
+    const n = g.toNonIndexed();
+    this.faerben(n, color);
+    this.glasTeile.push(n);
+  }
+
   /**
    * Statisches GLB-Modell (Teile mit Vertex- oder Materialfarben) wird eingebacken: unten auf y=0, Mitte bei (x, z),
    * um `dreh` gedreht, `mass` Kacheln pro Meter. `farbe` darf Farben austauschen (r, g, b linear).
