@@ -179,6 +179,20 @@ button svg { display: block; width: calc(var(--px) * var(--w, 10)); height: calc
   text-transform: uppercase;
   white-space: nowrap;
 }
+.slot-label.building {
+  background: rgba(34, 24, 16, 0.92);
+  border-color: #fb8b24;
+  color: #fb8b24;
+  padding-bottom: calc(var(--px) * 3.5);
+}
+.slot-label.building i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: calc(var(--px) * 2);
+  background: #fb8b24;
+  transition: width 0.2s linear;
+}
 .fig-bar {
   position: absolute;
   transform: translate(-50%, -100%);

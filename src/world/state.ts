@@ -71,5 +71,9 @@ export interface WorldState {
   strike?: boolean;
   /** Gesamtstress 0–100 (für Statusbalken über Figuren beim Reinzoomen) */
   stress?: number;
+  /** Laufende Zell-Bauaufträge (für 3D-Bau-Optik und Countdown, nur beim Kauf neuer Zellen) */
+  activeCellBuilds?: { remaining: number; total: number }[];
+  /** Laufender Bau eines neuen Zellenblocks (für 3D-Bau-Optik und Countdown) */
+  activeBlockBuild?: { remaining: number; total: number } | null;
 }
 

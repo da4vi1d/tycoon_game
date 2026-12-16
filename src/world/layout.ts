@@ -285,10 +285,10 @@ export interface Furnish {
   /** Steht auf dem Regal – ohne Regal kein Fernseher */
   tv: boolean;
 }
-export const MAX_BED = 2;
+export const MAX_BED = 5;
 export const NO_FURNISH: Furnish = { bed: 0, shelf: false, tv: false };
 /** Alle sichtbar verschiedenen Ausstattungen (für Grafik-Vorrat und Tests) */
-export const ALL_FURNISH: Furnish[] = [0, 1, 2].flatMap((bed) => [
+export const ALL_FURNISH: Furnish[] = [0, 1, 2, 3, 4, 5].flatMap((bed) => [
   { bed, shelf: false, tv: false },
   { bed, shelf: true, tv: false },
   { bed, shelf: true, tv: true },
@@ -913,17 +913,17 @@ export function buildLayout(cellCount: number, kantineTables = 1, opts: LayoutOp
   // --- Mauer, Zaun, Wachtürme, Bäume ---
   const southEnd = Math.max(FAHRZEUGHOF.y1, STROMRAUM.y1, wings * WING_PITCH + 2 + CELL_D);
   const mauer: Rect = { x0: MAUER_X0, y0: MAUER_Y0, x1: MAUER_X1, y1: southEnd + 3 };
-  // Lampenmasten: glatter Rundmast (nicht kletterbar) in 0,7 Kacheln Abstand innen am Außenzaun, Ausleger zeigt aufs Gelände.
+  // Lampenmasten: glatter Rundmast (nicht kletterbar) 0,7 Kacheln innen am Außenzaun, klar außerhalb der Eckwachtürme (≥ 5 Kacheln Abstand).
   // rot: 0 = Ausleger nach Süden (Nordseite), 1 = Osten (Westseite), 2 = Norden (Südseite), 3 = Westen (Ostseite).
   // variant 1 = mit echtem Punktlicht (Budget!), variant 0 = nur Leuchtkopf und Lichtkegel am Boden.
   {
     const ax0 = mauer.x0 + 0.7, ax1 = mauer.x1 - 0.7, ay0 = mauer.y0 + 0.7, ay1 = mauer.y1 - 0.7;
     const mast = (x: number, y: number, rot: number, variant: number) =>
       props.push({ kind: 'lampenmast', rect: { x0: x - 0.3, y0: y - 0.3, x1: x + 0.3, y1: y + 0.3 }, room: 'aussen', rot, variant });
-    mast(ax0, ay0, 0, 0); mast(2, ay0, 0, 1); mast(14, ay0, 0, 0); mast(26, ay0, 0, 0); mast(ax1, ay0, 3, 0);
-    mast(ax1, -9, 3, 1); mast(ax1, 6, 3, 0); mast(ax1, (ay0 + ay1) / 2 + 12, 3, 0); mast(ax1, ay1, 3, 0);
-    mast(24, ay1, 2, 0); mast(8, ay1, 2, 0); mast(-9, ay1, 2, 0); mast(ax0, ay1, 1, 0);
-    mast(ax0, (ay1 + 8) / 2, 1, 0); mast(ax0, -12, 1, 0);
+    mast(-12, ay0, 0, 0); mast(2, ay0, 0, 1); mast(22, ay0, 0, 0);
+    mast(ax1, -13, 3, 1); mast(ax1, 6, 3, 0); mast(ax1, mauer.y1 - 8, 3, 0);
+    mast(18, ay1, 2, 0); mast(-6, ay1, 2, 0);
+    mast(ax0, -14, 1, 0); mast(ax0, 16, 1, 0);
   }
   const fenceEdges: Layout['fenceEdges'] = [];
   const fencePostSet = new Set<string>();

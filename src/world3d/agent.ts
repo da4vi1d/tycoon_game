@@ -35,8 +35,11 @@ const UNGENUTZT = new Set([
   'abandoned-shopping-trolley',
   'acanthus-clump',
   'ball-bin',
+  'ball-cart',
   'beach-shower-post',
+  'blocking-sled',
   'city-taxi',
+  'floodlight-mast',
   'garbage-truck',
   'gate-seating-row',
   'mop-bucket-trolley',
@@ -46,6 +49,7 @@ const UNGENUTZT = new Set([
   'tambour-storage-cupboard',
   'village-elm',
   'wall-clock',
+  'yard-basketball-post',
 ]);
 
 let geladen: Promise<Vorlagen> | null = null;
